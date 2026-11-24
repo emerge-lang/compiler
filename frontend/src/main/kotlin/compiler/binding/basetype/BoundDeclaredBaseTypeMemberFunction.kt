@@ -185,7 +185,7 @@ class BoundDeclaredBaseTypeMemberFunction(
                     diagnosis.illegalFunctionBody(declaration)
                 }
             } else {
-                if (!attributes.impliesNoBody && !declaredOnType.kind.memberFunctionsAbstractByDefault) {
+                if (!attributes.impliesNoBody && ((isVirtual == true && !declaredOnType.kind.memberFunctionsAbstractByDefault) || isVirtual == false)) {
                     diagnosis.missingFunctionBody(declaration)
                 }
             }
