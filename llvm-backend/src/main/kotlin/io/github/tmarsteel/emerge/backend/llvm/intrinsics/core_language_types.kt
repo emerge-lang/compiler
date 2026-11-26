@@ -302,8 +302,11 @@ internal sealed interface EmergeFallibleCallResult<Value : LlvmType> : LlvmType 
                     }
                 }
 
-                return WithValue(valueType)
+                return ofOtherTypes.computeIfAbsent(valueType) { WithValue(it) } as WithValue<Value>
             }
+
+            /** each instance is a distinct named struct in LLVM, so equal value types must share one */
+            private val ofOtherTypes = java.util.concurrent.ConcurrentHashMap<LlvmType, WithValue<*>>()
 
             private fun buildTypeName(nakedResultType: LlvmType): String {
                 return "exc_or_" + (
