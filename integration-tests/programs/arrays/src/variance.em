@@ -209,7 +209,7 @@ fn varianceTests(stdout: mut PrintStream) {
     stdout.println(nullableDest[2]!!.toString())
 
     byteSource: Array<S8> = [72, 105, 33]
-    byteDest: mut Array<S8> = Array.new::<S8>(3, 0 as S8)
+    byteDest: own Array<S8> = Array.new::<S8>(3, 0 as S8)
     Array.copy(byteSource, 0, byteDest, 0, 3)
     stdout.println(String.fromUtf8(byteDest))
 

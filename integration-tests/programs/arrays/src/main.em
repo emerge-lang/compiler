@@ -7,7 +7,7 @@ import emerge.platform.World
 import emerge.core.range.ArrayRange
 
 class Holder {
-    data: Array<S8> = init
+    data: const Array<S8> = init
 }
 
 class GenericHolder<T : Any> {
@@ -57,7 +57,7 @@ fn main(world: mut World) {
     stdout.println(countOutAny(strs).toString())
     stdout.println(countOutAny(ints).toString())
 
-    bytes: mut Array<S8> = [66, 66]
+    bytes: own Array<S8> = [66, 66]
     setIn(bytes)
     stdout.println(String.fromUtf8(bytes))
 
