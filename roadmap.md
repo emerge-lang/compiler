@@ -226,21 +226,11 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 24. various optimizations collected over time
     * static dispatch for mixed-in functions when the concrete type of the mixed-in object is known
       at compile time
-25. model the frontend's rule that an intersection of disjoint classes (`N & M`, `N & Box<A>`) is below every type, as
-    the bottom type it simplifies to (`BoundIntersectionTypeReference.flippedUnify`, coverage step 14): in the model,
-    `Subtyping.intersection_flipped_unify` returning the carry where `is_effectively_bottom_type` holds of the
-    components. It is the one entry of `OracleGrid.unify_excuses` (1049 pairs of `TypeGrid`) and the excuse of
-    `closest_common_supertype_is_above_both`, and widening `GenericArguments.bottom_only` for #18 rests on it.
-    Transitivity needs a lemma that what an effectively-bottom intersection accepts is below every type; the lemmas
-    that take a component of an accepted intersection hold only of the other intersections then:
-    `Generics.flipped_some`, `Ops.intersection_flipped_unify_found`, `Substitution.unify_into_components` and their
-    ~50 call sites, and the mutability lemmas need side conditions or an `own` assignment mutability for such
-    intersections. A sibling of item 39: both make the model's unify the frontend's where they differ today
-26. runtime type information is allocated per call: a generic function calling another generic function with
+25. runtime type information is allocated per call: a generic function calling another generic function with
     a type argument that mentions its own type parameters (`Array<T>`, `T?`) builds `NamedType`/`TypeArgument`
     objects on every call (`lowerReifiedType` in the LLVM backend). Cache them per call site, or intern
     structurally equal types
-27. a virtual function overriding an interface function whose return type is a type parameter (`fn make(self) -> R`)
+26. a virtual function overriding an interface function whose return type is a type parameter (`fn make(self) -> R`)
     with an array return type (`override fn make(self) -> Array<U>` for `Maker<Array<U>>`) crashes: the interface
     returns a boxed reference, the override returns an `arrayslice` struct, so the LLVM signatures differ and the
     override misreads its `self`. Needs a bridge like the ones `emerge.platform.ArrayBox` has, or the override has
@@ -248,39 +238,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     A primitive return type has the same problem: `override fn computeValue(self: const _) -> S32` for
     `LazyInitializer<S32>` returns the raw `S32` where the caller expects a boxed reference, so `Lazy.value` takes
     the number for a pointer and segfaults. A generic class (`class Constant<T> : LazyInitializer<T>`) works
-28. if interfaces ever get default method implementations, their type parameters need runtime type information
+27. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-29. the type system model picks other final values than the frontend where a type variable only has `own` values
-    (item 19): `Constraints.final_value` is the lower bound, `TypeUnification.getFinalValueFor` gives it the
-    mutability the upper bound asks for, `mut` otherwise (`VariableState.mutabilityForOwnValues`), and it is an
-    error where the upper bound asks for `own` (`VariableState.needsOwnValue`). The theorems on calls are about
-    the model's final values; nothing checks the difference, the oracle doesn't cover inference. To do:
-    * `final_value` as the frontend has it, and "no variable needs an `own` value" as a premise of the theorems
-      that take final values
-    * a new obligation of `inference_types`: a bound that takes an `own` lower bound takes it with the mutability
-      picked, too; shown for each instance (class types, generic code, generic receivers). `unify_root_mutability`,
-      `frag_with_mutability` and `tfrag_given` are close to what it needs
-    * the proofs that unfold `final_value` (it is used ~140 times in 9 files)
-    * the type the call is expected to return, as one more constraint before the final values are picked
-      (`TypeUnification.plusExpectedTypeForOwnValues`)
-30. remove owned and ref slots from the type system model. They are specified and proven there, but not implemented
-    and not going to be: each member variable or element of a generic data structure would either own its object,
-    making it part of the holder (`lines: owned mut List<owned mut Line>`), or refer to it
-    (`customer: ref const Customer`). Internal mutability is what was wanted of it, and `emerge.core.Cell` gives
-    that for much less. The frontend is modelled as the types whose type arguments are all `ref`, or of the
-    ownership of their type parameter, so nothing is wrong meanwhile; but every theorem speaks about an ownership
-    the language doesn't have, and `owned` reads like the mutability `own`. To remove:
-    * `Ownership.v`
-    * `Model.Ownership` and the ownership of `Model.TypeArgument` (~750 uses of `TypeArgument` in 29 files),
-      `parameter_ownership` and `any_ownership` (in up to 19 files)
-    * `Subtyping.ownership_is_assignable_to` and its check in `unify_type_argument`
-    * what part (a) of `Ops.v` says about owned parts: the `adopt` transition, and extracting a part
-    * the ownership `RocqGridEncoder` writes for every type argument (`RocqOracleTests.kt`)
-    * the mentions in `readme.md` and `coverage.md`
-
-    Mostly deletion, but in nearly every file, and a full check of the model takes a while; do it apart from
-    item 36, which changes the same files
-31. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
+28. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
     freed twice (valgrind: invalid reads, writes and frees in the destructors):
     ```
     interface Source<T : const Any?> : const NonToken {
@@ -297,7 +257,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     ```
     The box held by `c.v` loses one reference too many; the same shape with a boxed `S32` has no invalid accesses
 
-32. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
+29. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
     the code after it:
     ```
     x: S32

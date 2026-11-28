@@ -10,12 +10,21 @@ import io.kotest.core.spec.style.FreeSpec
 /**
  * Member access in generic code: what is read through a reference `H<y>`, y mentioning the type parameters of `Ctx`,
  * instantiated for bindings of those, is above what is read through `H<y>` instantiated, the reference at run time;
- * and what is written, instantiated, fits what the reference at run time takes. With `MemberAccess.v` and
- * `MemberIntersections.v` for the reference at run time, member access in generic code is sound (coverage #11).
+ * and what is written, instantiated, fits what the reference at run time takes.
  *
  * The individual cases should be unrolled, but that makes the tests run orders of magnitude slower.
  */
-class MemberAccessPropertiesTests : FreeSpec({
+class MemberAccessPropertiesTests : MemberAccessProperties(TypeGrid.types.map { it.first })
+
+/** the same, with types of [TypeSpace] as the type arguments of the reference */
+class TypeSpaceMemberAccessTests : MemberAccessProperties(
+    TypeSpace(20261128L, 300).types.map { TypeSpace.asArgument(it).source }.distinct()
+)
+
+/**
+ * @param typeArguments the types `y` of the references `H<y>`, `H<out y>` and `H<in y>`
+ */
+abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
     val swCtx = TypeGrid.swCtx
 
     val members = listOf(
@@ -24,7 +33,7 @@ class MemberAccessPropertiesTests : FreeSpec({
         "A & X", "A? & X", "mut A & X", "X & B", "Box<X> & B", "Box<out X>? & A?",
     ).map { it to swCtx.parseTypeIn("H", it) }
 
-    val arguments = TypeGrid.types.map { it.first }.filterNot { it.startsWith("own Nothing") }
+    val arguments = typeArguments.filterNot { it.startsWith("own Nothing") }
     val references = arguments.flatMap { a -> listOf("", "out ", "in ").map { v -> "H<$v$a>" } }
         .mapNotNull { r -> runCatching { r to swCtx.parseTypeIn("Ctx", r) }.getOrNull() }
 
@@ -42,7 +51,7 @@ class MemberAccessPropertiesTests : FreeSpec({
         else -> t
     }
 
-    "the grid has references" {
+    "there are references" {
         check(references.size > 100) { references.size }
     }
 

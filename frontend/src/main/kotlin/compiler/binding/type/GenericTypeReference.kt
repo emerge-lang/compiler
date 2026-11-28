@@ -211,7 +211,7 @@ class GenericTypeReference private constructor(
         return this
     }
 
-    override fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference {
+    override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return when (other) {
             is GenericTypeReference -> {
                 if (this.isSubtypeOf(other)) {

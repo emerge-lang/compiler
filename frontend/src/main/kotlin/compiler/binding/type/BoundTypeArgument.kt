@@ -241,7 +241,7 @@ class BoundTypeArgument(
         )
     }
 
-    override fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference {
+    override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return when (variance) {
             TypeVariance.UNSPECIFIED,
             TypeVariance.OUT -> type.closestCommonSupertypeWith(other)

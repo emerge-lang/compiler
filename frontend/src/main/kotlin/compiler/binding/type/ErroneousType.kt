@@ -139,7 +139,7 @@ class ErroneousType(
         )
     }
 
-    override fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference {
+    override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return ErroneousType(
             context,
             astNode,

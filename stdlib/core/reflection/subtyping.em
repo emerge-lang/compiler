@@ -5,7 +5,7 @@ import emerge.core.safemath.plusModulo
 
 // The subtype relation on runtime types. It has to agree with what the compiler does for types without type
 // variables (`BoundTypeReference.unify` in the frontend). The frontend generates the test that compares the
-// two (`RuntimeSubtypingGridTests`).
+// two (`RuntimeSubtypingTests`).
 //
 // All of it is nothrow, as `is` is.
 

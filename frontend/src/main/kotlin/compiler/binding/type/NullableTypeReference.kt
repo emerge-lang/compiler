@@ -58,7 +58,7 @@ class NullableTypeReference private constructor(
         nested.validate(forUsage, diagnosis)
     }
 
-    override fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference {
+    override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return rewrap(nested.closestCommonSupertypeWith(if (other is NullableTypeReference) other.nested else other))
     }
 

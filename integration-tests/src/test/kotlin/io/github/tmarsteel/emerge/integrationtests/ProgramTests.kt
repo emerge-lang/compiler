@@ -64,5 +64,5 @@ class ProgramTests : FreeSpec({
 
 /** name of the program to the test of the frontend that writes it */
 private val GENERATED_PROGRAMS = mapOf(
-    "subtypinggrid" to "compiler.compiler.binding.type.RuntimeSubtypingGridTests",
+    "subtypingspace" to "compiler.compiler.binding.type.RuntimeSubtypingTests",
 )

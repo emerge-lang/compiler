@@ -179,7 +179,15 @@ sealed interface BoundTypeReference {
      * * `a.closestCommonSupertypeWith(b) == b.closestCommonSupertypeWith(a)`
      * * `a.closestCommonSupertypeWith(b).closestCommonSupertypeWith(c) == b.closestCommonSupertypeWith(c).closestCommonSupertypeWith(a)`
      */
-    fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference
+    fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference {
+        return TokenRule.keepInCommonSupertype(this, other, closestCommonSupertypeIgnoringTokens(other))
+    }
+
+    /**
+     * [closestCommonSupertypeWith], but for what [TokenRule.keepInCommonSupertype] adds to it. Implementations
+     * call [closestCommonSupertypeWith] where they go on with other types.
+     */
+    fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference
 
     /**
      * @return a possible directly declared member variable of the type. Does not look for extension variables.

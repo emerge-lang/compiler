@@ -8,11 +8,9 @@ import io.kotest.matchers.shouldBe
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * What the proofs in `type-system-proofs/theories` show of the model's unify, checked of the frontend's over the
- * types of [TypeGrid]: reflexivity (`FinalValues.reflexive_never_fails`), transitivity (`Transitivity.v`,
- * `Generics.transitivity_never_fails`), that instantiating type parameters with bindings within their bounds keeps
- * assignability (`Substitution.v`), and that unify finishes (the premise `unify_terminates_on` in `Conjectures.v`).
- * A violation is a divergence between the frontend and the model, or an environment that breaks the premise.
+ * The laws of the subtype relation, checked of the frontend's unify over the types of [TypeGrid]: reflexivity,
+ * transitivity, that instantiating type parameters with bindings within their bounds keeps assignability, and that
+ * unify finishes. `TypeSpaceTests` checks the first three over generated types.
  */
 class UnificationPropertiesTests : FreeSpec({
     val types = TypeGrid.types
