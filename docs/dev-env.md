@@ -2,7 +2,7 @@
 
 This being a Kotlin/JVM codebase, you need the typical tools for that:
 
-* A JDK version 21 or newer (see [](.java-version))
+* A JDK version 25 or newer (see [](.java-version))
 * Maven 3
 * maven will handle all JVM-ecosystem dependencies for you
 

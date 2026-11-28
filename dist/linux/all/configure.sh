@@ -15,22 +15,22 @@ then
    	fi
 
 		major_version=$("$java_executable" -version 2>&1 | head -1 | cut -d'"' -f2 | sed '/^1\./s///' | cut -d'.' -f1)
-		if [[ "$major_version" -eq "21" ]]
+		if [[ "$major_version" -eq "25" ]]
 		then
 			selected_jvm_dir="$jvm_dir"
 			break
 		fi
 
-		if [[ "$major_version" -gt "21" ]]
+		if [[ "$major_version" -gt "25" ]]
 		then
-		  # is good, but exact 21 would be better, so keep looking
+		  # is good, but exact 25 would be better, so keep looking
   		selected_jvm_dir="$jvm_dir"
   	fi
 	done
 
 	if [[ "$selected_jvm_dir" == "" ]]
 	then
-		echo "Found no suitable JRE in /usr/lib/jvm; version >= 21 is required."
+		echo "Found no suitable JRE in /usr/lib/jvm; version >= 25 is required."
 		echo "If you have a suitable one installed elsewhere, run"
 		echo "  ln -s \"$jre_link\" /path/to/your/jre"
 		echo "and then rerun this file."

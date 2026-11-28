@@ -29,7 +29,7 @@ env:
   LIBUNWIND_GIT_REF: "v1.8.1"
   LLVM_MAJOR_VERSION: "20"
   LLVM_MINOR_VERSION: "1"
-  ZULU_JRE_URL: https://cdn.azul.com/zulu/bin/zulu21.36.17-ca-jre21.0.4-win_x64.zip
+  ZULU_JRE_URL: https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip
 
 jobs:
   build-glibc-x86_64:
@@ -123,7 +123,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: "${{ github.kotlin-ref || github.sha }}"
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         if: steps.cache-emerge-toolchain-maven.outputs.cache-hit != 'true'
         uses: actions/setup-java@v6
         with:
@@ -151,7 +151,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: "${{ inputs.kotlin-ref || github.sha }}"
-      - name: Set up JDK 21
+      - name: Set up JDK
         uses: actions/setup-java@v6
         with:
           java-version-file: .java-version
@@ -309,7 +309,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: "${{ inputs.kotlin-ref || github.sha }}"
-      - name: Set up JDK 21
+      - name: Set up JDK
         uses: actions/setup-java@v6
         with:
           java-version-file: .java-version

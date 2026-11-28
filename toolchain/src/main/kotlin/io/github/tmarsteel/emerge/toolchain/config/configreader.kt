@@ -77,10 +77,12 @@ fun <C : Any> Path.parseAsConfig(cclass: KClass<C>): C {
     val selfAbsolute = this.toAbsolutePath()
     require(exists()) { "config file $this not found" }
     require(isRegularFile()) { "$this must be a regular file"}
-    return try {
-        ScopedValue.callWhere(ConfigModule.pathsRelativeTo, selfAbsolute.parent) {
-            configObjectMapper.readValue(selfAbsolute.toFile(), cclass.java)
+    try {
+        lateinit var config: C
+        ScopedValue.where(ConfigModule.pathsRelativeTo, selfAbsolute.parent).run {
+            config = configObjectMapper.readValue(selfAbsolute.toFile(), cclass.java)
         }
+        return config
     } catch (ex: JsonProcessingException) {
         throw ConfigParseException(
             selfAbsolute,
