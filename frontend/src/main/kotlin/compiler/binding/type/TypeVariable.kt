@@ -88,7 +88,7 @@ class TypeVariable private constructor(
         throw InternalCompilerError("not implemented as it was assumed that this can never happen")
     }
 
-    override fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference {
+    override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         throw InternalCompilerError("not implemented as it was assumed that this can never happen")
     }
 

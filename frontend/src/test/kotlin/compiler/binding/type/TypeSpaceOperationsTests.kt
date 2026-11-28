@@ -1,10 +1,7 @@
 package compiler.compiler.binding.type
 
 import compiler.binding.type.BoundIntersectionTypeReference.Companion.intersect
-import compiler.binding.type.BoundIntersectionTypeReference
 import compiler.binding.type.BoundTypeReference
-import compiler.binding.type.NullableTypeReference
-import compiler.binding.type.RootResolvedTypeReference
 import io.kotest.core.spec.style.FreeSpec
 
 /**
@@ -22,25 +19,6 @@ class TypeSpaceOperationsTests : FreeSpec({
     } catch (_: Exception) {
         false
     }
-
-    fun isNonToken(type: BoundTypeReference): Boolean = when (type) {
-        is RootResolvedTypeReference -> type.baseType == TypeGrid.swCtx.nonToken
-        is NullableTypeReference -> isNonToken(type.nested)
-        is BoundIntersectionTypeReference -> type.components.any(::isNonToken)
-        else -> false
-    }
-
-    fun hasNonTokenArgument(type: BoundTypeReference): Boolean = when (type) {
-        is RootResolvedTypeReference -> type.arguments.orEmpty().any { isNonToken(it.type) || hasNonTokenArgument(it.type) }
-        is NullableTypeReference -> hasNonTokenArgument(type.nested)
-        is BoundIntersectionTypeReference -> type.components.any(::hasNonTokenArgument)
-        else -> false
-    }
-
-    /** whether [common] says of a value of [a] or [b] that it is no token, or of a type argument, though it may be one */
-    fun forgetsToken(a: BoundTypeReference, b: BoundTypeReference, common: BoundTypeReference): Boolean =
-        (!common.mayBeToken && ((a.mayBeToken && !a.isNonNullableNothing) || (b.mayBeToken && !b.isNonNullableNothing)))
-            || hasNonTokenArgument(common)
 
     /** the pairs of the space that [fails] holds of, each reduced to a small one that it still holds of */
     fun violations(describe: (Ty, Ty) -> String, fails: (BoundTypeReference, BoundTypeReference) -> Boolean): List<String> {
@@ -73,15 +51,13 @@ class TypeSpaceOperationsTests : FreeSpec({
             "${a.source} and ${b.source}: $common"
         }) { a, b ->
             val common = a.closestCommonSupertypeWith(b)
-            !forgetsToken(a, b, common) && (!below(a, common) || !below(b, common))
+            !below(a, common) || !below(b, common)
         }.shouldBeNone()
     }
 
-    // an open finding of this test, kept apart so that the test above shows any other: `if c shp else boxOfTok` is a
-    // NonToken, `if c ownTok else constAny` a const Any
-    "!the closest common supertype may be a token where one of the types may be" {
+    "the closest common supertype may be a token where one of the types may be" {
         violations({ a, b -> "${a.source} and ${b.source}: ${parsed.of(a)!!.closestCommonSupertypeWith(parsed.of(b)!!)}" }) { a, b ->
-            forgetsToken(a, b, a.closestCommonSupertypeWith(b))
+            !a.closestCommonSupertypeWith(b).mayBeToken && (a.mayBeToken || b.mayBeToken)
         }.shouldBeNone()
     }
 

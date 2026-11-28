@@ -121,7 +121,7 @@ class BoundIntersectionTypeReference private constructor(
             }
     }
 
-    override fun closestCommonSupertypeWith(other: BoundTypeReference): BoundTypeReference {
+    override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return intersectMappedComponents { it.closestCommonSupertypeWith(other) }
     }
 

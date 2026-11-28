@@ -154,6 +154,32 @@ class TokenErrors : FreeSpec({
     }
 
     "no forgetting" - {
+        "the common type of two branches may be a token where one of them may be" {
+            validateModule("""
+                interface Shape : NonToken {}
+                class Box<E> {}
+                token interface Clock {}
+                fn test(c: Bool, s: read Shape, b: read Box<Clock>) -> read NonToken {
+                    return if c s else b
+                }
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "the common type of two branches is not const where one of them may be a token" {
+            validateModule("""
+                interface Named {}
+                fn make() -> own Named {
+                    return make()
+                }
+                fn test(c: Bool, n: const Named) {
+                    x = if c make() else n
+                    y: const Named = x
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
         "token class to NonToken" {
             validateModule("""
                 token class Clock {}

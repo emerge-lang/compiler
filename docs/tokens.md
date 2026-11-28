@@ -115,6 +115,9 @@ none, and assigning it component by component must not lose that; so an `own` co
 is also tried as the `const` it can become: `own Animal & NonToken` freezes into `const Animal`.
 
 **Common supertypes.** The closest common supertype of two types that cannot be tokens is `NonToken`, not `Any`.
+Where one of the two may be a token, their common supertype may be one as well, or it would be no supertype of
+that one by rule 3: `Shape` and `Box<Clock>` have `Any` in common though both classes are below `NonToken`, and
+`own Clock` and `const Any` have `read Any` in common, not `const Any`.
 
 **Casts are checked at runtime.** `x as NonToken` is accepted by the compiler for an `x` that may be a token,
 and fails at runtime if it is one: `is` and `as` apply rule 3 to the type of the object, its type arguments
