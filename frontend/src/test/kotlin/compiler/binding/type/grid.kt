@@ -4,9 +4,9 @@ import compiler.binding.type.BoundTypeReference
 import compiler.compiler.negative.useValidModule
 
 /**
- * A set of types to check properties of the type system over, by pairs and triples: of the fragments the proofs in
- * `type-system-proofs/theories` cover (`OracleGrid.v` checks which), and some just outside of them. The types are written
- * within `Ctx`, so they can mention its type parameters.
+ * A set of types to check properties of the type system over, by pairs and triples, picked by hand; [TypeSpace]
+ * generates more of them over the same declarations. The types are written within `Ctx`, so they can mention its
+ * type parameters.
  */
 internal object TypeGrid {
     /** the declarations the types of the grid refer to */
@@ -53,7 +53,7 @@ internal object TypeGrid {
         "F", "F?", "mut F", "Ord<in F>",
         "Box<P>", "Box<P?>", "Box<out Q>", "Box<R!>", "Box<R?>", "Box<mut R>", "Box<F>",
         "A & B", "mut A & B", "A? & B?", "C & Q", "Q & B", "A & B & Q", "A & P", "mut A & R", "B & F", "A? & R?",
-        // components that keep their nullability (coverage #15)
+        // components that keep their nullability
         "A? & P", "P & R",
         // subtypes through more than one supertype, and through parameterized ones
         "D", "mut D", "D?", "const D", "M", "mut M", "M?",

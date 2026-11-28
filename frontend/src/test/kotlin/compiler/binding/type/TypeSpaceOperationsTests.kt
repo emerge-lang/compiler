@@ -9,7 +9,7 @@ import io.kotest.core.spec.style.FreeSpec
 
 /**
  * What the frontend computes of two types, over [TypeSpace]: the closest common supertype is above both, the
- * intersection below both. `CommonTypesTests` and `OracleGrid.v` check more of them over [TypeGrid].
+ * intersection below both. `CommonTypesTests` checks the intersection with type parameters instantiated, over [TypeGrid].
  */
 class TypeSpaceOperationsTests : FreeSpec({
     val seed = System.getProperty("emerge.typespace.seed")?.toLong() ?: 20261128L

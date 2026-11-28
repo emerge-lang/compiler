@@ -6,10 +6,8 @@ import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 
 /**
- * The conjectures the proofs in `type-system-proofs/theories` take of [intersect] and
- * [compiler.binding.type.BoundTypeReference.closestCommonSupertypeWith] are checked over [TypeGrid] by Rocq itself,
- * in `OracleGrid.v`, from what [RocqOracleTests] writes of them. This checks what the model can't be asked: that the
- * frontend's intersection stays below both types once their type parameters are instantiated, by the frontend.
+ * [intersect] over [TypeGrid]: the frontend's intersection stays below both types once their type parameters are
+ * instantiated. `TypeSpaceOperationsTests` checks it and the closest common supertype without instantiating.
  */
 class CommonTypesTests : FreeSpec({
     val types = TypeGrid.types
