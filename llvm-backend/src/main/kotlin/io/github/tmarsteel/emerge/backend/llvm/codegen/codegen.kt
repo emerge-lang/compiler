@@ -65,6 +65,7 @@ import io.github.tmarsteel.emerge.backend.llvm.autoboxer
 import io.github.tmarsteel.emerge.backend.llvm.baseBaseType
 import io.github.tmarsteel.emerge.backend.llvm.diScope
 import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder
+import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder.Companion.retVoid
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction.Companion.callIntrinsic
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmBooleanType
@@ -349,6 +350,9 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitCode(
             return ExecutableResult.ExecutionOngoing
         }
         is IrReturnStatement -> {
+            if (functionHasNothrowAbi && this@emitCode.llvmFunctionReturnType is LlvmVoidType) {
+                return ExpressionResult.Terminated((this as BasicBlockBuilder<*, LlvmVoidType>).retVoid())
+            }
             val rawReturnValue = convertOwnedReference(code.value.declaration.llvmValue, code.value.declaration.type, functionReturnType)
             val llvmValueToReturn = if (functionHasNothrowAbi) {
                 rawReturnValue
