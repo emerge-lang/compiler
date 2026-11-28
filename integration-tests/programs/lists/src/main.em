@@ -9,6 +9,9 @@ fn main(world: mut World) {
 
     testListImpl(ArrayList::<S32>())
     stdout.println("tested ArrayList")
+
+    testListImpl(LinkedList::<S32>())
+    stdout.println("tested LinkedList")
 }
 
 fn testListImpl(l: own List<S32>) {
