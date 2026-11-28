@@ -17,7 +17,7 @@
     </modules>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>25</java.version>
         <kotlin.version>2.4.21</kotlin.version>
         <!-- must match major.minor of kotlin.version; IntelliJ imports these into the Kotlin facets -->
         <kotlin.language.version>2.4</kotlin.language.version>
