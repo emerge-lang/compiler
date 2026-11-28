@@ -8,13 +8,13 @@ import emerge.core.range.RandomAccessRange
 import emerge.core.range.EmptyRangeException
 import emerge.core.range.BidirectionalRange
 
-export class ArrayList<X : Any> : Iterable<X> {
+export class ArrayList<X : Any> : List<X> {
     private var storage: Array<X?> = Array.new::<X?>(20, null)
     private var _size: UWord = 0
 
-    export nothrow get fn size(self) -> UWord = self._size
+    export override nothrow get fn size(self) -> UWord = self._size
 
-    export fn add(self: mut _, element: X) {
+    export override fn append(self: mut _, element: X) {
         if self._size >= self.storage.size {
             self.enlarge()
         }
@@ -22,7 +22,20 @@ export class ArrayList<X : Any> : Iterable<X> {
         set self._size = self._size + 1
     }
 
-    export operator fn getAtIndex(self, index: UWord) -> X {
+    export override fn prepend(self: mut _, element: X) {
+        self.insertBeforeIndex(0, element)
+    }
+
+    export override fn insertBeforeIndex(self: mut _, index: UWord, element: X) {
+        if self._size >= self.storage.size {
+            self.enlarge()
+        }
+        Array.copy(self.storage, index, self.storage, index + 1, self._size - index)
+        set self.storage[index] = element
+        set self._size = self._size + 1
+    }
+
+    export override operator fn getAtIndex(self, index: UWord) -> X {
         if index >= self._size {
             throw ArrayIndexOutOfBoundsError(index)
         }
@@ -30,7 +43,7 @@ export class ArrayList<X : Any> : Iterable<X> {
         return self.storage[index]!!
     }
 
-    export fn removeAtIndex(self: mut _, index: UWord) -> X {
+    export override fn removeAtIndex(self: mut _, index: UWord) -> X {
         if index >= self._size {
             throw ArrayIndexOutOfBoundsError(index)
         }

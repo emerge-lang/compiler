@@ -37,7 +37,7 @@ fn collectStackTrace(nFramesToSkip: U32, includeRuntimeFrames: Bool) -> const It
         if nSkipped >= nFramesToSkip {
             ip = unwindCursorGetInstructionPointer(cursorBuffer.addressOfFirst(), registerBuffer)
 
-            stackList.add(StackTraceElement(ip, procName))
+            stackList.append(StackTraceElement(ip, procName))
         } else {
             set nSkipped = nSkipped + 1
         }

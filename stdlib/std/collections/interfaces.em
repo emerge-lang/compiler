@@ -21,3 +21,16 @@ export interface Set<Element : const Equatable<Element>> {
     export operator fn add(self: mut _, element: Element) -> Bool
     export operator fn remove(self: mut _, borrow element: Element) -> Bool
 }
+
+export interface List<Element> : Iterable<Element> {
+    export nothrow get fn size(self) -> UWord
+
+    export override fn asRange(capture self) -> own SizedRange<Element>
+
+    export fn append(self: mut _, element: Element)
+    export fn prepend(self: mut _, element: Element)
+    export fn insertBeforeIndex(self: mut _, index: UWord, element: Element)
+
+    export operator fn getAtIndex(self, index: UWord) -> Element
+    export operator fn removeAtIndex(self: mut _, index: UWord) -> Element
+}

@@ -30,7 +30,7 @@ export class PolynomialRollingHashState : HashState<UWord> {
     private var value: UWord = init
     private factor: UWord = init
 
-    export override fn addRaw(self: mut _, borrow v: UWord) {
+    export override fn addRaw(self: mut _, v: UWord) {
         set self.value = self.value.timesModulo(self.factor).plusModulo(v)
     }
 

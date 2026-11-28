@@ -43,7 +43,7 @@ export class HashMap<Key : const Hashable & Equatable<Key>, Value> : Map<Key, Va
         }
 
         self.bumpVersion()
-        bucket.add(entry)
+        bucket.append(entry)
         set self._size = self._size + 1
         return null
     }
