@@ -10,8 +10,7 @@ import io.kotest.core.spec.style.FreeSpec
 /**
  * Member access in generic code: what is read through a reference `H<y>`, y mentioning the type parameters of `Ctx`,
  * instantiated for bindings of those, is above what is read through `H<y>` instantiated, the reference at run time;
- * and what is written, instantiated, fits what the reference at run time takes. With `MemberAccess.v` and
- * `MemberIntersections.v` for the reference at run time, member access in generic code is sound (coverage #11).
+ * and what is written, instantiated, fits what the reference at run time takes.
  *
  * The individual cases should be unrolled, but that makes the tests run orders of magnitude slower.
  */
