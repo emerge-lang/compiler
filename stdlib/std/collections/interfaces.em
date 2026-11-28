@@ -32,5 +32,6 @@ export interface List<Element> : Iterable<Element> {
     export fn insertBeforeIndex(self: mut _, index: UWord, element: Element)
 
     export operator fn getAtIndex(self, index: UWord) -> Element
+    export operator fn setAtIndex(self: mut _, index: UWord, element: Element)
     export operator fn removeAtIndex(self: mut _, index: UWord) -> Element
 }

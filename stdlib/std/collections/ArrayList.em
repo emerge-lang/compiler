@@ -43,6 +43,14 @@ export class ArrayList<X : Any> : List<X> {
         return self.storage[index]!!
     }
 
+    export override operator fn setAtIndex(self: mut _, index: UWord, element: X) {
+        if index >= self._size {
+            throw ArrayIndexOutOfBoundsError(index)
+        }
+
+        set self.storage[index] = element
+    }
+
     export override fn removeAtIndex(self: mut _, index: UWord) -> X {
         if index >= self._size {
             throw ArrayIndexOutOfBoundsError(index)
