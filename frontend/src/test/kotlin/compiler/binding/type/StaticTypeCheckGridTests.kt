@@ -9,7 +9,7 @@ import io.kotest.matchers.ints.shouldBeGreaterThan
 
 /**
  * [StaticTypeCheckResult.of] over [TypeGrid]: what it says of a check has to agree with the subtype relation, which
- * is what the check at runtime decides by (`RuntimeSubtypingGridTests` holds the two together).
+ * is what the check at runtime decides by (`RuntimeSubtypingTests` holds the two together).
  */
 class StaticTypeCheckGridTests : FreeSpec({
     /**

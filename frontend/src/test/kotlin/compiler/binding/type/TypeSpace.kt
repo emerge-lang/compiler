@@ -135,7 +135,7 @@ internal object Declarations {
 
 /**
  * Types built from the dimensions a type has, over the declarations of [TypeGrid]: every type without type arguments
- * and intersections, and a sample of the ones with, drawn with a fixed seed. For a type of the sample, the space also
+ * and intersections, [families] of parameterized types, and a sample of the ones with, drawn with a fixed seed. For a type of the sample, the space also
  * holds what it [widenings] to, so that types which are related are not left to chance. Three of four intersections
  * are of the kind [ExpectedSubtyping] decides: of interfaces and type parameters, of one mutability or `read`.
  *
@@ -218,6 +218,31 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
         }
     }
 
+    /**
+     * Each parameterized type over a few types that are related, with each variance: families of types of which
+     * many are below another, which a sample seldom draws.
+     */
+    val families: List<Ty> = buildList {
+        val arguments = listOf(
+            Named(Mut.READ, "A"), Named(Mut.READ, "C"), Named(Mut.MUT, "A"), Nullable(Named(Mut.READ, "A")), Named(Mut.OWN, "Nothing"),
+        )
+        for (base in Declarations.bases.values.filter { it.parameters.size == 1 }) {
+            for (argument in arguments) {
+                for (variance in Variance.entries) {
+                    add(Named(Mut.READ, base.name, listOf(Arg.Of(variance, argument))))
+                }
+            }
+        }
+        for (base in Declarations.bases.values.filter { it.parameters.size == 2 }) {
+            val a = Named(Mut.READ, "A")
+            val c = Named(Mut.READ, "C")
+            for ((first, second) in listOf(a to c, c to a)) {
+                add(Named(Mut.READ, base.name, listOf(Arg.Of(Variance.EXACT, first), Arg.Of(Variance.EXACT, second))))
+                add(Named(Mut.READ, base.name, listOf(Arg.Of(Variance.OUT, first), Arg.Of(Variance.IN, second))))
+            }
+        }
+    }
+
     /** the types the space consists of, by their source, in the order they were generated */
     val types: List<Ty>
 
@@ -228,8 +253,10 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
         val all = LinkedHashMap<String, Ty>()
         val edges = mutableListOf<Pair<Ty, Ty>>()
         leaves.forEach { all.putIfAbsent(it.source, it) }
+        families.forEach { all.putIfAbsent(it.source, it) }
+        val nFixed = all.size
         var attempts = 0
-        while (all.size < leaves.size + sampleSize && attempts++ < sampleSize * 20) {
+        while (all.size < nFixed + sampleSize && attempts++ < sampleSize * 20) {
             val sampled = when (random.nextInt(10)) {
                 in 0..5 -> generic(1 + random.nextInt(2))
                 in 6..8 -> intersection(1)

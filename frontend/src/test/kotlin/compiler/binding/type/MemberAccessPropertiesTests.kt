@@ -51,7 +51,7 @@ abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
         else -> t
     }
 
-    "the grid has references" {
+    "there are references" {
         check(references.size > 100) { references.size }
     }
 
