@@ -115,7 +115,7 @@ class ConfigParseException(
             }
             is UnrecognizedPropertyException -> {
                 pathRef = localCause.path
-                message = "Unknown property ${localCause.path.last().fieldName}"
+                message = "Unknown property ${localCause.path.last().fieldName}; ${localCause.messageSuffix}"
             }
             is JsonMappingException -> {
                 pathRef = localCause.path
