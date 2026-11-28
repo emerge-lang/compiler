@@ -5,7 +5,7 @@ import emerge.std.io.PrintStream
 import emerge.std.collections.ArrayList
 import emerge.core.range.{ArrayRange, Iterable, UWordRange}
 import emerge.core.hash.{Hashable, HashState}
-import emerge.core.safemath.plusModulo
+import emerge.core.safemath.{plusModulo, minusModulo}
 
 export class Unit : const Any {
     private nothrow constructor {}
@@ -555,17 +555,17 @@ export class Array<Element> : Iterable<Element> {
 
     private nothrow constructor {}
 
-    export operator intrinsic fn getAtIndex(self: read _<out Element>, index: UWord) -> Element
-    export operator intrinsic fn setAtIndex(self: mut _<in Element>, index: UWord, value: Element) -> Unit
+    export operator intrinsic fn getAtIndex(self: read _<out Element>, borrow index: UWord) -> Element
+    export operator intrinsic fn setAtIndex(self: mut _<in Element>, borrow index: UWord, value: Element) -> Unit
     export operator fn getAtIndex<A : read Array<out Any?>>(capture self: A, borrow range: read UWordRange) -> A = self.slice(range.start, range.endExclusive)
     
-    export nothrow intrinsic fn getOrPanic(self: read _<out Element>, index: UWord) -> Element
-    export nothrow intrinsic fn setOrPanic(self: mut _<in Element>, index: UWord, value: Element) -> Unit
+    export nothrow intrinsic fn getOrPanic(self: read _<out Element>, borrow index: UWord) -> Element
+    export nothrow intrinsic fn setOrPanic(self: mut _<in Element>, borrow index: UWord, value: Element) -> Unit
 
     export operator intrinsic fn slice<A : read Array<out Any?>>(capture self: A, fromIndex: UWord, toIndexExclusive: UWord) -> A
     export nothrow intrinsic fn sliceOrPanic<A : read Array<out Any?>>(capture self: A, fromIndex: UWord, toIndexExclusive: UWord) -> A
 
-    export nothrow intrinsic fn new<T>(size: UWord, initialValue: T) -> own Array<T>
+    export nothrow intrinsic fn new<T>(borrow size: UWord, initialValue: T) -> own Array<T>
 
     export nothrow fn copy<T>(borrow source: read Array<out T>, borrow sourceOffset: UWord, borrow dest: mut Array<in T>, borrow destOffset: UWord, borrow length: UWord) {
         sourceEnd = sourceOffset.plusModulo(length)
@@ -578,12 +578,22 @@ export class Array<Element> : Iterable<Element> {
             panic("length overflows dest")
         }
 
-        // the bounds are checked above, so the indices below cannot overflow
-        var nCopied: UWord = 0
-        while nCopied < length {
-            element: T = source.getOrPanic(sourceOffset.plusModulo(nCopied))
-            dest.setOrPanic(destOffset.plusModulo(nCopied), element)
-            set nCopied = nCopied.plusModulo(1 as UWord)
+        if length == 0 {
+            return
+        }
+
+        // this is defensive against overlaps in the same array
+        // todo: add an optimization for when the two arrays are guaranteed to be distinct
+        tmp: own _ = Array.new::<T>(length, source.getOrPanic(sourceOffset))
+        var i = 1 as UWord
+        while i < length {
+            tmp.setOrPanic(i, source.getOrPanic(sourceOffset.plusModulo(i)))
+            set i = i.plusModulo(1 as UWord)
+        }
+        set i = 0
+        while i < length {
+            dest.setOrPanic(destOffset.plusModulo(i), tmp.getOrPanic(i))
+            set i = i.plusModulo(1 as UWord)
         }
     }
 
