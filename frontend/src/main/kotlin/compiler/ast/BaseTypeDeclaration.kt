@@ -58,6 +58,8 @@ class BaseTypeDeclaration(
 ) : AstFileLevelDeclaration {
     override val declaredAt = name.span
 
+    val isAtom: Boolean get() = declarationKeyword.keyword == Keyword.ATOM
+
     private var cachedUniqueClassCode: UniqueClassCode? = null
     /** @return the code the compiler adds if this is a `unique class`, `null` otherwise */
     fun uniqueClassCode(inPackage: CanonicalElementName.Package): UniqueClassCode? {
@@ -91,7 +93,8 @@ class BaseTypeDeclaration(
 
         val canonicalName = CanonicalElementName.BaseType(fileContext.packageName, name.value)
         val kind = when (declarationKeyword.keyword) {
-            Keyword.CLASS_DEFINITION -> BoundBaseType.Kind.CLASS
+            Keyword.CLASS_DEFINITION,
+            Keyword.ATOM -> BoundBaseType.Kind.CLASS
             Keyword.INTERFACE_DEFINITION -> BoundBaseType.Kind.INTERFACE
             else -> throw InternalCompilerError("Unknown base type declaration keyword ${declarationKeyword.span}")
         }
@@ -110,11 +113,13 @@ class BaseTypeDeclaration(
         }
 
         val givenConstructorDeclarations = entryDeclarations.filterIsInstance<BaseTypeConstructorDeclaration>()
-        val chosenConstructorDeclaration = givenConstructorDeclarations.firstOrNull()
+        val chosenConstructorDeclaration = givenConstructorDeclarations.firstOrNull()?.takeUnless { isAtom }
             ?: BaseTypeConstructorDeclaration.generateDefault(this)
         val superfluousConstructorDeclarations = givenConstructorDeclarations.drop(1)
 
-        val (memberVariableEntryDecls, nonVarEntryDecls) = entryDeclarations.partitionIsInstanceOf<_, BaseTypeMemberVariableDeclaration>()
+        val (memberVariableEntryDecls, nonVarEntryDecls) = entryDeclarations
+            .filterNot { isAtom && (it is BaseTypeMemberVariableDeclaration || it is BaseTypeDestructorDeclaration) }
+            .partitionIsInstanceOf<_, BaseTypeMemberVariableDeclaration>()
         val (boundChosenCtor, boundMemberVars) = chosenConstructorDeclaration.bindConstructorAndMemberVariables(
             fileContext,
             fileContextWithDeclaredTypeParams,
@@ -160,7 +165,14 @@ class BaseTypeDeclaration(
 
         boundTypeDef.init(boundChosenCtor, boundMemberVars, boundNonVarEntries)
 
-        if (kind.hasCtorsAndDtors) {
+        if (isAtom) {
+            entryDeclarations
+                .asSequence()
+                .filter { it is BaseTypeConstructorDeclaration || it is BaseTypeDestructorDeclaration || it is BaseTypeMemberVariableDeclaration }
+                .forEach {
+                    bindTimeDiagnosis.entryNotAllowedOnBaseType(boundTypeDef, it)
+                }
+        } else if (kind.hasCtorsAndDtors) {
             if (superfluousConstructorDeclarations.isNotEmpty()) {
                 bindTimeDiagnosis.multipleClassConstructors(superfluousConstructorDeclarations)
             }

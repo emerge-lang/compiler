@@ -1,0 +1,9 @@
+warm
+calm
+cold
+red
+green
+Unit is Unit: yes
+Red is Green: no
+Red is Named: yes
+pick(0) is Red: yes

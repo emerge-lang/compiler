@@ -5,6 +5,7 @@ import io.github.tmarsteel.emerge.backend.SET_AT_INDEX_FN_NAME
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.ir.IrAllocateObjectExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrAssignmentStatement
+import io.github.tmarsteel.emerge.backend.api.ir.IrAtomInstanceExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrBaseTypeReflectionExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrBooleanLiteralExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrBreakStatement
@@ -884,6 +885,9 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
             llvmValue as LlvmValue<LlvmPointerType<*>>
 
             return ExpressionResult.Value(isNull(llvmValue))
+        }
+        is IrAtomInstanceExpression -> {
+            return ExpressionResult.Value(context.getAtomInstance(expression.atom))
         }
         is IrBaseTypeReflectionExpression -> {
             check(expression.evaluatesTo.autoboxer == Autoboxer.ReflectionBaseType)

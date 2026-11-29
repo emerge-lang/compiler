@@ -264,6 +264,14 @@ interface IrBaseTypeReflectionExpression : IrExpression {
 }
 
 /**
+ * Evaluates to the one instance of the atom [atom]: a static object without state, shared by all threads.
+ * Not reference counted, like string literals.
+ */
+interface IrAtomInstanceExpression : IrExpression {
+    val atom: IrClass
+}
+
+/**
  * Evaluates to the runtime type information object (`const emerge.core.reflection.Type`) describing [type].
  * [type] may refer to type parameters that are in scope: those of the enclosing function (see
  * [IrFunction.typeParameters]) and, in functions declaring a receiver, those of the receivers class

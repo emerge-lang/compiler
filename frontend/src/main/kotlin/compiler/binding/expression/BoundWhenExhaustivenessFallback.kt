@@ -15,6 +15,7 @@ import compiler.binding.misc_ir.IrUnreachableStatementImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
+import io.github.tmarsteel.emerge.backend.api.ir.IrClass
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
 
@@ -88,14 +89,7 @@ class BoundWhenExhaustivenessFallback(
     }
 }
 
-internal fun SoftwareContext.buildUnitInstanceIr(): IrExpression = IrStaticDispatchFunctionInvocationImpl(
-    unit.resolveMemberFunction("instance")
-        .single { it.parameterCount == 0 }
-        .overloads
-        .single()
-        .toBackendIr(),
-    emptyList(),
-    emptyMap(),
+internal fun SoftwareContext.buildUnitInstanceIr(): IrExpression = IrAtomInstanceExpressionImpl(
+    unit.toBackendIr() as IrClass,
     unit.irReadNotNullReference,
-    null,
 )

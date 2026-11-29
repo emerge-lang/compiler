@@ -20,8 +20,6 @@ package compiler.binding.expression
 
 import compiler.ast.ReturnExpression
 import compiler.ast.expression.IdentifierExpression
-import compiler.ast.expression.InvocationExpression
-import compiler.ast.expression.MemberAccessExpression
 import compiler.binding.IrCodeChunkImpl
 import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
@@ -40,8 +38,6 @@ import compiler.diagnostic.consecutive
 import compiler.diagnostic.missingReturnValue
 import compiler.diagnostic.wrapIfMismatch
 import compiler.lexer.IdentifierToken
-import compiler.lexer.Operator
-import compiler.lexer.OperatorToken
 import compiler.util.mapToBackendIrWithDebugLocations
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrReturnStatement
@@ -123,16 +119,7 @@ class BoundReturnExpression(
 
     override fun toBackendIrStatement(): IrExecutable {
         val actualExpression: BoundExpression<*> = this.expression ?: run {
-            val ast = InvocationExpression(
-                MemberAccessExpression(
-                    IdentifierExpression(IdentifierToken("Unit", declaration.returnKeyword.span)),
-                    OperatorToken(Operator.DOT),
-                    IdentifierToken("instance", declaration.returnKeyword.span),
-                ),
-                null,
-                emptyList(),
-                declaration.returnKeyword.span.deriveGenerated(),
-            )
+            val ast = IdentifierExpression(IdentifierToken("Unit", declaration.returnKeyword.span.deriveGenerated()))
             val bound = ast.bindTo(context)
             bound.semanticAnalysisPhase1(Diagnosis.failOnError())
             bound.semanticAnalysisPhase2(Diagnosis.failOnError())

@@ -8,7 +8,7 @@ export class MapSet<Element : const Equatable<Element>, MapT : Map<Element, Unit
     export override operator fn contains(self, borrow element: Element) = self.map.contains(element)
 
     export override fn add(self: mut _, element: Element) -> Bool {
-        return isNull(self.map.setAtIndex(element, Unit.instance()))
+        return isNull(self.map.setAtIndex(element, Unit))
     }
 
     export override fn remove(self: mut _, borrow element: Element) -> Bool {

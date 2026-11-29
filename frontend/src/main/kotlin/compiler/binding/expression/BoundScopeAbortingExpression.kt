@@ -27,19 +27,7 @@ abstract class BoundScopeAbortingExpression() : BoundExpression<AstExpression> {
     override val isCompileTimeConstant = false
 
     override fun toBackendIrExpression(): IrExpression {
-        val dummyValue = IrCreateTemporaryValueImpl(
-            IrStaticDispatchFunctionInvocationImpl(
-                context.swCtx.unit.resolveMemberFunction("instance")
-                    .single { it.parameterCount == 0 }
-                    .overloads
-                    .single()
-                    .toBackendIr(),
-                emptyList(),
-                emptyMap(),
-                context.swCtx.unit.irReadNotNullReference,
-                null,
-            )
-        )
+        val dummyValue = IrCreateTemporaryValueImpl(context.swCtx.buildUnitInstanceIr())
 
         return IrImplicitEvaluationExpressionImpl(
             IrCodeChunkImpl(listOf(this.toBackendIrStatement(), dummyValue)),

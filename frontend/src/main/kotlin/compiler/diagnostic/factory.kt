@@ -644,7 +644,7 @@ fun Diagnosis.entryNotAllowedOnBaseType(baseType: BoundBaseType, boundEntry: Bou
 }
 
 fun Diagnosis.entryNotAllowedOnBaseType(baseType: BoundBaseType, entry: BaseTypeEntryDeclaration) {
-    add(EntryNotAllowedInBaseTypeDiagnostic(baseType.kind, entry))
+    add(EntryNotAllowedInBaseTypeDiagnostic(baseType.kind, entry, if (baseType.isAtom) "atoms" else baseType.kind.namePlural))
 }
 
 fun Diagnosis.virtualAndActualMemberVariableNameClash(memberVar: BaseTypeMemberVariableDeclaration, clashingAccessors: List<BoundMemberFunction>) {

@@ -11,6 +11,7 @@ import textutils.capitalizeFirst
 class EntryNotAllowedInBaseTypeDiagnostic(
     val typeKind: BoundBaseType.Kind,
     val violatingEntry: BaseTypeEntryDeclaration,
+    typeKindPlural: String = typeKind.namePlural,
 ) : Diagnostic(
     Severity.ERROR,
     run {
@@ -20,7 +21,7 @@ class EntryNotAllowedInBaseTypeDiagnostic(
             is BaseTypeMemberVariableDeclaration -> "member variables"
             else -> throw InternalCompilerError("The base type entry ${violatingEntry::class.simpleName} should be allowed in all base types")
         }
-        "${entryDesc.capitalizeFirst()} are not allowed in ${typeKind.namePlural}"
+        "${entryDesc.capitalizeFirst()} are not allowed in $typeKindPlural"
     },
     violatingEntry.span,
 )

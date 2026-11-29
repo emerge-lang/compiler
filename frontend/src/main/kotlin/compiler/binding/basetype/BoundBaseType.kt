@@ -58,6 +58,7 @@ import compiler.diagnostic.multipleAccessorsOnBaseType
 import compiler.diagnostic.unconventionalTypeName
 import compiler.diagnostic.unsupportedVarianceOnBaseTypeTypeParameter
 import compiler.diagnostic.unusedMixin
+import compiler.diagnostic.IllegalAtomDeclarationDiagnostic
 import compiler.diagnostic.IllegalUniqueDeclarationDiagnostic
 import compiler.diagnostic.virtualAndActualMemberVariableNameClash
 import compiler.lexer.Keyword
@@ -482,7 +483,13 @@ class BoundBaseType(
      * Whether this type or one it inherits from is declared `const` on a supertype (`class Foo : const Any`): all
      * references to it are immutable.
      */
-    val isConst: Boolean get() = superTypes.isConst
+    val isConst: Boolean get() = superTypes.isConst || isAtom
+
+    /**
+     * Whether this is an `atom`: a stateless class with exactly one, static instance, shared by all threads. Its
+     * name evaluates to that instance.
+     */
+    val isAtom: Boolean get() = declaration.isAtom
 
     /**
      * Whether the instances of this type are tokens: it is declared `token`, or a subtype of a type that is (which
@@ -526,6 +533,11 @@ class BoundBaseType(
     }
 
     private fun sean1ValidateTokenModifier(diagnosis: Diagnosis) {
+        if (isAtom) {
+            sean1ValidateAtom(diagnosis)
+            return
+        }
+
         if (isUnique) {
             if (kind != Kind.CLASS) {
                 diagnosis.add(IllegalUniqueDeclarationDiagnostic(
@@ -552,6 +564,29 @@ class BoundBaseType(
             diagnosis.constTokenBaseType(this)
         } else if (isToken && isDeclaredNonToken) {
             diagnosis.tokenInheritsNonToken(this)
+        }
+    }
+
+    private fun sean1ValidateAtom(diagnosis: Diagnosis) {
+        (declaration.tokenKeyword ?: declaration.uniqueKeyword)?.let { keyword ->
+            diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                "An atom cannot be a token: $simpleName would be mutable state reachable from anywhere",
+                keyword.span,
+            ))
+        }
+        superTypes.clauses
+            .firstOrNull { it.resolvedReference?.baseType?.isToken == true }
+            ?.let { tokenSupertype ->
+                diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                    "An atom cannot be a token: $simpleName would be mutable state reachable from anywhere",
+                    tokenSupertype.astNode.span ?: declaration.declaredAt,
+                ))
+            }
+        if (!typeParameters.isNullOrEmpty()) {
+            diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                "An atom cannot have type parameters: there is exactly one instance of every atom",
+                typeParameters.first().astNode.span,
+            ))
         }
     }
 

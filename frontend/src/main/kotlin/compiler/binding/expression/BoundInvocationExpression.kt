@@ -138,7 +138,9 @@ class BoundInvocationExpression(
      * [receiverExpression], but `null` iff it is a direct referral to a [BoundBaseTypeDefinition]
      */
     private val receiverExceptReferringType: BoundExpression<*>?
-        get() = receiverExpression?.takeUnless { it is BoundIdentifierExpression && it.referral is BoundIdentifierExpression.ReferringType }
+        get() = receiverExpression?.takeUnless {
+            it is BoundIdentifierExpression && (it.referral as? BoundIdentifierExpression.ReferringType)?.let { referral -> referral.atom == null } == true
+        }
 
     /** the context right after the invoked function returned; for [nullSafeAccess], only reached if the receiver is not null */
     private val contextAfterInvocation = MutableExecutionScopedCTContext.deriveFrom(context)
@@ -290,6 +292,7 @@ class BoundInvocationExpression(
         val candidateConstructors: Collection<BoundOverloadSet<*>>? = if (receiverExpression != null) null else {
             context.resolveBaseType(functionNameToken.value)
                 .distinct()
+                .filterNot { it.isAtom }
                 .mapNotNull { it.constructor }
                 .map { BoundOverloadSet.fromSingle(it) }
                 .toList()

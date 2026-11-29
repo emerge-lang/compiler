@@ -7,11 +7,7 @@ import emerge.core.range.{ArrayRange, Iterable, UWordRange}
 import emerge.core.hash.{Hashable, HashState}
 import emerge.core.safemath.{plusModulo, minusModulo}
 
-export class Unit : const Any {
-    private nothrow constructor {}
-
-    export nothrow intrinsic fn instance() -> Unit
-}
+export atom Unit
 
 export interface Any {}
 

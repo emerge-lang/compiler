@@ -215,7 +215,14 @@ class EmergeLlvmContext(
 
     /** `emerge.core.Unit` */
     internal lateinit var unitType: EmergeClassType
-    internal lateinit var pointerToUnitInstance: LlvmGlobal<EmergeClassType>
+    internal val pointerToUnitInstance: LlvmGlobal<EmergeClassType> get() = getAtomInstance(unitType.irClass)
+
+    private val atomInstances = LinkedHashMap<EmergeClassType, LlvmGlobal<EmergeClassType>>()
+
+    /** the one static instance of the atom [atom], initialized in [complete] */
+    internal fun getAtomInstance(atom: IrClass): LlvmGlobal<EmergeClassType> = atomInstances.getOrPut(atom.llvmType) {
+        addGlobal(undefValue(atom.llvmType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "atom_${atom.canonicalName}")
+    }
     /** `emerge.platform.StackTraceCollector`, set by [registerClass] */
     internal lateinit var stackTraceCollectorType: EmergeClassType
     /** `emerge.platform.FileDescriptorPrintStream`, set by [registerClass] */
@@ -331,10 +338,7 @@ class EmergeLlvmContext(
             EmergeConstants.ReflectionModule.TYPE_PARAMETER_PLACEHOLDER_TYPE_NAME.toString() -> reifiedTypeParameterPlaceholderClass = emergeClassType
             EmergeConstants.ReflectionModule.INTERSECTION_TEMPLATE_TYPE_NAME.toString() -> reifiedIntersectionTemplateClass = emergeClassType
             EmergeConstants.ReflectionModule.UNION_TEMPLATE_TYPE_NAME.toString() -> reifiedUnionTemplateClass = emergeClassType
-            EmergeConstants.CoreModule.UNIT_TYPE_NAME.toString() -> {
-                unitType = emergeClassType
-                pointerToUnitInstance = addGlobal(undefValue(emergeClassType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "unit_instance")
-            }
+            EmergeConstants.CoreModule.UNIT_TYPE_NAME.toString() -> unitType = emergeClassType
         }
 
         emergeStructs.add(emergeClassType)
@@ -756,7 +760,9 @@ class EmergeLlvmContext(
             }
         }
 
-        Llvm.LLVMSetInitializer(pointerToUnitInstance.raw, unitType.buildStaticConstant(emptyMap()).raw)
+        atomInstances.forEach { (atomType, global) ->
+            Llvm.LLVMSetInitializer(global.raw, atomType.buildStaticConstant(emptyMap()).raw)
+        }
 
         val metaReifiedTypeArgs = addGlobal(
             EmergeReferenceArrayType.buildConstantIn(
@@ -1097,7 +1103,6 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
             cellSetFunction,
             lazyGetFunction,
             arrayRuntimeTypeGetter,
-            unitInstance,
             collectStackTrace,
             fillStackTraceOnThrow,
         )
