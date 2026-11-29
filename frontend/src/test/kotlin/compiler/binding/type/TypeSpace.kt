@@ -51,14 +51,37 @@ internal data class Param(val mut: Mut?, val name: String, val narrowed: Boolean
         get() = (mut?.let { it.keyword + " " } ?: "") + name + if (narrowed) "!" else ""
 }
 
-/** [of] is a [Named] or a [Param] */
+/**
+ * [of] is a [Named], a [Param] or a [Union]. A union takes null where a component is written to: `A | B?`, and
+ * `A | B? & C?`, but not `A | B & C?`, whose last component is an intersection that doesn't. So [of] is a union
+ * with a component that [TypeSpace.canBeWrittenNullable], the last of which gets the `?`.
+ */
 internal data class Nullable(val of: Ty) : Ty {
-    override val source get() = of.source + "?"
+    override val source: String
+        get() {
+            if (of !is Union) {
+                return of.source + "?"
+            }
+            val nullableComponent = of.components.indexOfLast(TypeSpace::canBeWrittenNullable)
+            check(nullableComponent >= 0) { "no component of ${of.source} can be written with a ?" }
+            return of.components
+                .mapIndexed { index, component -> if (index == nullableComponent) TypeSpace.nullable(component) else component }
+                .joinToString(" | ") { it.source }
+        }
 }
 
 /** [components] are no intersections themselves */
 internal data class Inter(val components: List<Ty>) : Ty {
     override val source get() = components.joinToString(" & ") { it.source }
+}
+
+/**
+ * `A | B`. The [components] are no unions themselves, and none is written with a `?`: the union as a whole is
+ * [Nullable] where it takes null. An intersection binds tighter, so a component may be an [Inter], and an [Inter]
+ * never holds a union.
+ */
+internal data class Union(val components: List<Ty>) : Ty {
+    override val source get() = components.joinToString(" | ") { it.source }
 }
 
 /**
@@ -135,12 +158,12 @@ internal object Declarations {
 
 /**
  * Types built from the dimensions a type has, over the declarations of [TypeGrid]: every type without type arguments
- * and intersections, [families] of parameterized types, and a sample of the ones with, drawn with a fixed seed. For a type of the sample, the space also
- * holds what it [widenings] to, so that types which are related are not left to chance. Three of four intersections
- * are of the kind [ExpectedSubtyping] decides: of interfaces and type parameters, of one mutability or `read`.
+ * and intersections, [families] of parameterized types, and a sample of the ones with and of unions, drawn with a fixed seed.
+ * For a type of the sample, the space also holds what it [widenings] to, so that types which are related are not left
  *
  * Not generated: `Dep`, `Slf` and `H` (type arguments would have to fit bounds), `own` type arguments but
  * `own Nothing`, and `const` references to tokens, which source code cannot write. [TypeGrid] has some of those.
+ * No type parameter of `Ctx` is bounded by a union; [TypeGrid.instantiations] bind some to unions.
  */
 internal class TypeSpace(seed: Long, sampleSize: Int) {
     private val random = Random(seed)
@@ -209,12 +232,25 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
         else -> false
     }
 
+    private fun union(depth: Int): Ty {
+        val components = List(2 + random.nextInt(2)) {
+            when (random.nextInt(20)) {
+                in 0..11 -> leaf()
+                in 12..16 -> if (depth > 0) generic(depth) else leaf()
+                else -> intersection(depth)
+            }
+        }
+        val union = unionOf(components.map(::withoutQuestionMark))
+        return if (union is Union && canBeWrittenNullable(union) && random.nextInt(5) == 0) Nullable(union) else union
+    }
+
     private fun type(depth: Int): Ty = when {
         depth == 0 -> leaf()
         else -> when (random.nextInt(20)) {
             in 0..5 -> leaf()
-            in 6..14 -> generic(depth)
-            else -> intersection(depth)
+            in 6..13 -> generic(depth)
+            in 14..16 -> intersection(depth)
+            else -> union(depth - 1)
         }
     }
 
@@ -225,6 +261,8 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
     val families: List<Ty> = buildList {
         val arguments = listOf(
             Named(Mut.READ, "A"), Named(Mut.READ, "C"), Named(Mut.MUT, "A"), Nullable(Named(Mut.READ, "A")), Named(Mut.OWN, "Nothing"),
+            Union(listOf(Named(Mut.READ, "A"), Named(Mut.READ, "B"))), Union(listOf(Named(Mut.READ, "C"), Named(Mut.READ, "B"))),
+            Union(listOf(Named(Mut.READ, "A"), Named(Mut.READ, "C"))),
         )
         for (base in Declarations.bases.values.filter { it.parameters.size == 1 }) {
             for (argument in arguments) {
@@ -257,13 +295,21 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
         val nFixed = all.size
         var attempts = 0
         while (all.size < nFixed + sampleSize && attempts++ < sampleSize * 20) {
-            val sampled = when (random.nextInt(10)) {
-                in 0..5 -> generic(1 + random.nextInt(2))
-                in 6..8 -> intersection(1)
+            val sampled = when (random.nextInt(20)) {
+                in 0..9 -> generic(1 + random.nextInt(2))
+                in 10..13 -> intersection(1)
+                in 14..17 -> union(random.nextInt(2))
                 else -> generic(3)
             }
             if (all.putIfAbsent(sampled.source, sampled) != null) {
                 continue
+            }
+            val unionOfSampled = if (sampled is Nullable) sampled.of else sampled
+            if (unionOfSampled is Union) {
+                for (component in unionOfSampled.components) {
+                    all.putIfAbsent(component.source, component)
+                    edges.add(component to sampled)
+                }
             }
             if (random.nextInt(3) == 0) {
                 val wider = widenings(sampled)
@@ -290,6 +336,7 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
             is Param -> if (type.mut == Mut.OWN) type.copy(mut = Mut.MUT) else type
             is Nullable -> Nullable(asArgument(type.of))
             is Inter -> Inter(type.components.map(::asArgument))
+            is Union -> Union(type.components.map(::asArgument))
         }
 
         fun withMutability(type: Ty, mut: Mut): Ty = when (type) {
@@ -297,6 +344,7 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
             is Param -> type.copy(mut = mut)
             is Nullable -> Nullable(withMutability(type.of, mut))
             is Inter -> Inter(type.components.map { withMutability(it, mut) })
+            is Union -> Union(type.components.map { withMutability(it, mut) })
         }
 
         fun nonNull(type: Ty): Ty = when (type) {
@@ -304,6 +352,29 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
             is Param -> type.copy(narrowed = true)
             is Nullable -> nonNull(type.of)
             is Inter -> Inter(type.components.map(::nonNull))
+            is Union -> Union(type.components.map(::nonNull))
+        }
+
+        /** the type as it is written without any `?`; a type parameter may still be null by its bound */
+        fun withoutQuestionMark(type: Ty): Ty = when (type) {
+            is Named, is Param -> type
+            is Nullable -> withoutQuestionMark(type.of)
+            is Inter -> Inter(type.components.map(::withoutQuestionMark))
+            is Union -> Union(type.components.map(::withoutQuestionMark))
+        }
+
+        /** whether source code can write the `?` of the type: not behind the `!` of a type parameter */
+        fun canBeWrittenNullable(type: Ty): Boolean = when (type) {
+            is Named, is Nullable -> true
+            is Param -> !type.narrowed
+            is Inter -> type.components.all(::canBeWrittenNullable)
+            is Union -> type.components.any(::canBeWrittenNullable)
+        }
+
+        /** the union of [components] that are written without a `?`: flat, each component once; the component where it is one */
+        fun unionOf(components: List<Ty>): Ty {
+            val flat = components.flatMap { if (it is Union) it.components else listOf(it) }.distinctBy { it.source }
+            return flat.singleOrNull() ?: Union(flat)
         }
 
         /** the bound of the parameter, as the mutability and the `!` written on the reference make it */
@@ -320,7 +391,8 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
 
         /**
          * Types [type] is below, each one step away: a mutability that promises less, `?`, a declared supertype, the
-         * bound of a type parameter, a type argument that says less, an intersection with a component dropped.
+         * bound of a type parameter, a type argument that says less, an intersection with a component dropped, a
+         * union with a component widened.
          * That each step widens is what the type system is to do; nothing here is taken from the frontend.
          */
         fun widenings(type: Ty): List<Ty> = when (type) {
@@ -366,13 +438,23 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
                 val rest = type.components.filterIndexed { index, _ -> index != dropped }
                 rest.singleOrNull() ?: Inter(rest)
             }
+            is Union -> buildList {
+                if (canBeWrittenNullable(type)) add(Nullable(type))
+                type.components.forEachIndexed { index, component ->
+                    widenings(component)
+                        .filter { it == withoutQuestionMark(it) }
+                        .forEach { wider -> add(unionOf(type.components.toMutableList().also { it[index] = wider })) }
+                }
+            }
         }
 
-        private fun nullable(type: Ty): Ty = when (type) {
+        /** [type], taking null */
+        fun nullable(type: Ty): Ty = when (type) {
             is Named -> Nullable(type)
             is Param -> Nullable(type.copy(narrowed = false))
             is Nullable -> type
             is Inter -> Inter(type.components.map(::nullable))
+            is Union -> Nullable(type)
         }
 
         /** smaller types that keep part of what [type] is made of, to reduce a pair that fails a check to a small one */
@@ -394,12 +476,19 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
                 if (type.mut != null) add(type.copy(mut = null))
                 if (type.narrowed) add(type.copy(narrowed = false))
             }
-            is Nullable -> listOf(type.of) + simplifications(type.of).filter { it is Named || it is Param }.map(::Nullable)
+            is Nullable -> listOf(type.of) + simplifications(type.of).filter { it is Named || it is Param || it is Union }.map(::Nullable)
             is Inter -> type.components + type.components.indices.flatMap { index ->
                 val rest = type.components.filterIndexed { i, _ -> i != index }
                 listOfNotNull(Inter(rest).takeIf { rest.size > 1 }) +
-                    simplifications(type.components[index]).filter { it !is Inter }.map { simpler ->
+                    simplifications(type.components[index]).filter { it !is Inter && it !is Union }.map { simpler ->
                         Inter(type.components.toMutableList().also { it[index] = simpler })
+                    }
+            }
+            is Union -> type.components + type.components.indices.flatMap { index ->
+                val rest = type.components.filterIndexed { i, _ -> i != index }
+                listOfNotNull(Union(rest).takeIf { rest.size > 1 }) +
+                    simplifications(type.components[index]).filter { it == withoutQuestionMark(it) }.map { simpler ->
+                        unionOf(type.components.toMutableList().also { it[index] = simpler })
                     }
             }
         }
@@ -416,6 +505,7 @@ internal class TypeSpace(seed: Long, sampleSize: Int) {
             is Param -> "parameter"
             is Nullable -> shapeOf(type.of) + "?"
             is Inter -> if (type.components.all { it is Nullable }) "intersection?" else "intersection"
+            is Union -> "union"
         }
     }
 }

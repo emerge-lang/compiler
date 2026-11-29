@@ -132,5 +132,7 @@ internal object TypeGrid {
         "Ctx<Box<in A> & B, M, mut M?, const M, Seq<Box<in A> & B>, mut D, mut M>",
         "Ctx<Box<A>, C & B, D?, N, Nest<A>, D, D>",
         "Ctx<A, mut M, mut A?, N, IntSeq, D, mut M?>",
+        "Ctx<A | N, C | M, C | M?, N, Seq<A | N>, D, mut M?>",
+        "Ctx<mut A | const N?, mut C | const D, const C | mut M, mut N, IntSeq | Seq<mut A>, D | mut D, const C | own Nothing>",
     ).map { it to swCtx.parseType(it).inherentTypeBindings }
 }

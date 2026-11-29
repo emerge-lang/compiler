@@ -1,5 +1,8 @@
 package compiler.compiler.binding.type
 
+import compiler.compiler.binding.type.ExpectedSubtyping.mayBeToken
+
+
 /**
  * Whether a type is to be below another, decided from what the types are made of and from nothing of the frontend:
  * the answer `TypeSpaceTests` expects of it. It is written for reading, not for speed, and it only answers where the
@@ -16,6 +19,8 @@ package compiler.compiler.binding.type
  * * intersections: a type is below an intersection where it is below every component; an intersection is below a
  *   type where a component is. Its components share the mutabilities of all ([Mut.meet]), and none is nullable
  *   where one is not
+ * * unions: a union is below a type where every component is; a type that is no union is below a union where it
+ *   is below a component. `A | B?` takes null besides what `A | B` takes
  * * tokens: what may be a token is not below what cannot be one ([mayBeToken])
  *
  * Not decided ([isDecidable]): intersections with a class or `Nothing` among the components, with a token and
@@ -58,6 +63,7 @@ internal object ExpectedSubtyping {
         is Param -> type.mut != Mut.CONST && (fuel == 0 || mayBeToken(TypeSpace.effectiveBound(type), fuel - 1))
         is Nullable -> mayBeToken(type.of, fuel)
         is Inter -> type.components.all { mayBeToken(it, fuel) }
+        is Union -> type.components.any { mayBeToken(it, fuel) }
     }
 
     fun isDecidable(type: Ty): Boolean = when (type) {
@@ -76,6 +82,7 @@ internal object ExpectedSubtyping {
                 && !(Mut.CONST in mutabilities && (Mut.MUT in mutabilities || Mut.OWN in mutabilities))
                 && parameterizedReached.size == parameterizedReached.distinct().size
         }
+        is Union -> type.components.all(::isDecidable)
     }
 
     private fun parameterizedBasesOf(type: Ty, fuel: Int): List<String> = when (type) {
@@ -84,6 +91,7 @@ internal object ExpectedSubtyping {
         is Param -> if (fuel == 0) emptyList() else parameterizedBasesOf(Declarations.bounds.getValue(type.name), fuel - 1)
         is Nullable -> parameterizedBasesOf(type.of, fuel)
         is Inter -> type.components.flatMap { parameterizedBasesOf(it, fuel) }
+        is Union -> error("an intersection holds no union")
     }
 
     private fun isNullableBound(parameter: String, fuel: Int = 8): Boolean = when (val bound = Declarations.bounds.getValue(parameter)) {
@@ -97,6 +105,7 @@ internal object ExpectedSubtyping {
         is Param -> component.narrowed || !isNullableBound(component.name)
         is Nullable -> false
         is Inter -> component.components.any(::isNeverNull)
+        is Union -> error("an intersection holds no union")
     }
 
     private fun givenMutability(component: Ty): Mut = when (component) {
@@ -104,6 +113,7 @@ internal object ExpectedSubtyping {
         is Param -> component.mut ?: Mut.READ
         is Nullable -> givenMutability(component.of)
         is Inter -> component.components.map(::givenMutability).reduce(Mut::meet)
+        is Union -> error("an intersection holds no union")
     }
 
     /** the components of the type, as being components of the same intersection makes them */
@@ -123,6 +133,19 @@ internal object ExpectedSubtyping {
         if (fuel == 0) {
             throw Undecided
         }
+        if (a is Nullable && a.of is Union) {
+            return a.of.components.all { isBelow(TypeSpace.nullable(it), b, fuel) }
+        }
+        if (a is Union) {
+            return a.components.all { isBelow(it, b, fuel) }
+        }
+        if (b is Nullable && b.of is Union) {
+            return isBelow(TypeSpace.nonNull(a), b.of, fuel)
+        }
+        if (b is Union) {
+            return b.components.any { isBelow(a, it, fuel) }
+        }
+
         val mayBeToken = mayBeToken(a)
         val componentsOfA = componentsOf(a)
         return componentsOf(b).all { target -> componentsOfA.any { isComponentBelow(it, target, mayBeToken, fuel) } }
@@ -135,7 +158,7 @@ internal object ExpectedSubtyping {
         if (fuel == 0) {
             throw Undecided
         }
-        check(a !is Inter && b !is Inter)
+        check(a !is Inter && b !is Inter && a !is Union && b !is Union)
         return when (b) {
             is Nullable -> isComponentBelow(TypeSpace.nonNull(a), b.of, mayBeToken, fuel)
             is Param -> when (a) {
@@ -148,7 +171,7 @@ internal object ExpectedSubtyping {
                     componentsOf(TypeSpace.effectiveBound(a)).any { isComponentBelow(it, b, mayBeToken, fuel - 1) }
                 }
                 is Named -> a.name == "Nothing"
-                is Inter -> error("unreachable")
+                is Inter, is Union -> error("unreachable")
             }
             is Named -> when (a) {
                 is Nullable -> false
@@ -163,9 +186,9 @@ internal object ExpectedSubtyping {
                             && !(mayBeToken && !mayBeToken(b))
                     }
                 }
-                is Inter -> error("unreachable")
+                is Inter, is Union -> error("unreachable")
             }
-            is Inter -> error("unreachable")
+            is Inter, is Union -> error("unreachable")
         }
     }
 
@@ -212,6 +235,7 @@ internal object ExpectedSubtyping {
         is Named -> type.args.any { it is Arg.Of && mentionsVariantlyBound(it.type, bindings) }
         is Nullable -> mentionsVariantlyBound(type.of, bindings)
         is Inter -> type.components.any { mentionsVariantlyBound(it, bindings) }
+        is Union -> type.components.any { mentionsVariantlyBound(it, bindings) }
     }
 
     /**

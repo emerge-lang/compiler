@@ -119,6 +119,22 @@ class TypeSpaceTests : FreeSpec({
             .shouldBeNone()
     }
 
+    "a union is below exactly what each of its components is below" {
+        types.flatMap { (ty, union) ->
+            val components = when {
+                ty is Union -> ty.components
+                ty is Nullable && ty.of is Union -> ty.of.components.map(TypeSpace::nullable)
+                else -> return@flatMap emptyList()
+            }.map { parsed.of(it) ?: return@flatMap listOf("${it.source} is not read") }
+            types.mapNotNull { (otherTy, other) ->
+                val unionBelow = frontendBelow(union, other)
+                val componentsBelow = components.map { frontendBelow(it, other) }
+                "${ty.source} to ${otherTy.source}: $unionBelow, the components $componentsBelow"
+                    .takeUnless { unionBelow == componentsBelow.all { it == true } }
+            }
+        }.shouldBeNone()
+    }
+
     "every type is below itself" {
         types.indices.filter { below[it][it] != TRUE }.map { types[it].first.source }.shouldBeNone()
     }
@@ -206,5 +222,5 @@ private const val FALSE: Byte = 0
 private const val TRUE: Byte = 1
 private const val THREW: Byte = 2
 
-private val ALL_SHAPES = listOf("Any", "Nothing", "class", "interface", "token", "generic", "parameter", "intersection")
+private val ALL_SHAPES = listOf("Any", "Nothing", "class", "interface", "token", "generic", "parameter", "intersection", "union")
     .flatMap { listOf(it, "$it?") }
