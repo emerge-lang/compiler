@@ -3,15 +3,14 @@ package emerge.core.reflection
 import emerge.platform.panic
 import emerge.core.safemath.plusModulo
 
-// The subtype relation on runtime types. It has to agree with what the compiler does for types without type
-// variables (`BoundTypeReference.unify` in the frontend). The frontend generates the test that compares the
-// two (`RuntimeSubtypingTests`).
+// Subtyping on runtime types. The results must be the same as in the compiler (`BoundTypeReference.unify`) for
+// types without type variables. `RuntimeSubtypingTests` in the frontend generates the test program that checks this.
 //
-// All of it is nothrow, as `is` is.
+// All of this is nothrow, because `is` is.
 
-// how many levels of type arguments isSubtypeOf follows before it gives up and denies the relation. Some
-// questions never end otherwise: with `class K : Cn<Cn<in K>>`, deciding `K` below `Cn<in K>` asks for itself
-// again. The compiler denies those, too.
+// how many levels of type arguments isSubtypeOf follows before it gives up and returns false. Without this limit,
+// some checks wouldn't terminate: with `class K : Cn<Cn<in K>>`, deciding whether `K` is a subtype of `Cn<in K>`
+// requires deciding exactly that again. The compiler returns false for those, too.
 MAX_SUBTYPE_CHECK_DEPTH: UWord = 64
 
 // whether every value of [self] is a value of [supertype]
@@ -39,7 +38,7 @@ nothrow fn isSubtypeAtDepth(subtype: const Type, supertype: const Type, depth: U
     if supertype is UnionType {
         superComponents = supertype.asUnionType().components
         if subtype is UnionType {
-            // each alternative of the subtype is a value of the supertype
+            // every component of the subtype has to be a subtype of the union
             subComponents = subtype.asUnionType().components
             var subIndex: UWord = 0
             while subIndex < subComponents.size {
@@ -52,14 +51,14 @@ nothrow fn isSubtypeAtDepth(subtype: const Type, supertype: const Type, depth: U
         }
 
         if subtype is IntersectionType {
-            // every value of the intersection is one of each component, so one below the union suffices:
-            // `(A | B) & C` is below `A | B`. Where none is, a component of the union may take the whole intersection
+            // the intersection is a subtype of the union if any of its components is, e.g. `(A | B) & C` is a
+            // subtype of `A | B`. If none is, one component of the union may still accept the whole intersection
             if intersectionIsSubtype(subtype.asIntersectionType(), supertype, depth) {
                 return true
             }
         }
 
-        // the first component that takes the value takes it for the union
+        // a subtype of any of the components is a subtype of the union
         var superIndex: UWord = 0
         while superIndex < superComponents.size {
             if isSubtypeAtDepth(subtype, superComponents.getOrPanic(superIndex), depth) {
@@ -71,7 +70,7 @@ nothrow fn isSubtypeAtDepth(subtype: const Type, supertype: const Type, depth: U
     }
 
     if subtype is UnionType {
-        // a value of the union is one of any component, so each has to fit
+        // a value of the union can be of any of the components, so all of them have to be subtypes
         components = subtype.asUnionType().components
         var index: UWord = 0
         while index < components.size {
@@ -90,19 +89,18 @@ nothrow fn isSubtypeAtDepth(subtype: const Type, supertype: const Type, depth: U
     return isNamedSubtype(subtype.asNamedType(), supertype.asNamedType(), depth)
 }
 
-// whether every value of the intersection [subtype] is a value of [supertype], a named type or a union
+// whether the intersection [subtype] is a subtype of [supertype], which is a NamedType or a UnionType
 nothrow fn intersectionIsSubtype(subtype: const IntersectionType, supertype: const Type, depth: UWord) -> Bool {
     components = subtype.components
     if hasDisjointClasses(components) {
-        // no object is of two classes, so the intersection has no values but null, if it is nullable: it is
-        // Nothing by another name, and below every type that takes its null
-        // (`BoundIntersectionTypeReference.isEffectivelyBottom` in the compiler)
+        // no object can be of two classes, so the only possible value is null, if the intersection is nullable.
+        // So it is the same as `Nothing` or `Nothing?` (`BoundIntersectionTypeReference.isEffectivelyBottom` in the
+        // compiler)
         return supertype.isNullable() or not subtype.isNullable()
     }
 
-    // Where the intersection cannot be a token as a whole (`own Animal & NonToken`), the value may freeze,
-    // though a component alone (`own Animal`) doesn't say so. So such a component is also tried as the const
-    // it can become.
+    // If the intersection as a whole can't be a token (e.g. `own Animal & NonToken`), the value can be frozen, even
+    // though that doesn't follow from any one component (`own Animal`). So such components are also tried as const.
     componentsMayFreeze = not subtype.mayBeToken()
     var index: UWord = 0
     while index < components.size {
@@ -169,8 +167,8 @@ nothrow fn isNamedSubtype(subtype: const NamedType, supertype: const NamedType, 
         }
     }
 
-    // it is a subtype. Still, a token is never frozen, and stays visible in the type of every reference to it:
-    // what may be a token is not below a type that cannot be one (`TokenRule` in the compiler)
+    // tokens can never be frozen, so the token-ness of a value must be visible in the type of every reference to it:
+    // a type that may be a token is not a subtype of one that can't be (`TokenRule` in the compiler)
     if subtype.mayBeToken() and not supertype.mayBeToken() {
         return false
     }
@@ -178,11 +176,10 @@ nothrow fn isNamedSubtype(subtype: const NamedType, supertype: const NamedType, 
     return true
 }
 
-// Whether a value of this type may be a token, or hold one. It cannot where the type is const, as a token is
-// never frozen; nor where its base type is no token (ReflectionBaseType.isNonToken) and none of its type
-// arguments may be one. One component of an intersection that cannot be a token decides it for the intersection;
-// one component of a union that may be one decides it for the union.
-// `BoundTypeReference.mayBeToken` in the compiler.
+// Whether a value of this type may be a token, or hold one. This is false for const types, because tokens can never
+// be frozen; and for types whose base type is not a token (ReflectionBaseType.isNonToken) and none of whose type
+// arguments may be a token. An intersection can't be a token if any of its components can't be; a union may be a
+// token if any of its components may be. Same as `BoundTypeReference.mayBeToken` in the compiler.
 export nothrow fn mayBeToken(capture self: const Type) -> Bool {
     if self is NamedType {
         return namedTypeMayBeToken(self.asNamedType())
@@ -224,7 +221,7 @@ nothrow fn namedTypeMayBeToken(type: const NamedType) -> Bool {
     var index: UWord = 0
     while index < type.arguments.size {
         argument = type.arguments.getOrPanic(index)
-        // an `in` argument reads as `Any?`, which may be a token
+        // values read through an `in` type argument are `Any?`, which may be a token
         if argument.variance == VARIANCE_IN or argument.value.mayBeToken() {
             return true
         }
@@ -234,15 +231,15 @@ nothrow fn namedTypeMayBeToken(type: const NamedType) -> Bool {
     return false
 }
 
-// @return [self], of values that are no tokens: itself if it cannot be one (see mayBeToken), its intersection
-// with NonToken otherwise. `BoundTypeReference.asNoToken` in the compiler.
+// @return [self], restricted to values that are not tokens: [self] if it can't be a token anyway (see mayBeToken),
+// otherwise its intersection with NonToken. Same as `BoundTypeReference.asNoToken` in the compiler.
 nothrow fn asNoToken(capture self: const Type) -> const Type {
     if not self.mayBeToken() {
         return self
     }
 
     if self is UnionType {
-        // by alternative: `(A | B) & NonToken` is `(A & NonToken) | (B & NonToken)`
+        // per component: `(A | B) & NonToken` is `(A & NonToken) | (B & NonToken)`
         unionComponents = self.asUnionType().components
         newUnionComponents: own Array<const Type> = Array.new::<const Type>(unionComponents.size, unionComponents.getOrPanic(0))
         var unionIndex: UWord = 0
@@ -271,8 +268,8 @@ nothrow fn asNoToken(capture self: const Type) -> const Type {
     return IntersectionType(components)
 }
 
-// @return the mutability that the components of [type] have in common when intersected: that which asks for
-// all that any of them asks for. Of a union, the mutability that each alternative fits.
+// @return the combined assignment mutability of the components of [type]: for an intersection, the mutability that
+// is assignable to the mutabilities of all components; for a union, the one that all components are assignable to
 nothrow fn assignmentMutabilityOfAll(type: const Type) -> U8 {
     if type is NamedType {
         return type.asNamedType().assignmentMutability()
@@ -313,8 +310,8 @@ export nothrow fn mutabilityIsAssignable(from: U8, to: U8) -> Bool {
     return to == MUTABILITY_READ
 }
 
-// The mutability that matters for assigning: objects of types that are const by themselves have no state
-// that could be changed, so references to them are as good as any.
+// The mutability that matters for assignability: objects of const classes have no state that could be changed, so
+// references to them are assignable to references of any mutability.
 nothrow fn assignmentMutability(self: const NamedType) -> U8 {
     if self.baseType.isConst {
         return MUTABILITY_OWN
@@ -355,20 +352,20 @@ nothrow fn mutabilityOfReference(type: const Type) -> U8 {
     return mutability
 }
 
-// whether a type with [target] for a type argument takes one with [source] in its place
+// whether a type with the type argument [source] is assignable to the same type with [target] in its place
 nothrow fn argumentAccepts(target: TypeArgument, source: TypeArgument, depth: UWord) -> Bool {
     if target.variance == VARIANCE_INVARIANT {
         if source.variance != VARIANCE_INVARIANT {
             return false
         }
 
-        // the target uses the type both ways, so the two have to be the same type
+        // the target allows both reading and writing, so the two have to be the same type
         return isSubtypeAtDepth(source.value, target.value, depth) and isSubtypeAtDepth(target.value, source.value, depth)
     }
 
     if target.variance == VARIANCE_OUT {
         if source.variance == VARIANCE_IN {
-            // all that is known of what comes out of the source is that it is a value
+            // nothing is known about the values read through the source
             return isSubtypeAtDepth(typeOf::<read Any?>(), target.value, depth)
         }
 
@@ -376,16 +373,16 @@ nothrow fn argumentAccepts(target: TypeArgument, source: TypeArgument, depth: UW
     }
 
     if source.variance == VARIANCE_OUT {
-        // the source takes nothing, so the target must not take anything either
+        // nothing can be written through the source, so the target must not accept anything either
         return isSubtypeAtDepth(target.value, typeOf::<own Nothing>(), depth)
     }
 
     return isSubtypeAtDepth(target.value, source.value, depth)
 }
 
-// @return this type as seen through its supertype [superBaseType]: `Seq<Box<A>>` for a `Nest<A>` of
-// `class Nest<E> : Seq<Box<E>>`. [superBaseType] must be a supertype of the base type of this type, and
-// have type parameters. The result is not nullable, whatever this type is.
+// @return this type as its supertype with the base type [superBaseType], e.g. `Seq<Box<A>>` for `Nest<A>` with
+// `class Nest<E> : Seq<Box<E>>`. [superBaseType] must be a supertype of the base type of this type and have type
+// parameters. The result is never nullable, regardless of this type.
 nothrow fn asSupertypeWithBase(capture self: const NamedType, borrow superBaseType: ReflectionBaseType) -> const NamedType {
     if self.baseType.isSameAs(superBaseType) {
         return self
@@ -397,8 +394,8 @@ nothrow fn asSupertypeWithBase(capture self: const NamedType, borrow superBaseTy
     return instantiateNamed(template, self.arguments)
 }
 
-// @return [template] with the type arguments [arguments] in place of the type parameter placeholders. This is
-// what `BoundTypeReference.instantiateAllParameters` does in the compiler.
+// @return [template] with the type parameter placeholders replaced by [arguments]. Same as
+// `BoundTypeReference.instantiateAllParameters` in the compiler.
 nothrow fn instantiate(capture template: const Type, arguments: const Array<TypeArgument>) -> const Type {
     if template is TypeParameterPlaceholder {
         placeholder = template.asTypeParameterPlaceholder()
@@ -431,7 +428,7 @@ nothrow fn instantiate(capture template: const Type, arguments: const Array<Type
         return instantiateNamed(template.asNamedType(), arguments)
     }
 
-    // an intersection or union that mentions no type parameter
+    // an intersection or union that doesn't refer to any type parameter
     return template
 }
 
@@ -450,8 +447,8 @@ nothrow fn instantiateNamed(capture template: const NamedType, arguments: const 
     return NamedType(template.baseType, template.nullable, template.mutability, instantiated)
 }
 
-// The variance of the result merges that of [template] with that of the type arguments it mentions, like
-// `BoundTypeArgument.instantiateWith` does in the compiler.
+// The variance of the result combines the variance of [template] with that of the type arguments it refers to,
+// like `BoundTypeArgument.instantiateWith` in the compiler.
 nothrow fn instantiateArgument(capture template: const TypeArgument, arguments: const Array<TypeArgument>) -> const TypeArgument {
     templateValue = template.value
     if templateValue is TypeParameterPlaceholder {
@@ -474,7 +471,7 @@ nothrow fn instantiateArgument(capture template: const TypeArgument, arguments: 
         return TypeArgument(template.variance, instantiate(templateValue, arguments))
     }
 
-    // `Box<E>` for a type argument, with `out A` for `E`: it may be a `Box<B>` for any subtype B of A
+    // e.g. `Box<E>` as a type argument, with `E` bound to `out A`: that can be a `Box<B>` for any subtype B of A
     if template.variance == VARIANCE_IN {
         return TypeArgument(VARIANCE_IN, typeOf::<own Nothing>())
     }
@@ -482,7 +479,7 @@ nothrow fn instantiateArgument(capture template: const TypeArgument, arguments: 
     return TypeArgument(VARIANCE_OUT, instantiate(templateValue, arguments))
 }
 
-// whether [template] mentions a type parameter whose type argument in [arguments] has a variance
+// whether [template] refers to a type parameter that is bound to a variant type argument in [arguments]
 nothrow fn mentionsVariantArgument(template: const Type, arguments: const Array<TypeArgument>) -> Bool {
     if template is TypeParameterPlaceholder {
         return arguments.getOrPanic(template.asTypeParameterPlaceholder().index).variance != VARIANCE_INVARIANT
@@ -503,7 +500,7 @@ nothrow fn mentionsVariantArgument(template: const Type, arguments: const Array<
     return mentionsVariantArgumentInTypeArguments(template, arguments)
 }
 
-// like [mentionsVariantArgument], but a type parameter that is [template] itself, or a component of it, doesn't count
+// like [mentionsVariantArgument], but ignores type parameters that are [template] itself or one of its components
 nothrow fn mentionsVariantArgumentInTypeArguments(template: const Type, arguments: const Array<TypeArgument>) -> Bool {
     if template is NamedType {
         templateArguments = template.asNamedType().arguments
