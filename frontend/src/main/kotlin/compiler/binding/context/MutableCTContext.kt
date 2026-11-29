@@ -20,23 +20,25 @@ package compiler.binding.context
 
 import compiler.InternalCompilerError
 import compiler.ast.AstImportDeclaration
+import compiler.ast.AstTypeAlias
 import compiler.ast.BaseTypeDeclaration
 import compiler.ast.type.AstAbsoluteTypeReference
 import compiler.ast.type.AstIntersectionType
-import compiler.ast.type.AstUnionType
 import compiler.ast.type.AstSimpleTypeReference
+import compiler.ast.type.AstUnionType
 import compiler.ast.type.NamedTypeReference
 import compiler.ast.type.TypeReference
 import compiler.binding.BoundDeclaredFunction
 import compiler.binding.BoundImportDeclaration
 import compiler.binding.BoundOverloadSet
+import compiler.binding.BoundTypeAlias
 import compiler.binding.BoundVariable
 import compiler.binding.BoundVisibility
 import compiler.binding.basetype.BoundBaseType
 import compiler.binding.type.BoundIntersectionTypeReference
-import compiler.binding.type.BoundUnionTypeReference
 import compiler.binding.type.BoundTypeParameter
 import compiler.binding.type.BoundTypeReference
+import compiler.binding.type.BoundUnionTypeReference
 import compiler.binding.type.ErroneousType
 import compiler.binding.type.GenericTypeReference
 import compiler.binding.type.RootResolvedTypeReference
@@ -82,6 +84,9 @@ open class MutableCTContext(
     /** Holds all the base types defined in this context */
     protected val _types: MutableSet<BoundBaseType> = HashSet()
 
+    /** Holds all the typealiases defined in this context */
+    protected val _typeAliases: MutableList<BoundTypeAlias> = ArrayList()
+
     fun addImport(decl: AstImportDeclaration) {
         this._imports.add(decl.bindTo(this))
     }
@@ -90,6 +95,18 @@ open class MutableCTContext(
         val bound = definition.bindTo(this)
         _types.add(bound)
         return bound
+    }
+
+    fun addTypeAlias(declaration: AstTypeAlias): BoundTypeAlias {
+        val bound = declaration.bindTo(this)
+        _typeAliases.add(bound)
+        return bound
+    }
+
+    override fun resolveTypeAlias(simpleName: String): BoundTypeAlias? {
+        return _typeAliases.firstOrNull { it.simpleName == simpleName }
+            ?: parentContext.resolveTypeAlias(simpleName)
+            ?: _imports.firstNotNullOfOrNull { it.getTypeAliasOfName(simpleName) }
     }
 
     private val typeParameters = LinkedHashMap<String, BoundTypeParameter>()
@@ -151,6 +168,13 @@ open class MutableCTContext(
             if (resolveTypeParameterUnavailableWithoutReceiver(ref.simpleName) != null) {
                 // the parameter still takes the name; ErroneousType.validate reports why it cannot be used
                 return ErroneousType(this, ref, ref.arguments?.let { resolveTypeArguments(it, null) }, emptyList())
+            }
+            resolveTypeAlias(ref.simpleName)?.let { alias ->
+                val accessible = ref.span?.let(alias::isAccessibleFrom) ?: true
+                val aliasedType = alias.resolvedType?.takeIf { accessible && ref.arguments.isNullOrEmpty() }
+                    // ErroneousType.validate reports why the alias cannot be used
+                    ?: return ErroneousType(this, ref, ref.arguments?.let { resolveTypeArguments(it, null) }, emptyList())
+                return ref.mutability?.let(aliasedType::withMutability) ?: aliasedType
             }
         }
 

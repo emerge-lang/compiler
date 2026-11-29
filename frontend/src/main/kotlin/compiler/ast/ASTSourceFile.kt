@@ -59,6 +59,8 @@ class ASTSourceFile(
 
     val baseTypes: MutableList<BaseTypeDeclaration> = mutableListOf()
 
+    val typeAliases: MutableList<AstTypeAlias> = mutableListOf()
+
     private var parseTimeDiagnosis = CollectingDiagnosis()
     fun addParseTimeReporting(diagnostic: Diagnostic) {
         parseTimeDiagnosis.add(diagnostic)
@@ -81,6 +83,7 @@ class ASTSourceFile(
         val fileContext = SourceFileRootContext(packageContext, declaredPackage)
 
         bindImportsInto(fileContext)
+        typeAliases.forEach(fileContext::addTypeAlias)
         bindFunctionsInto(fileContext)
         bindBaseTypesInto(fileContext)
         bindVariablesInto(fileContext, parseTimeDiagnosis)

@@ -1,10 +1,21 @@
 package compiler.parser
 
-import compiler.ast.*
+import compiler.ast.ASTPackageDeclaration
+import compiler.ast.ASTSourceFile
+import compiler.ast.AstFileLevelDeclaration
+import compiler.ast.AstImportDeclaration
+import compiler.ast.AstTypeAlias
+import compiler.ast.BaseTypeDeclaration
+import compiler.ast.FunctionDeclaration
+import compiler.ast.VariableDeclaration
 import compiler.diagnostic.ParsingErrorDiagnostic
 import compiler.diagnostic.ReservedIdentifierDiagnostic
 import compiler.diagnostic.UnsupportedFeatureDiagnostic
-import compiler.lexer.*
+import compiler.lexer.DelimitedIdentifierContentToken
+import compiler.lexer.IdentifierToken
+import compiler.lexer.LexerSourceFile
+import compiler.lexer.Span
+import compiler.lexer.Token
 import compiler.parser.grammar.SourceFileGrammar
 import compiler.parser.grammar.rule.MatchingResult
 import compiler.parser.grammar.rule.matchAgainst
@@ -57,6 +68,9 @@ object SourceFileRule {
             }
             else if (declaration is BaseTypeDeclaration) {
                 astSourceFile.baseTypes.add(declaration)
+            }
+            else if (declaration is AstTypeAlias) {
+                astSourceFile.typeAliases.add(declaration)
             }
             else {
                 astSourceFile.addParseTimeReporting(

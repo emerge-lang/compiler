@@ -126,7 +126,7 @@ fun IntegrationTestModule.parseAsOneSourceFileOfMultiple(): ASTSourceFile {
     }
     result as MatchingResult.Success<ASTSourceFile>
     val sourceFile = result.item
-    val nTopLevelDeclarations = sourceFile.functions.size + sourceFile.baseTypes.size + sourceFile.globalVariables.size
+    val nTopLevelDeclarations = sourceFile.functions.size + sourceFile.baseTypes.size + sourceFile.globalVariables.size + sourceFile.typeAliases.size
     check(nTopLevelDeclarations > 0) { "Found no top-level declarations in the test source of module ${moduleName}. Very likely a parsing bug." }
 
     return result.item

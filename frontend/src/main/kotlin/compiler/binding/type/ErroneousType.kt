@@ -52,8 +52,13 @@ class ErroneousType(
         val unavailableTypeParameter = (astNode as? NamedTypeReference)
             ?.takeIf { candidates.isEmpty() }
             ?.let { context.resolveTypeParameterUnavailableWithoutReceiver(it.simpleName) }
+        val unusableAlias = (astNode as? NamedTypeReference)
+            ?.takeIf { candidates.isEmpty() && unavailableTypeParameter == null }
+            ?.let { context.resolveTypeAlias(it.simpleName) }
         if (unavailableTypeParameter != null) {
             diagnosis.typeParameterUnavailableWithoutReceiver(astNode, unavailableTypeParameter)
+        } else if (unusableAlias != null) {
+            unusableAlias.validateUnresolvableReference(astNode, diagnosis)
         } else if (candidates.isEmpty()) {
             diagnosis.unknownType(this)
         } else {

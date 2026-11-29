@@ -24,6 +24,7 @@ sealed class BoundImportDeclaration(
     abstract fun getOverloadSetsBySimpleName(simpleName: String): Collection<BoundOverloadSet<*>>
     abstract fun getBaseTypeOfName(simpleName: String): BoundBaseType?
     abstract fun getVariableOfName(simpleName: String): BoundVariable?
+    abstract fun getTypeAliasOfName(simpleName: String): BoundTypeAlias?
     abstract fun isUnresolvedAndAppliesToSimpleName(simpleName: String): Boolean
 
     final override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
@@ -88,6 +89,7 @@ class BoundSingleSymbolImportDeclaration(
         is ResolutionResult.OverloadSets -> if (result.simpleNameToken.value == simpleName) result.sets else emptySet()
         is ResolutionResult.BaseType,
         is ResolutionResult.Variable,
+        is ResolutionResult.TypeAlias,
         is ResolutionResult.SymbolNotDefined,
         null -> emptySet()
     }
@@ -96,6 +98,7 @@ class BoundSingleSymbolImportDeclaration(
         is ResolutionResult.BaseType -> result.baseType.takeIf { it.simpleName == simpleName }
         is ResolutionResult.OverloadSets,
         is ResolutionResult.Variable,
+        is ResolutionResult.TypeAlias,
         is ResolutionResult.SymbolNotDefined,
         null -> null
     }
@@ -104,9 +107,14 @@ class BoundSingleSymbolImportDeclaration(
         is ResolutionResult.Variable -> result.variable.takeIf { it.name == simpleName }
         is ResolutionResult.BaseType,
         is ResolutionResult.OverloadSets,
+        is ResolutionResult.TypeAlias,
         is ResolutionResult.SymbolNotDefined,
         null -> null
     }
+
+    override fun getTypeAliasOfName(simpleName: String): BoundTypeAlias? = (resolutionResult as? ResolutionResult.TypeAlias)
+        ?.alias
+        ?.takeIf { it.simpleName == simpleName }
 
     override fun isUnresolvedAndAppliesToSimpleName(simpleName: String): Boolean {
         return this.simpleName == simpleName && (resolutionResult == null || resolutionResult?.isErroneous == true)
@@ -127,6 +135,10 @@ class BoundEntirePackageImportDeclaration(
 
     override fun getVariableOfName(simpleName: String): BoundVariable? {
         return packageContext?.resolveVariable(simpleName)
+    }
+
+    override fun getTypeAliasOfName(simpleName: String): BoundTypeAlias? {
+        return packageContext?.resolveTypeAlias(simpleName)
     }
 
     override fun innerSemanticAnalysisPhase1(diagnosis: Diagnosis) {
@@ -170,6 +182,7 @@ class BoundMultipleSymbolsImportDeclaration(
             is ResolutionResult.OverloadSets -> result.sets
             is ResolutionResult.BaseType,
             is ResolutionResult.Variable,
+            is ResolutionResult.TypeAlias,
             is ResolutionResult.SymbolNotDefined,
             null -> emptySet()
         }
@@ -180,6 +193,7 @@ class BoundMultipleSymbolsImportDeclaration(
             is ResolutionResult.BaseType -> result.baseType
             is ResolutionResult.OverloadSets,
             is ResolutionResult.Variable,
+            is ResolutionResult.TypeAlias,
             is ResolutionResult.SymbolNotDefined,
             null -> null
         }
@@ -190,6 +204,7 @@ class BoundMultipleSymbolsImportDeclaration(
             is ResolutionResult.Variable -> result.variable
             is ResolutionResult.BaseType,
             is ResolutionResult.OverloadSets,
+            is ResolutionResult.TypeAlias,
             is ResolutionResult.SymbolNotDefined,
             null -> null
         }
@@ -207,6 +222,10 @@ class BoundMultipleSymbolsImportDeclaration(
         }
     }
 
+    override fun getTypeAliasOfName(simpleName: String): BoundTypeAlias? {
+        return (resolutionResultsBySimpleName[simpleName] as? ResolutionResult.TypeAlias)?.alias
+    }
+
     override fun isUnresolvedAndAppliesToSimpleName(simpleName: String): Boolean {
         return resolutionResultsBySimpleName[simpleName]?.isErroneous == true
     }
@@ -221,6 +240,11 @@ private fun resolveSingleSymbolInPackage(packageContext: PackageContext, simpleN
     val baseType = packageContext.resolveBaseType(simpleNameToken.value)
     if (baseType != null) {
         return ResolutionResult.BaseType(simpleNameToken, baseType)
+    }
+
+    val alias = packageContext.resolveTypeAlias(simpleNameToken.value)
+    if (alias != null) {
+        return ResolutionResult.TypeAlias(simpleNameToken, alias)
     }
 
     val variable = packageContext.resolveVariable(simpleNameToken.value)
@@ -259,6 +283,14 @@ private sealed interface ResolutionResult : SemanticallyAnalyzable {
 
         override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
             baseType.validateAccessFrom(simpleNameToken.span, diagnosis)
+        }
+    }
+
+    class TypeAlias(val simpleNameToken: IdentifierToken, val alias: BoundTypeAlias) : ResolutionResult {
+        override val isErroneous = false
+
+        override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
+            alias.validateAccessFrom(simpleNameToken.span, diagnosis)
         }
     }
 
