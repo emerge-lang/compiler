@@ -109,8 +109,8 @@ fn reifyTests(stdout: mut PrintStream) {
 
     stdout.println("-- arraylist")
     list: mut ArrayList<S32> = ArrayList::<S32>()
-    list.add(40)
-    list.add(2)
+    list.append(40)
+    list.append(2)
     var listSum: S32 = 0
     foreach x in list {
         set listSum = listSum + x

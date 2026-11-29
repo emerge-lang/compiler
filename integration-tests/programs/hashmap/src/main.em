@@ -2,7 +2,7 @@ package hashmap
 
 import emerge.platform.StandardOut
 import emerge.platform.World
-import emerge.core.hash.JavaLikeHashAlgorithm
+import emerge.core.hash.PolynomialRollingHash
 import emerge.core.utf8.codepoints
 import emerge.std.collections.{Map, HashMap, ArrayList}
 import emerge.std.io.PrintStream
@@ -13,7 +13,7 @@ fn lookup(m: Map<String, String>, key: String) -> String {
 
 // k10 .. k99, with the values 10 .. 99; after removing k0 .. k9 some buckets are left empty
 fn ninetyEntries() -> HashMap<String, UWord> {
-    var m = HashMap::<String, UWord>(JavaLikeHashAlgorithm())
+    var m = HashMap::<String, UWord>(PolynomialRollingHash.default())
     var i: UWord = 0
     while i < 100 {
         set m["k" + i.toString()] = i
@@ -28,7 +28,7 @@ fn ninetyEntries() -> HashMap<String, UWord> {
 }
 
 fn exerciseIteration(stdout: mut PrintStream) {
-    var empty = HashMap::<String, UWord>(JavaLikeHashAlgorithm())
+    var empty = HashMap::<String, UWord>(PolynomialRollingHash.default())
     var emptyRange = empty.asRange()
     stdout.println(emptyRange.size.toString())
     try {
@@ -45,11 +45,11 @@ fn exerciseIteration(stdout: mut PrintStream) {
     emptyRange.popBack()
     stdout.println(emptyRange.size.toString())
 
-    // "a" goes into bucket 0 and "b" into bucket 15; removing "a" leaves bucket 0 empty, but not null
-    var emptied = HashMap::<String, UWord>(JavaLikeHashAlgorithm())
+    // "b" goes into bucket 0 and "a" into bucket 5; removing "b" leaves bucket 0 empty, but not null
+    var emptied = HashMap::<String, UWord>(PolynomialRollingHash.default())
     set emptied["a"] = 1 as UWord
     set emptied["b"] = 2 as UWord
-    emptied.remove("a")
+    emptied.remove("b")
     foreach entry in emptied {
         stdout.println(entry.key + "=" + entry.value.toString())
     }
@@ -60,7 +60,7 @@ fn exerciseIteration(stdout: mut PrintStream) {
     stdout.println(forward.size.toString())
     while forward.size > 0 {
         entry = forward.front
-        forwardKeys.add(entry.key)
+        forwardKeys.append(entry.key)
         set forwardSum = forwardSum + entry.value
         forward.popFront()
     }
@@ -70,7 +70,7 @@ fn exerciseIteration(stdout: mut PrintStream) {
     var backwardKeys = ArrayList::<String>()
     var backward = ninetyEntries().asRange()
     while backward.size > 0 {
-        backwardKeys.add(backward.back.key)
+        backwardKeys.append(backward.back.key)
         backward.popBack()
     }
     var reversed = backwardKeys.size == forwardKeys.size
@@ -101,7 +101,7 @@ fn exerciseIteration(stdout: mut PrintStream) {
 fn main(world: mut World) {
     stdout = StandardOut.take(world)!!
 
-    var m = HashMap::<String, String>(JavaLikeHashAlgorithm())
+    var m = HashMap::<String, String>(PolynomialRollingHash.default())
     set m["flo"] = "2"
     set m["tobi"] = "5"
     stdout.println(lookup(m, "flo"))
