@@ -44,6 +44,9 @@ class BoundVariableAssignmentStatement(
         if (targetVariable == null) {
             diagnosis.undefinedIdentifier(variableName)
         }
+
+        // the next iteration of a loop around this assignment may see the new value
+        targetVariable?.let { context.innermostLoopContext?.trackSideEffectInBody(VariableTypeRefinement.Effect.NewValueAssigned(it)) }
     }
 
     override fun assignmentTargetSemanticAnalysisPhase2(diagnosis: Diagnosis) {
@@ -61,6 +64,7 @@ class BoundVariableAssignmentStatement(
         targetVariable?.also {
             _modifiedContext.trackSideEffect(VariableLifetime.Effect.NewValueAssigned(it))
             _modifiedContext.trackSideEffect(VariableTypeRefinement.Effect.NewValueAssigned(it))
+            VariableTypeRefinement.trackAssignedValue(it, toAssignExpression.type, _modifiedContext)
         }
     }
 

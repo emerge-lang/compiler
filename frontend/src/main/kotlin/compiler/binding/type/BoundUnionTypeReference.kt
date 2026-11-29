@@ -228,6 +228,10 @@ class BoundUnionTypeReference private constructor(
         )
     }
 
+    override fun collectBaseTypes(into: MutableSet<BoundBaseType>) {
+        components.forEach { it.collectBaseTypes(into) }
+    }
+
     override fun asAstReference(): AstUnionType {
         if (astNode != null) {
             return astNode

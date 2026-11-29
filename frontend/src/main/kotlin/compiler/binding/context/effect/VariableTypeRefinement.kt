@@ -2,24 +2,24 @@ package compiler.binding.context.effect
 
 import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
-import compiler.binding.BoundLoop
 import compiler.binding.BoundVariable
 import compiler.binding.basetype.BoundBaseTypeMemberVariable
 import compiler.binding.context.ExecutionScopedCTContext
-import compiler.binding.context.LoopExecutionScopedCTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.expression.BoundExpression
 import compiler.binding.expression.BoundIdentifierExpression
 import compiler.binding.expression.BoundMemberVariableReadExpression
 import compiler.binding.type.BoundIntersectionTypeReference.Companion.intersect
 import compiler.binding.type.BoundTypeReference
+import compiler.binding.type.isAssignableTo
 
 /**
  * Tracks what is known about the type of the value of a variable, or of a member variable reached from it (see [Path]),
  * beyond its declared type, e.g. after `if v is Foo` (smart casts). The backends rely on these refinements (they surface
  * in the IR, see [io.github.tmarsteel.emerge.backend.api.ir.IrVariableAccessExpression.evaluatesTo]), so they must be
  * sound: a refinement only lasts as long as the variable isn't assigned a new value; the member variables on a
- * [Path] cannot change their value at all.
+ * [Path] cannot change their value at all. In loops, that includes assignments in a previous iteration, see
+ * [compiler.binding.context.LoopExecutionScopedCTContext.trackSideEffectInBody].
  *
  * Use [refinedType] to get the effective type.
  */
@@ -30,25 +30,28 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
 
     override fun fold(state: State, effect: Effect): State {
         return when (effect) {
-            is Effect.Refine -> State(state.refinements + Refinement(effect.path, effect.intersectWith, effect.establishedIn))
+            is Effect.Refine -> State(state.refinements + Refinement(effect.path, effect.intersectWith, Refinement.Origin.EstablishedIn(effect.establishedIn)))
             // the member variables on the paths are reached through the variable, so their refinements end, too
             is Effect.NewValueAssigned -> State.UNREFINED
         }
     }
 
     override fun combineMaybe(state: State, advancedMaybe: State): State {
-        return commonRefinements(state, advancedMaybe)
+        return join(state, advancedMaybe)
     }
 
     override fun combineExclusiveBranches(stateOne: State, stateTwo: State): State {
-        return commonRefinements(stateOne, stateTwo)
+        return join(stateOne, stateTwo)
     }
 
     /**
-     * Keeps only the refinements that hold in both states; refinements are only ever added to the end of the list,
-     * so the result is a common prefix.
+     * Keeps what holds in both states:
+     * * the refinements both have in common. Refinements are only ever added to the end of the list, and the
+     *   refinements from before the states diverged are the same objects in both, so these are a common prefix.
+     * * for each [Path] that both refine after that prefix: that its value is of the closest common supertype of what
+     *   each of the states knows about it there.
      */
-    private fun commonRefinements(a: State, b: State): State {
+    private fun join(a: State, b: State): State {
         if (a.refinements.isEmpty()) {
             return a
         }
@@ -60,12 +63,34 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
             .takeWhile { (fromA, fromB) -> fromA == fromB }
             .map { it.first }
 
-        return when (common.size) {
-            a.refinements.size -> a
-            b.refinements.size -> b
-            else -> State(common)
+        if (common.size == a.refinements.size) {
+            return a
         }
+        if (common.size == b.refinements.size) {
+            return b
+        }
+
+        val onlyInA = a.refinements.subList(common.size, a.refinements.size)
+        val onlyInB = b.refinements.subList(common.size, b.refinements.size)
+        val joined = onlyInA
+            .map { it.path }
+            .distinct()
+            .mapNotNull { path ->
+                val fromA = onlyInA.filter { it.path == path }
+                val fromB = onlyInB.filter { it.path == path }.takeUnless { it.isEmpty() } ?: return@mapNotNull null
+                Refinement(
+                    path,
+                    fromA.intersectedType().closestCommonSupertypeWith(fromB.intersectedType()),
+                    Refinement.Origin.Joined(setOf(fromA, fromB)),
+                )
+            }
+
+        return State(common + joined)
     }
+
+    private fun List<Refinement>.intersectedType(): BoundTypeReference = asSequence()
+        .map { it.intersectWith }
+        .reduce { carry, type -> carry.intersect(type) }
 
     /**
      * @return the type of [variable] in [context], considering all refinements that are valid there
@@ -87,7 +112,7 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
 
         return refinements
             .asSequence()
-            .filter { it.path == path && it.isValidIn(context) }
+            .filter { it.path == path }
             .fold(unrefinedType) { carry, refinement -> carry.intersect(refinement.intersectWith) }
     }
 
@@ -145,6 +170,31 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
     }
 
     /**
+     * Tracks that, after [variable] was assigned a value of type [assignedType], it holds a value of that type; which
+     * may be more specific than its declared type (e.g. not nullable, or a subtype).
+     *
+     * The refinement keeps the declared mutability of [variable]: the variable holds a reference to the value, so
+     * e.g. an `exclusive` value is no longer exclusive when read from it. Assigning `null` or a value of type
+     * `Nothing` doesn't refine: a variable of type `Nothing?` offers no members, which is less useful than its
+     * declared type.
+     */
+    fun trackAssignedValue(variable: BoundVariable, assignedType: BoundTypeReference?, context: MutableExecutionScopedCTContext) {
+        if (assignedType == null || !canBeRefined(variable)) {
+            return
+        }
+        val declaredType = variable.typeAtDeclarationTime ?: return
+        if (assignedType.baseTypeOfLowerBound == context.swCtx.nothing || !(assignedType isAssignableTo declaredType)) {
+            return
+        }
+
+        context.trackSideEffect(Effect.Refine(
+            Path(variable, emptyList()),
+            assignedType.withMutability(declaredType.mutability),
+            context,
+        ))
+    }
+
+    /**
      * Tracks the refinements that [implications] imply on [onResult] in [context], where that result is known.
      */
     fun trackImplications(implications: List<BoundExpression.ResultImplication>, onResult: BoundExpression.ImplyingResult, context: MutableExecutionScopedCTContext) {
@@ -179,39 +229,38 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
     }
 
     /**
-     * @param establishedIn the context where the refinement starts to be valid
+     * @param origin tells apart refinements of the same [path] to the same type: only the very same refinement holds in
+     * two states that diverged after it was established.
      */
     class Refinement(
         val path: Path,
         val intersectWith: BoundTypeReference,
-        val establishedIn: ExecutionScopedCTContext,
+        val origin: Origin,
     ) {
-        fun isValidIn(context: ExecutionScopedCTContext): Boolean {
-            // the member variables on the path can't change, only the variable can
-            if (!path.root.isReAssignable) {
-                return true
-            }
-
-            // an assignment later in the body of a loop that started after the refinement was established
-            // changes the value for the next iteration; the side effect of that assignment is not visible
-            // from here, so the refinement cannot be trusted. establishedIn is not necessarily an ancestor of
-            // context (the refinement may come from a branch, e.g. `if isNull(v) { return }`), so compare the loops
-            return context.innermostLoop === establishedIn.innermostLoop
-        }
-
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Refinement) return false
-            return establishedIn === other.establishedIn && path == other.path && intersectWith == other.intersectWith
+            return origin == other.origin && path == other.path && intersectWith == other.intersectWith
         }
 
         override fun hashCode(): Int {
-            return (System.identityHashCode(establishedIn) * 31 + path.hashCode()) * 31 + intersectWith.hashCode()
+            return (origin.hashCode() * 31 + path.hashCode()) * 31 + intersectWith.hashCode()
+        }
+
+        sealed interface Origin {
+            /** established by a [Effect.Refine] in [context], where it starts to be valid */
+            class EstablishedIn(val context: ExecutionScopedCTContext) : Origin {
+                override fun equals(other: Any?) = other is EstablishedIn && other.context === context
+                override fun hashCode() = System.identityHashCode(context)
+            }
+
+            /**
+             * by joining states, each with the refinements in [fromStates]. The same join can be computed more than
+             * once; the results are equal.
+             */
+            data class Joined(val fromStates: Set<List<Refinement>>) : Origin
         }
     }
-
-    private val ExecutionScopedCTContext.innermostLoop: BoundLoop<*>?
-        get() = (this as? LoopExecutionScopedCTContext<*>)?.loopNode ?: parentLoop
 
     sealed class Effect(override val subject: BoundVariable) : SideEffect<BoundVariable> {
         override val stateClass get() = VariableTypeRefinement

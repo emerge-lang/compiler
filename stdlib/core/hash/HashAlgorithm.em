@@ -1,0 +1,42 @@
+package emerge.core.hash
+
+import emerge.core.utf8.codepoints
+import emerge.core.safemath.{plusModulo, timesModulo}
+import emerge.core.hash.{Hashable, HashState}
+
+export interface HashAlgorithm<R> : NonToken {
+    export fn newState(self) -> own HashState<R>
+}
+
+export fn hashWith<R>(self: Hashable, algo: HashAlgorithm<R>) -> R {
+    state: mut HashState<R> = algo.newState()
+    state.add(self)
+    return state.hashValue
+}
+
+export class PolynomialRollingHash : HashAlgorithm<UWord> {
+    initial: UWord = init
+    factor: UWord = init
+
+    private nothrow constructor {}
+
+    export override fn newState(self) = PolynomialRollingHashState(self.initial, self.factor)
+
+    export fn default() = PolynomialRollingHash(1, 59)
+    export fn newState(self, initial: UWord, factor: UWord) = PolynomialRollingHashState(initial, factor)
+}
+
+export class PolynomialRollingHashState : HashState<UWord> {
+    private var value: UWord = init
+    private factor: UWord = init
+
+    export override fn addRaw(self: mut _, v: UWord) {
+        set self.value = self.value.timesModulo(self.factor).plusModulo(v)
+    }
+
+    export override fn addRawNull(self: mut _) {
+        self.addRaw(43)
+    }
+
+    export override get fn hashValue(self) -> UWord = self.value
+}

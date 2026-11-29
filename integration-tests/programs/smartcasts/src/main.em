@@ -149,6 +149,100 @@ fn afterStrictCastToS32(v: Any) -> S32 {
     return v + 1
 }
 
+// the refinement holds in the rest of the loop body after a branch that continues or breaks
+fn sumSkippingNulls(values: Array<S32?>) -> S32 {
+    var sum: S32 = 0
+    foreach v in values {
+        if isNull(v) {
+            continue
+        }
+        set sum = sum + v
+    }
+    return sum
+}
+
+fn sumUntilNull(values: Array<S32?>) -> S32 {
+    var sum: S32 = 0
+    foreach v in values {
+        if isNull(v) {
+            break
+        }
+        set sum = sum + v
+    }
+    return sum
+}
+
+// a break as the first statement of a do-while body leaves that loop, not the enclosing one
+fn doWhileBreak() -> S32 {
+    var iterations: S32 = 0
+    while iterations < 2 {
+        do {
+            break
+        } while true
+        set iterations = iterations + 1
+    }
+    return iterations
+}
+
+// assigning a value refines the variable to the type of the value
+fn assignedToAny() -> S32 {
+    var v: Any = "not a number"
+    set v = 41
+    return v + 1
+}
+
+fn assignedToNullableS32() -> S32 {
+    var v: S32? = null
+    set v = 41
+    return v + 1
+}
+
+fn assignedToNullableFoo() -> String {
+    var v: Foo? = null
+    set v = Bar("tadaaa")
+    return "assigned: " + v.p
+}
+
+// the initializer refines a variable with a declared type to the type of the value
+fn initializedAny() -> S32 {
+    v: Any = 41
+    return v + 1
+}
+
+fn initializedNullableBar() -> String {
+    var v: Bar? = Bar("tadaaa")
+    return "initialized: " + v.p
+}
+
+// after branches that all refine the variable, it has the closest common supertype of the refinements
+fn joinedNullableS32(v: S32?) -> S32 {
+    var w = v
+    if isNull(w) {
+        set w = 0
+    }
+    return w + 1
+}
+
+fn joinedS32(first: Bool) -> S32 {
+    var w: Any = "not a number"
+    if first {
+        set w = 41
+    } else {
+        set w = 1
+    }
+    return w + 1
+}
+
+fn joinedFoo(bar: Bool) -> String {
+    var w: Any = 3
+    if bar {
+        set w = Bar("tadaaa")
+    } else {
+        set w = Baz()
+    }
+    return "joined: " + fieldOrElse(w)
+}
+
 fn main(world: mut World) {
     stdout = StandardOut.take(world)!!
 
@@ -210,4 +304,17 @@ fn main(world: mut World) {
     wrappers = Wrapper(produce(false), Wrapper(produce(false), Wrapper(produce(true), null)))
     stdout.println(wrapperContent(wrappers))
     stdout.println(wrapperContent(lastWrapper(wrappers)))
+    values: Array<S32?> = [20, null, 20, 2]
+    stdout.println("continue: sum = " + sumSkippingNulls(values).toString())
+    stdout.println("break: sum = " + sumUntilNull(values).toString())
+    stdout.println("do-while break: iterations = " + doWhileBreak().toString())
+    stdout.println("assigned to Any: " + assignedToAny().toString())
+    stdout.println("assigned to S32?: " + assignedToNullableS32().toString())
+    stdout.println(assignedToNullableFoo())
+    stdout.println("joined S32?: " + joinedNullableS32(41).toString() + ", " + joinedNullableS32(null).toString())
+    stdout.println("joined S32: " + joinedS32(true).toString() + ", " + joinedS32(false).toString())
+    stdout.println(joinedFoo(true))
+    stdout.println(joinedFoo(false))
+    stdout.println("initialized Any: " + initializedAny().toString())
+    stdout.println(initializedNullableBar())
 }

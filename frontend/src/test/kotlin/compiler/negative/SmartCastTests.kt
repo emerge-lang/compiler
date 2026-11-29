@@ -134,6 +134,24 @@ class SmartCastTests : FreeSpec({
             """.trimIndent())
                 .shouldFind<ValueNotAssignableDiagnostic>()
         }
+
+        "in a nested loop, when an enclosing loop entered after the refinement assigns a new value" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w = produce()
+                    if w is Bar {
+                        while cond() {
+                            while cond() {
+                                takeBar(w)
+                            }
+                            set w = produce()
+                        }
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
     }
 
     "the refinement holds" - {
@@ -145,6 +163,56 @@ class SmartCastTests : FreeSpec({
                         while cond() {
                             takeBar(v)
                         }
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "in a loop that doesn't assign a new value to the variable" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w = produce()
+                    if w is Bar {
+                        while cond() {
+                            takeBar(w)
+                        }
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "in a foreach loop, when the variable is assigned outside the loop" {
+            validateModule("""
+                $declarations
+                fn test(items: read Array<S32>) {
+                    var w: Bar? = null
+                    if not isNull(w) {
+                        foreach item in items {
+                            takeBar(w)
+                        }
+                    } else {
+                        set w = Bar("x")
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "in a nested loop, when the enclosing loop assigns after re-establishing it" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w = produce()
+                    while cond() {
+                        if w is Bar {
+                            while cond() {
+                                takeBar(w)
+                            }
+                        }
+                        set w = produce()
                     }
                 }
             """.trimIndent())
@@ -270,6 +338,300 @@ class SmartCastTests : FreeSpec({
                 }
             """.trimIndent())
                 .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+    }
+
+    "assigning a value refines the variable to the type of the value" - {
+        "of a subtype" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: Foo = produce()
+                    set w = Bar("x")
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "to non-null" {
+            validateModule("""
+                $declarations
+                fn test(b: Bar?) -> String {
+                    var w: Bar? = b
+                    set w = Bar("x")
+                    return w.p
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "keeping the mutability of the variable" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: read Foo = produce()
+                    set w = Bar("x")
+                    takeMutBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "not to Nothing when assigning null" {
+            validateModule("""
+                $declarations
+                fn test() -> String? {
+                    var w: Bar? = Bar("x")
+                    set w = null
+                    return w?.p
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "until a value of a less specific type is assigned" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: Foo = produce()
+                    set w = Bar("x")
+                    set w = produce()
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "in the rest of a loop body" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: Foo = produce()
+                    while cond() {
+                        set w = Bar("x")
+                        takeBar(w)
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "not after a branch that may not have run" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: Foo = produce()
+                    if cond() {
+                        set w = Bar("x")
+                    }
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "not after a loop that may not have run" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: Foo = produce()
+                    while cond() {
+                        set w = Bar("x")
+                    }
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+    }
+
+    "the initializer refines a variable with a declared type to the type of the value" - {
+        "re-assignable" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: Foo = Bar("x")
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "not re-assignable, to non-null" {
+            validateModule("""
+                $declarations
+                fn test() -> String {
+                    w: Bar? = Bar("x")
+                    return w.p
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "keeping the mutability of the variable" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    w: read Foo = Bar("x")
+                    takeMutBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "not to Nothing when initialized with null" {
+            validateModule("""
+                $declarations
+                fn test() -> String? {
+                    w: Bar? = null
+                    return w?.p
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "until a value of a less specific type is assigned" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: read Foo = Bar("x")
+                    set w = produce()
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "not in a loop that may assign a value of a less specific type on an earlier iteration" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: read Foo = Bar("x")
+                    while cond() {
+                        takeBar(w)
+                        set w = produce()
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+    }
+
+    "after branches that all refine the variable, it has the closest common supertype of the refinements" - {
+        "isNull in one branch, assigning in the other" {
+            validateModule("""
+                $declarations
+                fn test(b: Bar?) -> String {
+                    var w = b
+                    if not isNull(w) {
+                        takeBar(w)
+                    } else {
+                        set w = Bar("x")
+                    }
+                    return w.p
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "assigning in the branch of an if without else, where the condition being false refines" {
+            validateModule("""
+                $declarations
+                fn test(b: Bar?) -> String {
+                    var w = b
+                    if isNull(w) {
+                        set w = Bar("x")
+                    }
+                    return w.p
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "the same refinement, established separately in each branch" {
+            validateModule("""
+                $declarations
+                fn test(v: Foo) {
+                    if cond() {
+                        v as Bar
+                    } else {
+                        v as Bar
+                    }
+                    takeBar(v)
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "different subtypes" - {
+            val withBaz = """
+                $declarations
+                class Baz : Foo {}
+                fn takeFoo(v: Foo) {}
+            """.trimIndent()
+
+            "refine to their common supertype" {
+                validateModule("""
+                    $withBaz
+                    fn test() {
+                        var w: Any = 3
+                        if cond() {
+                            set w = Bar("x")
+                        } else {
+                            set w = Baz()
+                        }
+                        takeFoo(w)
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "don't refine to either of them" {
+                validateModule("""
+                    $withBaz
+                    fn test() {
+                        var w: Any = 3
+                        if cond() {
+                            set w = Bar("x")
+                        } else {
+                            set w = Baz()
+                        }
+                        takeBar(w)
+                    }
+                """.trimIndent())
+                    .shouldFind<ValueNotAssignableDiagnostic>()
+            }
+        }
+
+        "not if one of the branches doesn't refine" {
+            validateModule("""
+                $declarations
+                fn test(b: Bar?) -> String {
+                    var w = b
+                    if cond() {
+                        set w = Bar("x")
+                    } else {
+                        takeBar(Bar("y"))
+                    }
+                    return w.p
+                }
+            """.trimIndent())
+                .shouldFind<UnsafeObjectTraversalDiagnostic>()
+        }
+
+        "not if the condition being true refines, for an if without else" {
+            validateModule("""
+                $declarations
+                fn test(b: Bar?) -> String {
+                    var w = b
+                    if not isNull(w) {
+                        set w = Bar("x")
+                    }
+                    return w.p
+                }
+            """.trimIndent())
+                .shouldFind<UnsafeObjectTraversalDiagnostic>()
         }
     }
 
@@ -508,6 +870,105 @@ class SmartCastTests : FreeSpec({
                 }
             """.trimIndent())
                 .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "in the rest of the loop body, after a branch that continues" {
+            validateModule("""
+                $declarations
+                fn test(items: Array<Bar?>) {
+                    foreach item in items {
+                        if isNull(item) {
+                            continue
+                        }
+                        takeBar(item)
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "in the rest of the loop body, after a branch that breaks" {
+            validateModule("""
+                $declarations
+                fn next() -> Bar? = null
+                fn test() {
+                    var w: Bar? = next()
+                    while cond() {
+                        if isNull(w) {
+                            break
+                        }
+                        takeBar(w)
+                        set w = next()
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "not if the branch may also complete normally, besides continuing" {
+            validateModule("""
+                $declarations
+                fn test(items: Array<Bar?>) {
+                    foreach item in items {
+                        if isNull(item) {
+                            if cond() {
+                                continue
+                            }
+                        }
+                        takeBar(item)
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "not after the loop, where a break left it before the refinement" {
+            validateModule("""
+                $declarations
+                fn next() -> Bar? = null
+                fn test() {
+                    var w: Bar? = next()
+                    while cond() {
+                        if isNull(w) {
+                            break
+                        }
+                        takeBar(w)
+                    }
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "after a branch that returns after a nested loop with a break" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    var w: Bar? = Bar("x")
+                    if isNull(w) {
+                        while cond() {
+                            if cond() {
+                                break
+                            }
+                        }
+                        return
+                    }
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "a break as the first statement of a do-while body" {
+            validateModule("""
+                $declarations
+                fn test() {
+                    do {
+                        break
+                    } while cond()
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
         }
     }
 

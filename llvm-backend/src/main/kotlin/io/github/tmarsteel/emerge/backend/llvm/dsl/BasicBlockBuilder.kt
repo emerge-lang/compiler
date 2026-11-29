@@ -627,6 +627,7 @@ private open class BasicBlockBuilderImpl<C : LlvmContext, R : LlvmType>(
     }
 
     override fun ret(value: LlvmValue<R>): BasicBlockBuilder.Termination {
+        check(llvmFunctionReturnType !is LlvmVoidType) { "use retVoid() in void functions" }
         scopeTracker.runAllFunctionDeferredCode()
         Llvm.LLVMBuildRet(llvmRef, value.raw)
 

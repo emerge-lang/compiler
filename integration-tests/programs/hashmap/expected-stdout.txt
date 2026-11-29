@@ -1,0 +1,31 @@
+2
+5
+<empty>
+3
+2
+true
+5
+false
+<none>
+1
+201
+0
+123
+199
+<empty>
+3
+97
+228
+8364
+128512
+0
+front: No more elements
+back: No more elements
+0
+a=1
+90
+90
+4905
+true
+90
+4905
