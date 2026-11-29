@@ -3,23 +3,22 @@ package emerge.core.reflection
 import emerge.platform.panic
 import emerge.core.safemath.plusModulo
 
-// runtime type information on a type (as opposed to ReflectionBaseType, which describes a base type only):
-// a base type together with nullability, mutability and type arguments, an intersection of those, or a union of
-// named types and intersections.
+// Runtime type information about a full type, as opposed to ReflectionBaseType, which only describes a base type.
+// A Type is either a NamedType (a base type with nullability, mutability and type arguments), an intersection of
+// NamedTypes, or a union of NamedTypes and intersections.
 //
-// Mutability belongs to a reference, not to the object it refers to: an object doesn't know the mutability of
-// the references to it, and the same object is `mut` through one reference and `read` through another. So the
-// type of an object (`someObject.type`) says nothing about mutability, it always is `read`. Its type arguments
-// are different: an array created as an `Array<mut Foo>` holds `mut` references for as long as it lives.
+// Mutability is a property of references, not of objects: the same object can be `mut` through one reference and
+// `read` through another. So the type of an object (`someObject.type`) is always `read`. Type arguments are
+// different: an array created as `Array<mut Foo>` holds `mut` references for its entire lifetime.
 export interface Type {
     // the same type, with the nullability replaced
     export nothrow fn withNullability(capture self, nullable: Bool) -> const Type
 
-    // the number of named types this type is composed of: 1 for a NamedType, the number of components for an
-    // IntersectionType, the sum over the components for a UnionType
+    // the number of NamedTypes in this type: 1 for a NamedType, the number of components for an IntersectionType,
+    // the sum over the components for a UnionType
     export nothrow fn componentCount(self) -> UWord
 
-    // the first of the named types this type is composed of
+    // the first of the NamedTypes in this type
     export nothrow fn firstComponent(capture self) -> const NamedType
 
     export nothrow fn toString(self) -> String
@@ -83,7 +82,7 @@ export class NamedType : const Type {
 }
 
 export class IntersectionType : const Type {
-    // at least two
+    // always at least two
     export components: const Array<NamedType> = init
 
     export override nothrow fn withNullability(capture self, nullable: Bool) -> const Type {
@@ -112,9 +111,11 @@ export class IntersectionType : const Type {
     }
 }
 
-// `A | B`: a value of it is a value of one of the components. `BoundUnionTypeReference` in the compiler.
+// `A | B`: every value of this type is a value of one of the components. See `BoundUnionTypeReference` in the
+// compiler.
 export class UnionType : const Type {
-    // at least two, each a NamedType or an IntersectionType, never a UnionType; nullable iff the union is
+    // always at least two; each is a NamedType or an IntersectionType, never a UnionType. The components are
+    // nullable iff the union is.
     export components: const Array<const Type> = init
 
     export override nothrow fn withNullability(capture self, nullable: Bool) -> const Type {
@@ -151,7 +152,7 @@ export class UnionType : const Type {
     }
 }
 
-// an intersection binds tighter than a union, the parentheses are for the reader
+// & binds tighter than |, so the parentheses aren't necessary; they make it easier to read
 nothrow fn unionComponentToString(component: const Type) -> String {
     if component is IntersectionType {
         return "(" + component.toString() + ")"
@@ -159,10 +160,10 @@ nothrow fn unionComponentToString(component: const Type) -> String {
     return component.toString()
 }
 
-// stands for a type parameter of a base type in the templates of its supertypes, see
-// ReflectionBaseType.supertypeTemplates. Never is the type of a value, and never leaves this package.
+// A type parameter of a base type, as it appears in the templates of the supertypes; see
+// ReflectionBaseType.supertypeTemplates. This is never the type of a value and never leaves this package.
 class TypeParameterPlaceholder : const Type {
-    // the index of the type parameter in the type parameters of the base type
+    // the index of the type parameter in the list of type parameters of the base type
     index: UWord = init
     // one of PLACEHOLDER_NULLABILITY_OF_ARGUMENT (`T`), PLACEHOLDER_NULLABLE (`T?`), PLACEHOLDER_NOT_NULLABLE (`T!`)
     nullability: U8 = init
@@ -181,7 +182,7 @@ class TypeParameterPlaceholder : const Type {
 
     override nothrow fn toString(self) -> String = "<type parameter>"
 
-    // @return the type that stands in the place of this placeholder when [argument] is the type argument
+    // @return the type that replaces this placeholder when the type parameter is bound to [argument]
     nothrow fn applyNullabilityTo(self, capture argument: const Type) -> const Type {
         var result: const Type = argument
         if self.nullability != PLACEHOLDER_NULLABILITY_OF_ARGUMENT {
@@ -200,9 +201,9 @@ PLACEHOLDER_NULLABLE: U8 = 1
 PLACEHOLDER_NOT_NULLABLE: U8 = 2
 PLACEHOLDER_MUTABILITY_OF_ARGUMENT: U8 = 255
 
-// an intersection in the template of a supertype, with at least one component that mentions a type parameter
-// of the base type; see ReflectionBaseType.supertypeTemplates. Like TypeParameterPlaceholder, it never is the
-// type of a value.
+// An intersection in the template of a supertype where at least one component refers to a type parameter of the
+// base type; see ReflectionBaseType.supertypeTemplates. Like TypeParameterPlaceholder, this is never the type of a
+// value.
 class IntersectionTemplate : const Type {
     components: const Array<const Type> = init
 
@@ -219,8 +220,8 @@ class IntersectionTemplate : const Type {
     override nothrow fn toString(self) -> String = "<intersection template>"
 }
 
-// a union in the template of a supertype, with at least one component that mentions a type parameter of the base
-// type; see IntersectionTemplate
+// A union in the template of a supertype where at least one component refers to a type parameter of the base type;
+// see IntersectionTemplate
 class UnionTemplate : const Type {
     components: const Array<const Type> = init
 
@@ -269,7 +270,7 @@ export MUTABILITY_MUT: U8 = 1
 export MUTABILITY_CONST: U8 = 2
 export MUTABILITY_OWN: U8 = 3
 
-// @return the mutability that asks for all that both [a] and [b] ask for: `mut` and `const` together are `own`
+// @return the mutability that is assignable to both [a] and [b]: `mut` and `const` together are `own`
 export nothrow fn intersectMutability(a: U8, b: U8) -> U8 {
     if a == b {
         return a
@@ -287,8 +288,8 @@ export nothrow fn intersectMutability(a: U8, b: U8) -> U8 {
     return MUTABILITY_OWN
 }
 
-// @return the mutability that both [a] and [b] fit: `mut` and `const` together are `read`. The mutability of a
-// union of an `a` and a `b` reference.
+// @return the mutability that both [a] and [b] are assignable to: `mut` and `const` together are `read`. This is
+// the mutability of a union of an [a] and a [b] reference.
 export nothrow fn unionMutability(a: U8, b: U8) -> U8 {
     if a == b {
         return a
@@ -303,12 +304,12 @@ export nothrow fn unionMutability(a: U8, b: U8) -> U8 {
     return MUTABILITY_READ
 }
 
-// what `mut T` is, with [self] for `T` and [given] the mutability written: [self], of the mutability that both
-// it and [given] ask for.
+// @return the type of `m T` when `T` is bound to [self], with `m` being [given]: [self], with a mutability that is
+// assignable to both its own mutability and [given].
 //
-// What is const is no token, and neither is a `mut T` of a T that cannot be one. `const T` of a `mut X` is an
-// `own X`, which doesn't say so anymore; so the result is intersected with NonToken then. This is what
-// `GenericTypeReference.instantiateAllParameters` does in the compiler.
+// Const values are never tokens, and neither are values of `m T` if `T` can't be a token. But e.g. `const T` for a
+// `mut X` is an `own X`, which doesn't say that it can't be a token anymore; so the result is intersected with
+// NonToken in that case. This is the same as `GenericTypeReference.instantiateAllParameters` in the compiler.
 export nothrow fn withGivenMutability(capture self: const Type, given: U8) -> const Type {
     isNoToken = given == MUTABILITY_CONST or not self.mayBeToken()
     combined = self.withMutabilityOfAll(intersectMutability(mutabilityOfReference(self), given))
@@ -346,17 +347,17 @@ nothrow fn withMutabilityOfAll(capture self: const Type, mutability: U8) -> cons
     return IntersectionType(newComponents)
 }
 
-// the runtime type information for the type argument. Type parameters are reified, so this works for type
-// parameters of the enclosing function or class, too: `typeOf::<T>()`
+// @return the runtime type information for the type argument. Type parameters are reified, so this also works for
+// type parameters of the enclosing function or class: `typeOf::<T>()`
 export nothrow intrinsic fn typeOf<T>() -> const Type
 
-// The intersection of the given types; nested intersections are flattened. As in the compiler
-// (`BoundIntersectionTypeReference.ofComponents`), the components take the mutability they have in common:
-// `mut A & const B` is `own A & own B`. Where a component cannot be a token (that `const B`) and the result
-// doesn't say so anymore, it is intersected with NonToken.
+// @return the intersection of the given types, with nested intersections flattened. Like in the compiler
+// (`BoundIntersectionTypeReference.ofComponents`), all components get the combined mutability of all of them:
+// `mut A & const B` is `own A & own B`. If a component can't be a token (here `const B`), but the result doesn't
+// say so anymore, the result is intersected with NonToken.
 export nothrow fn intersectionOf(capture components: const Array<const Type>) -> const Type {
-    // a union component distributes: `(A | B) & C` is `(A & C) | (B & C)`, so an intersection never holds a union
-    // (`BoundIntersectionTypeReference.ofComponents` in the compiler)
+    // distribute over union components: `(A | B) & C` is `(A & C) | (B & C)`. So an intersection never contains a
+    // union, same as in the compiler (`BoundIntersectionTypeReference.ofComponents`)
     var unionIndex: UWord = 0
     while unionIndex < components.size {
         if components.getOrPanic(unionIndex) is UnionType {
@@ -425,8 +426,9 @@ export nothrow fn intersectionOf(capture components: const Array<const Type>) ->
     return intersection
 }
 
-// The union of the given types; nested unions are flattened. As in the compiler (`BoundUnionTypeReference.ofComponents`),
-// the union is nullable where a component is, and so are all of its components then: `A | B?` is `(A | B)?`.
+// @return the union of the given types, with nested unions flattened. Like in the compiler
+// (`BoundUnionTypeReference.ofComponents`), the union is nullable if any component is, and then all of its
+// components are nullable: `A | B?` is `(A | B)?`.
 export nothrow fn unionOf(capture components: const Array<const Type>) -> const Type {
     var count: UWord = 0
     var anyNullable = false
@@ -471,7 +473,7 @@ export nothrow fn unionOf(capture components: const Array<const Type>) -> const 
     return UnionType(flat)
 }
 
-// The casts of this package, for code that is nothrow and knows what it has: `as` throws, so nothrow code cannot use it
+// Casts for nothrow code in this package that knows the type already. `as` can throw, so nothrow code can't use it.
 
 nothrow fn asNamedType(capture self: const Type) -> const NamedType {
     return (self as? NamedType) ?: panic("not a NamedType")

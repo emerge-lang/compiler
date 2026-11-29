@@ -9,19 +9,21 @@ import io.kotest.matchers.ints.shouldBeGreaterThan
 import java.io.File
 
 /**
- * Writes the emerge program `subtypingspace` for the integration tests: it asks the runtime
- * (`emerge.core.reflection.isSubtypeOf`) whether each of its types is below each, and prints where the answer is not
- * the one the frontend gives here. The program is a build product, not checked in; `ProgramTests` of the integration
- * tests runs it.
+ * Generates the emerge program `subtypingspace` for the integration tests. For every pair of its types, it checks
+ * that the runtime subtyping check (`emerge.core.reflection.isSubtypeOf`) gives the same result as the frontend, and
+ * prints the pairs where they differ. The program is generated into `integration-tests/target`, not checked in;
+ * `ProgramTests` in the integration tests runs it.
  *
- * Its types are the first of [TypeSpace], and of [TypeGrid] the kinds that [TypeSpace] doesn't generate: types of
- * classes whose type parameters have bounds (`Dep`, `Slf`), and intersections, of which [TypeSpace] gives only
- * those of interfaces here; and the unions of [TypeGrid], of which the first of [TypeSpace] have few.
+ * The types are the first ones of a [TypeSpace], plus these from [TypeGrid] because [TypeSpace] doesn't generate them,
+ * or only few:
+ * * types of classes with bounded type parameters (`Dep`, `Slf`)
+ * * intersections, as the ones from [TypeSpace] that can be used here are only those of interfaces
+ * * unions
  *
- * Of the types, it takes what the runtime can know and decide:
- * * no type parameters: the types are written within `Ctx`, the program has no values for its parameters
- * * no `own` types but `own Nothing`: `own` is no type argument, and `typeOf` takes the type as one
- * * only types that source code can name
+ * Only types that the runtime can check are used:
+ * * no type parameters: the program has no values for the type parameters of `Ctx`
+ * * no `own` types except `own Nothing`: `typeOf` takes the type as a type argument, and `own` is not allowed there
+ * * only types that are valid in source code
  */
 class RuntimeSubtypingTests : FreeSpec({
     "writes the program subtypingspace" {
@@ -34,11 +36,12 @@ class RuntimeSubtypingTests : FreeSpec({
             .filter { name -> '&' in name || '|' in name || identifiersIn(name).any { it in CLASSES_WITH_BOUNDED_PARAMETERS } }
             .thatTheRuntimeKnows()
             .distinct()
-            // the grid has types that source code cannot name, e.g. `Box<A> & Box<C>`
+            // the grid has types that are not valid in source code, e.g. `Box<A> & Box<C>`
             .filter(::isValidInSource)
         fromTheGrid.size shouldBeGreaterThan 25
 
-        // of the intersections, those that ExpectedSubtyping decides: source code can name them, which writeProgram checks
+        // of the intersections, only those that ExpectedSubtyping can decide on; these are valid in source code,
+        // which writeProgram requires
         val fromTheSpace = TypeSpace(SPACE_SEED, SPACE_SAMPLE_SIZE).types
             .filter { '&' !in it.source || ExpectedSubtyping.isDecidable(it) }
             .map { it.source }
@@ -65,9 +68,9 @@ private fun writeProgram(programName: String, origin: String, typeNames: List<St
     }
 
     val source = renderProgram(types.map { it.first }, expectations)
-    // the frontend tests compile against the noop platform, which has all the program needs
+    // the frontend tests compile against the noop platform, which declares everything the program uses
     val sourceWithDeclarations = importsOf(source) + "\n" + TypeGrid.moduleSource + "\n\n" + withoutImports(source) + "\n"
-    // warnings are fine: some of the types have no values, which is of no concern here
+    // some of the types have no values, the warnings about that are expected
     validateModule(sourceWithDeclarations)
         .shouldHaveNoDiagnostics(allowedSeverities = Diagnostic.Severity.entries.filter { it < Diagnostic.Severity.ERROR }.toSet())
 
@@ -88,7 +91,10 @@ private fun identifiersIn(typeName: String): Sequence<String> = IDENTIFIER.findA
 
 private fun summaryLine(nTypes: Int) = "compared each of $nTypes types with each"
 
-/** only intersections can be invalid, of the types of the grid; the others are spared the check as it is slow */
+/**
+ * Whether `typeOf::<typeName>()` compiles. Of the types in the grid, only intersections can be invalid, and the check
+ * is slow, so it is skipped for all other types.
+ */
 private fun isValidInSource(typeName: String): Boolean {
     if ('&' !in typeName) {
         return true
@@ -104,8 +110,9 @@ private fun importsOf(source: String) = source.lineSequence().filter { it.starts
 private fun withoutImports(source: String) = source.lineSequence().filter { !it.startsWith("import ") }.joinToString("\n").trim()
 
 /**
- * @param expectations for each type, in the order of [typeNames], whether it is below each type
- * @return the functions of the program, with their imports; without a package declaration and the declarations of [TypeGrid]
+ * @param expectations `expectations[i][j]` is whether `typeNames[i]` is a subtype of `typeNames[j]`
+ * @return the functions of the program with their imports; without a package declaration and without the
+ * declarations of [TypeGrid]
  */
 private fun renderProgram(typeNames: List<String>, expectations: List<List<Boolean>>): String = buildString {
     appendLine("import emerge.core.reflection.Type")
@@ -118,9 +125,9 @@ private fun renderProgram(typeNames: List<String>, expectations: List<List<Boole
     appendLine(typeNames.joinToString(",\n") { "    typeOf::<$it>()" })
     appendLine("]")
     appendLine()
-    appendLine("// for each of gridTypes(), whether the compiler takes it to be below each of gridTypes(): 1 where it does.")
-    appendLine("// A string per row, not an array literal of Bools: LLVM's code generator takes minutes on a function of tens")
-    appendLine("// of thousands of element stores, a string literal is a constant")
+    appendLine("// gridExpectations()[i][j] is 1 if the compiler considers gridTypes()[i] a subtype of gridTypes()[j], 0 otherwise.")
+    appendLine("// These are strings rather than arrays of Bools because LLVM takes minutes to compile a function with tens of")
+    appendLine("// thousands of element stores; a string literal is a constant")
     appendLine("fn gridExpectations() -> Array<String> = [")
     appendLine(expectations.joinToString(",\n") { row -> "    \"" + row.joinToString("") { if (it) "1" else "0" } + "\"" })
     appendLine("]")

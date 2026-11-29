@@ -70,8 +70,8 @@ interface IrIntersectionType : IrType {
 }
 
 /**
- * `A | B`: a value of it is a value of one of the [components]. The components are never unions, and they are
- * nullable iff the union is.
+ * `A | B`: every value of this type is a value of one of the [components]. None of the components is a union itself,
+ * and the components are nullable iff the union is.
  */
 interface IrUnionType : IrType {
     val components: List<IrType>

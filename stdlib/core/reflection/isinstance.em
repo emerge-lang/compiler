@@ -3,8 +3,8 @@ package emerge.core.reflection
 import emerge.platform.panic
 import emerge.core.safemath.plusModulo
 
-// whether [instance] is an object of the base type [type], or of a subtype of it. What `is` and `as` do for
-// types without type arguments. `null` is no instance of any base type.
+// whether [instance] is an object of the base type [type] or of a subtype of it. This implements `is` and `as` for
+// types without type arguments. `null` is not an instance of any base type.
 export nothrow fn isInstanceOf(borrow instance: Any?, borrow type: ReflectionBaseType) -> Bool {
     if isNull(instance) {
         return false
@@ -13,12 +13,12 @@ export nothrow fn isInstanceOf(borrow instance: Any?, borrow type: ReflectionBas
     return instance.reflectionBaseType.isSubtypeOf(type)
 }
 
-// whether [instance], referred to by a reference of the type [reference], is a value of [type]: of its base
-// type, type arguments and mutability. `null` is a value of the nullable types. What `is` and `as` do for all
-// types that the other isInstanceOf doesn't do.
+// whether [instance], referred to through a reference of type [reference], is a value of [type], considering the
+// base type, the type arguments and the mutability. `null` is a value of all nullable types. This implements `is`
+// and `as` for all the types the other isInstanceOf doesn't handle.
 //
-// An object doesn't know the mutability of the references to it, so that comes from [reference]: the static
-// type of the value that is being checked. Of it, only the mutability is used.
+// Objects don't know the mutability of the references to them, so it comes from [reference], the static type of the
+// value that is being checked. Only its mutability is used.
 export nothrow fn isInstanceOf(instance: Any?, type: const Type, reference: const Type) -> Bool {
     if isNull(instance) {
         return type.isNullable()
@@ -28,8 +28,8 @@ export nothrow fn isInstanceOf(instance: Any?, type: const Type, reference: cons
     return typeOfInstance.isSubtypeOf(type)
 }
 
-// what `as` throws when [instance], referred to by a reference of the type [reference], is no value of [type]:
-// when isInstanceOf denies it for the same arguments. The compiler generates the invocation.
+// @return the error that `as` throws when [instance], referred to through a reference of type [reference], is not a
+// value of [type], i.e. when isInstanceOf returns false for the same arguments. The compiler generates the calls.
 nothrow fn castErrorOf(instance: Any?, type: const Type, reference: const Type) -> own CastError {
     if isNull(instance) {
         return CastError(null, type)
@@ -45,7 +45,7 @@ nothrow fn isNullable(capture self: const Type) -> Bool {
     }
 
     if self is UnionType {
-        // the components of a union are nullable iff the union is
+        // the components of a union are nullable iff the union is, so checking one suffices
         return self.asUnionType().components.getOrPanic(0).isNullable()
     }
 

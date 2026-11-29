@@ -5,8 +5,8 @@ import compiler.binding.type.BoundTypeReference
 import io.kotest.core.spec.style.FreeSpec
 
 /**
- * What the frontend computes of two types, over [TypeSpace]: the closest common supertype is above both, the
- * intersection below both. `CommonTypesTests` checks the intersection with type parameters instantiated, over [TypeGrid].
+ * Tests [BoundTypeReference.closestCommonSupertypeWith] and [intersect] on pairs of types from a [TypeSpace].
+ * `CommonTypesTests` additionally checks [intersect] with the type parameters instantiated, on [TypeGrid].
  */
 class TypeSpaceOperationsTests : FreeSpec({
     val seed = System.getProperty("emerge.typespace.seed")?.toLong() ?: 20261128L
@@ -14,15 +14,17 @@ class TypeSpaceOperationsTests : FreeSpec({
     val space = TypeSpace(seed, sampleSize)
     val parsed = ParsedTypes()
 
-    fun below(a: BoundTypeReference, b: BoundTypeReference): Boolean = try {
+    fun isSubtype(a: BoundTypeReference, b: BoundTypeReference): Boolean = try {
         a.isSubtypeOf(b)
     } catch (_: Exception) {
         false
     }
 
-    /** the pairs of the space that [fails] holds of, each reduced to a small one that it still holds of */
-    fun violations(describe: (Ty, Ty) -> String, fails: (BoundTypeReference, BoundTypeReference) -> Boolean): List<String> {
-        fun failsOf(a: Ty, b: Ty): Boolean {
+    /**
+     * @return a description for each pair of types in the space for which [fails] is true, reduced with [reducePair]
+     */
+    fun violations(describe: (SpaceType, SpaceType) -> String, fails: (BoundTypeReference, BoundTypeReference) -> Boolean): List<String> {
+        fun failsOf(a: SpaceType, b: SpaceType): Boolean {
             val frontendA = parsed.of(a) ?: return false
             val frontendB = parsed.of(b) ?: return false
             return try {
@@ -32,7 +34,7 @@ class TypeSpaceOperationsTests : FreeSpec({
             }
         }
 
-        val reduced = LinkedHashMap<Pair<Ty, Ty>, Int>()
+        val reduced = LinkedHashMap<Pair<SpaceType, SpaceType>, Int>()
         for (a in space.types) {
             for (b in space.types) {
                 if (failsOf(a, b)) {
@@ -41,33 +43,33 @@ class TypeSpaceOperationsTests : FreeSpec({
             }
         }
         return reduced.entries.sortedByDescending { it.value }.map { (pair, count) ->
-            describe(pair.first, pair.second) + " ($count pairs come down to this one)"
+            describe(pair.first, pair.second) + " (reduced from $count failing pairs)"
         }
     }
 
-    "the closest common supertype is above both types" {
+    "the closest common supertype is a supertype of both types" {
         violations({ a, b ->
             val common = runCatching { parsed.of(a)!!.closestCommonSupertypeWith(parsed.of(b)!!).toString() }.getOrElse { "(threw ${it::class.simpleName})" }
             "${a.source} and ${b.source}: $common"
         }) { a, b ->
             val common = a.closestCommonSupertypeWith(b)
-            !below(a, common) || !below(b, common)
+            !isSubtype(a, common) || !isSubtype(b, common)
         }.shouldBeNone()
     }
 
-    "the closest common supertype may be a token where one of the types may be" {
+    "the closest common supertype may be a token if either of the types may be" {
         violations({ a, b -> "${a.source} and ${b.source}: ${parsed.of(a)!!.closestCommonSupertypeWith(parsed.of(b)!!)}" }) { a, b ->
             !a.closestCommonSupertypeWith(b).mayBeToken && (a.mayBeToken || b.mayBeToken)
         }.shouldBeNone()
     }
 
-    "the intersection is below both types" {
+    "the intersection is a subtype of both types" {
         violations({ a, b ->
             val intersection = runCatching { parsed.of(a)!!.intersect(parsed.of(b)!!).toString() }.getOrElse { "(threw ${it::class.simpleName})" }
             "${a.source} and ${b.source}: $intersection"
         }) { a, b ->
             val intersection = a.intersect(b)
-            !below(intersection, a) || !below(intersection, b)
+            !isSubtype(intersection, a) || !isSubtype(intersection, b)
         }.shouldBeNone()
     }
 })

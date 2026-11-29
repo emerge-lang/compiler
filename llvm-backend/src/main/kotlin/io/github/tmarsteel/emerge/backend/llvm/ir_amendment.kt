@@ -41,7 +41,7 @@ internal val IrType.autoboxer: Autoboxer? get() = when(this) {
     // type parameters bound by an array are represented like arrays
     is IrGenericTypeReference -> effectiveBound.autoboxer?.takeIf { it === Autoboxer.ArraySlice }
     is IrIntersectionType -> representativeComponent?.autoboxer
-    // the value types among the components are boxed, a union value is a reference to any object
+    // value types among the components are boxed, so a union value can be a reference to any object
     is IrUnionType -> null
 }
 

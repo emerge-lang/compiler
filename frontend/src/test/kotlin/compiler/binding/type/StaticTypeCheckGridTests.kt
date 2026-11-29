@@ -8,13 +8,13 @@ import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.ints.shouldBeGreaterThan
 
 /**
- * [StaticTypeCheckResult.of] over [TypeGrid]: what it says of a check has to agree with the subtype relation, which
- * is what the check at runtime decides by (`RuntimeSubtypingTests` holds the two together).
+ * Tests [StaticTypeCheckResult.of] on [TypeGrid]: its verdicts must agree with the subtyping of the frontend. The
+ * runtime decides `is` checks by subtyping, too; `RuntimeSubtypingTests` verifies that the two agree.
  */
 class StaticTypeCheckGridTests : FreeSpec({
     /**
-     * the types an object can be of: a class with exact type arguments. What a check is run on is such a type, with
-     * the mutability of the reference to the object.
+     * The types of the grid that an object can have at runtime: classes with exact type arguments. At runtime, a check
+     * sees such a type with the mutability of the reference.
      */
     val objectTypes = TypeGrid.types.filter { (name, type) ->
         type is RootResolvedTypeReference

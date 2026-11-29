@@ -104,7 +104,7 @@ class BoundIfExpression(
         elseCode?.semanticAnalysisPhase2(diagnosis)
 
         if (isInExpressionContext && elseCode != null) {
-            // the value is one of the branches: the union of their types, exactly
+            // the value comes from either branch, so its type is the union of the types of the branches
             type = listOfNotNull(
                 thenCode.type,
                 elseCode.type,

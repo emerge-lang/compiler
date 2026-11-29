@@ -867,7 +867,7 @@ class EmergeLlvmContext(
             }
             is IrIntersectionType -> return type.representativeComponent?.let { getReferenceSiteType(it, forceBoxed) }
                 ?: pointerTo(getAllocationSiteType(type))
-            // a value of a union is a reference to an object of any of the components; the value types among them are boxed
+            // a union value is a reference to an object of any of the component types; value types are boxed
             is IrUnionType -> return pointerTo(getAllocationSiteType(type))
         }
 

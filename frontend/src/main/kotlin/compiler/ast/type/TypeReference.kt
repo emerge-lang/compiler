@@ -266,7 +266,7 @@ class AstIntersectionType(
 }
 
 /**
- * `A | B`: a value of it is a value of one of the [components]. An intersection binds tighter than a union, so the
+ * `A | B`: every value of this type is a value of one of the [components]. `&` binds tighter than `|`, so the
  * components are named types or intersections, never unions.
  */
 class AstUnionType(
@@ -282,7 +282,7 @@ class AstUnionType(
         }
     }
 
-    /** nullable if any component is: the null of one component is a value of the union */
+    /** nullable if any component is, as `null` is then a value of the union */
     override val nullability: TypeReference.Nullability by lazy {
         when {
             components.any { it.nullability == TypeReference.Nullability.NULLABLE } -> TypeReference.Nullability.NULLABLE
@@ -291,7 +291,7 @@ class AstUnionType(
         }
     }
 
-    /** what the components have in common: `mut A | const B` is referred to as `read` */
+    /** the mutability that all the components share, e.g. `read` for `mut A | const B` */
     override val mutability: TypeMutability? by lazy {
         components.asSequence()
             .map { it.mutability ?: TypeMutability.READONLY }
@@ -316,7 +316,7 @@ class AstUnionType(
         )
     }
 
-    /** distributes: `(A | B) & C` is `(A & C) | (B & C)` */
+    /** distributes over the components: `(A | B) & C` is `(A & C) | (B & C)` */
     override fun intersect(other: TypeReference, span: Span): TypeReference = when (other) {
         is AstUnionType -> AstUnionType(components.flatMap { component -> other.components.map { component.intersect(it, span) } }, span)
         else -> AstUnionType(components.map { it.intersect(other, span) }, span)

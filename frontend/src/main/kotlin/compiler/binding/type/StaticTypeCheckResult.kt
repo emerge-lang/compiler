@@ -82,8 +82,8 @@ private fun BoundTypeReference.whyNoValueIsOf(target: BoundTypeReference): Strin
         }
     }
 
-    // a value of a union is a value of one of its components: no value of it is one of the target where that holds
-    // of each component; and no value is one of a union target where it is of none of its components
+    // a value of a union is a value of one of its components. So the check fails for all values of a union if it
+    // fails for all values of each component; and a check for a union fails if the checks for all of its components fail
     if (nonNullableSelf is BoundUnionTypeReference) {
         val reasons = nonNullableSelf.components.map { it.withCombinedNullability(TypeReference.Nullability.of(this)).whyNoValueIsOf(target) }
         return if (reasons.all { it != null }) reasons.first() else null
@@ -130,7 +130,7 @@ private fun BoundTypeReference.namedComponents(visitedParameters: Set<BoundTypeP
     is BoundTypeArgument -> type.namedComponents(visitedParameters)
     is GenericTypeReference -> if (parameter in visitedParameters) emptyList() else effectiveBound.namedComponents(visitedParameters + parameter)
     is BoundIntersectionTypeReference -> components.flatMap { it.namedComponents(visitedParameters) }
-    // handled by component in whyNoValueIsOf; a value of a union is a value of one component, not of all
+    // whyNoValueIsOf handles unions by component: a value of a union is a value of one component, not of all of them
     is BoundUnionTypeReference,
     is ErroneousType,
     is TypeVariable -> emptyList()

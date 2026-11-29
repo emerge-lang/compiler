@@ -382,11 +382,12 @@ class BoundIntersectionTypeReference private constructor(
         ): BoundTypeReference {
             components.singleOrNull()?.let { return it }
 
-            // a union component distributes: `(A | B) & C` is `(A & C) | (B & C)`, so an intersection never holds a union
+            // distribute over union components: `(A | B) & C` is `(A & C) | (B & C)`. So an intersection never
+            // contains a union
             val unionIndex = components.indexOfFirst { it.unionedComponents().size > 1 }
             if (unionIndex >= 0) {
                 val alternatives = components[unionIndex].unionedComponents().map { alternative ->
-                    // the alternative may be an intersection itself, nullable or not: its components, flat
+                    // the alternative may be a (nullable) intersection itself, which needs to be flattened
                     val withAlternative = components.toMutableList()
                     withAlternative.removeAt(unionIndex)
                     withAlternative.addAll(unionIndex, alternative.intersectedComponents())
@@ -646,7 +647,7 @@ private fun BoundTypeReference.asRootResolvedComponents(): List<RootResolvedType
     is ErroneousType -> emptyList()
     is TypeVariable -> error("cannot validate during type inference")
     is BoundIntersectionTypeReference -> this.components.flatMap { it.asRootResolvedComponents() }
-    // a value of a union is of one component only, which says nothing about the parameterizations of all of them
+    // a value of a union is of just one of the components, so the parameterizations of the others don't apply to it
     is BoundUnionTypeReference -> emptyList()
 }
 
