@@ -90,7 +90,7 @@ class NullableTypeReference private constructor(
             is GenericTypeReference,
             is BoundIntersectionTypeReference -> nested.unify(assigneeType.withCombinedNullability(TypeReference.Nullability.NOT_NULLABLE), assignmentLocation, carry)
             is TypeVariable -> assigneeType.flippedUnify(this, assignmentLocation, carry)
-            // each component, null or not, to this
+            // each component, nullable or not, has to be assignable to this
             is BoundUnionTypeReference -> assigneeType.flippedUnify(this, assignmentLocation, carry)
             else -> nested.unify(assigneeType, assignmentLocation, carry)
         }

@@ -601,7 +601,7 @@ class BoundVariable(
                             } else {
                                 val finalNullability = declaredType.nullability
                                 val implicitMutability = implicitMutabilityFor(if (shouldInferBaseType) initializerExpression.type else typeAfterSean1)
-                                // a compound type has no mutability of its own to declare, its components do
+                                // intersections and unions don't declare a mutability of their own, only their components do
                                 val declaredMutability = declaredType.mutability.takeUnless { declaredType is AstIntersectionType || declaredType is AstUnionType }
                                 val finalMutability = declaredMutability
                                     ?: if (initializerExpression.type?.mutability?.isAssignableTo(implicitMutability) != false) implicitMutability else TypeMutability.READONLY

@@ -8,15 +8,15 @@ import io.kotest.matchers.shouldBe
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The laws of the subtype relation, checked of the frontend's unify over the types of [TypeGrid]: reflexivity,
- * transitivity, that instantiating type parameters with bindings within their bounds keeps assignability, and that
- * unify finishes. `TypeSpaceTests` checks the first three over generated types.
+ * Tests the subtyping of the frontend (unify) on the types of [TypeGrid]: it must be reflexive and transitive,
+ * survive instantiating type parameters within their bounds, and always terminate. `TypeSpaceTests` checks the first
+ * three on generated types.
  */
 class UnificationPropertiesTests : FreeSpec({
     val types = TypeGrid.types
 
-    /** whether a is below b, of the types of [TypeGrid] by index; null where unify threw */
-    val below: List<List<Boolean?>> = types.map { (_, a) ->
+    /** `isSubtype[i][j]` is whether `types[i]` is a subtype of `types[j]`; `null` if unify threw */
+    val isSubtype: List<List<Boolean?>> = types.map { (_, a) ->
         types.map { (_, b) ->
             try {
                 a.isSubtypeOf(b)
@@ -29,7 +29,7 @@ class UnificationPropertiesTests : FreeSpec({
     "unify doesn't throw" {
         types.indices.flatMap { i ->
             types.indices.mapNotNull { j ->
-                if (below[i][j] != null) null else {
+                if (isSubtype[i][j] != null) null else {
                     val e = runCatching { types[i].second.isSubtypeOf(types[j].second) }.exceptionOrNull()
                     "${types[i].first} to ${types[j].first}: ${e?.let { it::class.simpleName + " " + it.message }}"
                 }
@@ -37,19 +37,19 @@ class UnificationPropertiesTests : FreeSpec({
         }.shouldBeNone()
     }
 
-    "every type is below itself" {
+    "subtyping is reflexive" {
         types.indices
-            .filter { below[it][it] != true }
+            .filter { isSubtype[it][it] != true }
             .map { types[it].first }
             .shouldBeNone()
     }
 
-    "assignability is transitive" {
+    "subtyping is transitive" {
         types.indices.flatMap { i ->
-            types.indices.filter { below[i][it] == true }.flatMap { j ->
+            types.indices.filter { isSubtype[i][it] == true }.flatMap { j ->
                 types.indices
-                    .filter { k -> below[j][k] == true && below[i][k] == false }
-                    .map { k -> "${types[i].first} below ${types[j].first} below ${types[k].first}" }
+                    .filter { k -> isSubtype[j][k] == true && isSubtype[i][k] == false }
+                    .map { k -> "${types[i].first} is a subtype of ${types[j].first}, that of ${types[k].first}, but not ${types[i].first} of ${types[k].first}" }
             }
         }.shouldBeNone()
     }
@@ -64,16 +64,16 @@ class UnificationPropertiesTests : FreeSpec({
         }.shouldBeNone()
     }
 
-    "instantiating type parameters within their bounds keeps assignability" {
+    "subtyping holds for all instantiations of the type parameters" {
         TypeGrid.instantiations.flatMap { (ctxStr, bindings) ->
             val instances = types.map { (_, t) -> runCatching { t.instantiateAllParameters(bindings) } }
             types.indices.flatMap { i ->
-                types.indices.filter { below[i][it] == true }.mapNotNull { j ->
+                types.indices.filter { isSubtype[i][it] == true }.mapNotNull { j ->
                     val a = instances[i].getOrNull()
                     val b = instances[j].getOrNull()
                     val result = if (a == null || b == null) null else runCatching { a.isSubtypeOf(b) }.getOrNull()
                     if (result == true) null else
-                        "in $ctxStr: ${types[i].first} below ${types[j].first}, but not $a below $b" +
+                        "in $ctxStr: ${types[i].first} is a subtype of ${types[j].first}, but $a is not a subtype of $b" +
                             if (result == null) " (threw)" else ""
                 }
             }
@@ -81,7 +81,7 @@ class UnificationPropertiesTests : FreeSpec({
     }
 
     "unify finishes" - {
-        // inheritance that isn't expansive, as ExpansiveInheritance.kt has it, but recursive through type arguments
+        // inheritance that is recursive through type arguments, but not expansive as defined in ExpansiveInheritance.kt
         val swCtx = useValidModule("""
             interface A {}
             interface Ord<T> {}
@@ -93,7 +93,8 @@ class UnificationPropertiesTests : FreeSpec({
         """.trimIndent())
 
         val queries = listOf(
-            // Kennedy and Pierce's example: a naive algorithm asks K below Cn<in K> again
+            // the example from Kennedy and Pierce: to decide whether K is a subtype of Cn<in K>, a naive algorithm
+            // has to decide exactly that again
             "K" to "Cn<in K>",
             "K" to "Cn<in Cn<in K>>",
             "Cn<Cn<in K>>" to "Cn<in K>",
@@ -124,7 +125,7 @@ class UnificationPropertiesTests : FreeSpec({
                 val outcome = AtomicReference<String>()
                 val thread = Thread {
                     outcome.set(try {
-                        if (a.isSubtypeOf(t)) "below" else "not below"
+                        if (a.isSubtypeOf(t)) "subtype" else "not a subtype"
                     } catch (e: StackOverflowError) {
                         "stack overflow"
                     } catch (e: Throwable) {
@@ -135,7 +136,7 @@ class UnificationPropertiesTests : FreeSpec({
                 thread.start()
                 thread.join(10_000)
                 val result = outcome.get() ?: "didn't finish within 10s"
-                "$assignee to $target: $result" shouldBeIn listOf("below", "not below").map { "$assignee to $target: $it" }
+                "$assignee to $target: $result" shouldBeIn listOf("subtype", "not a subtype").map { "$assignee to $target: $it" }
             }
         }
     }

@@ -6,13 +6,13 @@ import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 
 /**
- * [intersect] over [TypeGrid]: the frontend's intersection stays below both types once their type parameters are
- * instantiated. `TypeSpaceOperationsTests` checks it and the closest common supertype without instantiating.
+ * Tests [intersect] on [TypeGrid]: the intersection must remain a subtype of both types when the type parameters are
+ * instantiated. `TypeSpaceOperationsTests` tests [intersect] and the closest common supertype without instantiating.
  */
 class CommonTypesTests : FreeSpec({
     val types = TypeGrid.types
 
-    "the instance of the intersection is below the instances of both types" {
+    "the instantiated intersection is a subtype of both instantiated types" {
         TypeGrid.instantiations.flatMap { (ctxStr, bindings) ->
             types.flatMap { (aStr, a) ->
                 types.mapNotNull { (bStr, b) ->

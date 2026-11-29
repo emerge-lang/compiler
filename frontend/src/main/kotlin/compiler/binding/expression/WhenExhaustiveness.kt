@@ -33,10 +33,10 @@ class WhenExhaustiveness(
         val remainingClasses = LinkedHashSet(possibleTypes.classes)
         for (check in instanceOfChecks) {
             val typeToCheck = check.typeToCheck ?: return@lazy Result.Unknown
-            // a union covers what each of its components does
+            // checking for a union covers everything that its components cover
             for (componentToCheck in typeToCheck.unionedComponents()) {
                 if (!componentToCheck.subtypeCheckWithRequiresOnlyBaseType(check.expressionToCheck.type)) {
-                    // conservative: the check may fail for some objects of the class
+                    // the check may fail for some objects of the class, so it doesn't cover the class
                     continue
                 }
                 val baseTypeToCheck = componentToCheck.baseTypeOfLowerBound

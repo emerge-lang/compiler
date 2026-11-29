@@ -20,12 +20,12 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrTypeMutability
 import io.github.tmarsteel.emerge.backend.api.ir.IrUnionType
 
 /**
- * `A | B`: a value of it is a value of one of the [components].
+ * `A | B`: every value of this type is a value of (at least) one of the [components].
  *
- * The components are no unions themselves (those are flattened), and none is written nullable: the union is nullable
- * as a whole where a component was (`A | B?` is `(A | B)?`), see [ofComponents]. A component that is nullable without
- * being written so, a type parameter with a nullable bound (`A | P` with `P : Any?`), stays as it is: null is a value
- * of the union exactly where it is one of the component, also once the parameter is instantiated.
+ * Nested unions are flattened, so no component is a union itself. No component is a [NullableTypeReference] either:
+ * if one is written nullable, the union as a whole is nullable instead (`A | B?` is `(A | B)?`), see [ofComponents].
+ * A component can still be nullable without being written so, e.g. `A | P` with `P : Any?`. That component is kept as
+ * it is, so that the union is nullable exactly if the type argument for `P` is.
  */
 class BoundUnionTypeReference private constructor(
     override val context: CTContext,
@@ -41,7 +41,7 @@ class BoundUnionTypeReference private constructor(
     override val span = astNode?.span ?: components.firstNotNullOfOrNull { it.span }
     override val isNullable get() = components.any { it.isNullable }
 
-    /** what the components have in common: `mut A | const B` is referred to as `read` */
+    /** the mutability that all the components share, e.g. `read` for `mut A | const B` */
     override val mutability: TypeMutability = components.asSequence().map { it.mutability }.reduce(TypeMutability::union)
     override val assignmentMutability: TypeMutability = components.asSequence().map { it.assignmentMutability }.reduce(TypeMutability::union)
     override val simpleName get() = components.joinToString(separator = " ${Operator.PIPE.text} ", transform = { it.simpleName ?: it.toString() })
@@ -52,7 +52,8 @@ class BoundUnionTypeReference private constructor(
     }
 
     /**
-     * The members of a union are those every component has: the ones of the closest common supertype of the components.
+     * The members of a union are the members that all components have, which are the members of the closest common
+     * supertype of the components.
      */
     private val commonSupertype: BoundTypeReference by lazy {
         components
@@ -65,9 +66,9 @@ class BoundUnionTypeReference private constructor(
     override fun mentionsTypeVariable(parameter: BoundTypeParameter): Boolean = components.any { it.mentionsTypeVariable(parameter) }
     override fun mentionsTypeParameter(parameter: BoundTypeParameter): Boolean = components.any { it.mentionsTypeParameter(parameter) }
     override val mentionsTypeParameters: Boolean get() = components.any { it.mentionsTypeParameters }
-    // one component that is read in all instantiations makes the common mutability read, whatever the others are bound to
+    // if one component is always read, so is the mutability of the union, regardless of the other components
     override val isReadInAllInstantiations: Boolean get() = components.any { it.isReadInAllInstantiations }
-    // the mutability of the reference is known only where that of each component is
+    // if any component is generic, the mutability of the union depends on the instantiation
     override val isOrIntersectsGenericTypeReference: Boolean get() = components.any { it.isOrIntersectsGenericTypeReference }
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>) = components.any { it.mayBeTokenUnless(nonTokenParameters) }
 
@@ -108,7 +109,10 @@ class BoundUnionTypeReference private constructor(
         }
     }
 
-    /** the union of both: the least type above both, exactly. It may be a token where one of the two may be. */
+    /**
+     * For a union, the closest common supertype is precise: it is the union of both types. That union may be a token
+     * if either of the types may be one.
+     */
     override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return ofComponents(context, null, components + other.unionedComponents(), simplify = true)
     }
@@ -123,14 +127,13 @@ class BoundUnionTypeReference private constructor(
         carry: TypeUnification,
     ): TypeUnification {
         return when (assigneeType) {
-            // each component of the assignee is a value of this union
+            // every component of the assignee has to be assignable to this union
             is BoundUnionTypeReference -> assigneeType.flippedUnify(this, assignmentLocation, carry)
             is TypeVariable -> assigneeType.flippedUnify(this, assignmentLocation, carry)
             is ErroneousType -> unify(assigneeType.asNothing, assignmentLocation, carry)
             is BoundIntersectionTypeReference -> {
-                // every value of the intersection is one of each component, so one component below this union
-                // suffices: `(A | B) & C` is below `A | B`. Where none is, a component of this union may take the
-                // whole intersection
+                // the intersection is a subtype of this union if any of its components is, e.g. `(A | B) & C` is a
+                // subtype of `A | B`. If none is, one component of this union may still accept the whole intersection
                 val viaComponent = assigneeType.flippedUnify(this, assignmentLocation, carry) { "" }
                 if (viaComponent.getErrorsNotIn(carry).none()) viaComponent else unifyWithComponents(assigneeType, assignmentLocation, carry)
             }
@@ -149,8 +152,8 @@ class BoundUnionTypeReference private constructor(
     }
 
     /**
-     * The first component that takes the assignee takes it for the union; the components that are type variables
-     * come last, as they would take anything and get bound needlessly narrow.
+     * Unifies [assigneeType] with the first component that accepts it. Components that are type variables are tried
+     * last: they would accept any type, and would then get inferred more narrowly than necessary.
      */
     private fun unifyWithComponents(assigneeType: BoundTypeReference, assignmentLocation: Span, carry: TypeUnification): TypeUnification {
         val (varComponents, nonVarComponents) = components.partition { it is TypeVariable }
@@ -170,7 +173,7 @@ class BoundUnionTypeReference private constructor(
     }
 
     /**
-     * Unifies [targetType] with each component: a value of this union is one of any component, so each has to fit.
+     * Unifies [targetType] with each of the components, as all of them must be assignable to it.
      */
     fun flippedUnify(
         targetType: BoundTypeReference,
@@ -231,14 +234,14 @@ class BoundUnionTypeReference private constructor(
         }
 
         val astComponents = components.map { it.asAstReference() }
-        // components can come from different source files, of which there is no range
+        // the components can come from different source files, there can't be a span over all of them then
         val spans = astComponents.mapNotNull { it.span }.takeIf { spans -> spans.map { it.sourceFile }.distinct().size == 1 }
         return AstUnionType(astComponents, spans?.let { Span.range(*it.toTypedArray()) } ?: Span.UNKNOWN)
     }
 
     /**
-     * @return a type of the same values with fewer components if possible: without the components that are subtypes
-     * of another one (`A | Nothing` is `A`, `A | Any` is `Any`). May return `this`.
+     * @return an equivalent type with fewer components, if possible: components that are subtypes of another component
+     * are removed (`A | Nothing` is `A`, `A | Any` is `Any`). May return `this`.
      */
     fun simplify(): BoundTypeReference {
         val newComponents = simplifyComponents() ?: return this
@@ -247,9 +250,10 @@ class BoundUnionTypeReference private constructor(
     }
 
     /**
-     * Removes the components that another one takes, as they are: `read B | read A` with `B : A` is `read A`, and
-     * `mut A | read B` stays, as `read A` would also have the `read A` values that are neither `mut` nor a `B`.
-     * @return null if nothing is to be removed
+     * Removes the components that are subtypes of another component, exactly as they are. E.g. with `B : A`,
+     * `read B | read A` becomes `read A`, but `mut A | read B` stays as it is: `read A` would also include the values
+     * that are neither `mut` nor a `B`.
+     * @return `null` if no component can be removed
      */
     private fun simplifyComponents(): List<BoundTypeReference>? {
         val newComponents = components.toMutableList()
@@ -289,9 +293,9 @@ class BoundUnionTypeReference private constructor(
     }
 
     /**
-     * Like [mapComponents] for instantiating: a component instantiated to a
-     * variant type argument makes the union one: `out`, unless all are invariant; and what an `in`-variant one gives
-     * out is known no closer than `read Any?`, which it becomes.
+     * Like [mapComponents], for instantiating type parameters. If a component gets instantiated to a variant type
+     * argument, the result is a type argument, too: `out`, unless all are invariant. An `in`-variant component gives
+     * no information about the values that can be read, so it becomes `read Any?`.
      */
     private inline fun unionMappedComponents(componentTransform: (BoundTypeReference) -> BoundTypeReference): BoundTypeReference {
         val mappedComponents = components.map(componentTransform)
@@ -340,7 +344,7 @@ class BoundUnionTypeReference private constructor(
     override fun toString() = components.joinToString(
         separator = " ${Operator.PIPE.text} ",
         transform = { component ->
-            // an intersection binds tighter than a union, so it is unambiguous as it is; the parentheses are for the reader
+            // & binds tighter than |, so the parentheses aren't necessary; they make it easier to read
             if (component is BoundIntersectionTypeReference) "($component)" else component.toString()
         },
     )
@@ -358,8 +362,9 @@ class BoundUnionTypeReference private constructor(
 
     companion object {
         /**
-         * The union of [components]: the components flattened (`Subtyping.unioned_components`), the nullability pulled
-         * out where a component is written nullable (`Subtyping.of_union`); the component alone if there is only one.
+         * @return the union of [components], with nested unions flattened. If any component is a
+         * [NullableTypeReference], the nullability is moved to the union as a whole. If only one component remains,
+         * that component.
          */
         fun ofComponents(
             context: CTContext,
@@ -384,8 +389,8 @@ class BoundUnionTypeReference private constructor(
         }
 
         /**
-         * The components of the union this type is, each nullable iff this type is; this type alone otherwise.
-         * Unioning all of them amounts to unioning this type.
+         * @return the components if this is a union, each made nullable if the union is; otherwise just this type.
+         * The union of the returned types is equivalent to this type.
          */
         fun BoundTypeReference.unionedComponents(): List<BoundTypeReference> = when (this) {
             is BoundUnionTypeReference -> components

@@ -239,7 +239,7 @@ val IntersectionTypePostifx = sequence("intersection-postfix") {
         AstIntersectionTypePostfix(tokens.next() as OperatorToken, tokens.next() as NamedTypeReference)
     }
 
-/** a named type, or an intersection of those: `A & B & C` */
+/** a named type, or an intersection of named types: `A & B & C` */
 val IntersectionType: Rule<TypeReference> = sequence("intersection type") {
     ref(NamedType)
     repeating {
@@ -270,7 +270,7 @@ val UnionTypePostfix = sequence("union-postfix") {
         AstUnionTypePostfix(tokens.next() as OperatorToken, tokens.next() as TypeReference)
     }
 
-/** an intersection binds tighter than a union: `A & B | C` is `(A & B) | C` */
+/** `&` binds tighter than `|`: `A & B | C` is `(A & B) | C` */
 val Type: Rule<TypeReference> = sequence("type") {
     ref(IntersectionType)
     repeating {

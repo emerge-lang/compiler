@@ -255,12 +255,13 @@ class GenericTypeReference private constructor(
     }
 
     /**
-     * What `m T` is for [instantiated] as `T`: a value of type `m T` is a T of a mutability that fits m. Of a union, by
-     * component: `const T` of `A | mut B` is `const A | (own B & NonToken)`, as it would be for `A` and `mut B` alone.
+     * @return the type of `m T` when `T` is instantiated to [instantiated], with `m` being [givenMutability]. A value of
+     * type `m T` is a `T` with a mutability that is assignable to `m`. Unions are handled by component: `const T` for
+     * `A | mut B` is `const A | (own B & NonToken)`, the same as for `A` and `mut B` separately.
      */
     private fun withGivenMutability(instantiated: BoundTypeReference, givenMutability: TypeMutability): BoundTypeReference {
         if (instantiated is BoundTypeArgument) {
-            // the argument stays one, of what its type becomes
+            // keep the type argument, apply the mutability to its type
             val inner = withGivenMutability(instantiated.type, givenMutability)
             if (inner == instantiated.type) {
                 return instantiated
@@ -276,8 +277,8 @@ class GenericTypeReference private constructor(
         val isNoToken = givenMutability == TypeMutability.IMMUTABLE || !instantiated.let { (it as? BoundTypeArgument)?.type ?: it }.mayBeToken
         val withMutability = instantiated.withMutability(instantiated.mutability.intersect(givenMutability))
         if (isNoToken) {
-            // what is const is no token. `const T` of a `mut X` is an `own X`, and so is `mut T` of a `const X`;
-            // that doesn't say so anymore
+            // const values are never tokens. `const T` for a `mut X` is an `own X`, as is `mut T` for a `const X`;
+            // but `own X` alone doesn't say that it can't be a token anymore
             return with(BoundIntersectionTypeReference) { withMutability.asNoToken() }
         }
         return withMutability

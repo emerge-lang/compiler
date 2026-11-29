@@ -11,6 +11,6 @@ data class AstIntersectionTypePostfix(
 
 data class AstUnionTypePostfix(
     val unionOperator: OperatorToken,
-    /** a named type or an intersection */
+    /** a named type or an intersection, never a union */
     val reference: TypeReference,
 )

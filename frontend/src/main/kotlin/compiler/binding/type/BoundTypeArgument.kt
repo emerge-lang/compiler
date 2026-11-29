@@ -70,7 +70,7 @@ class BoundTypeArgument(
         val declaredOwnWithValues = if (astNode is AstSpecificTypeArgument) {
             val declared = astNode.type
             val boundComponents = type.unionedComponents()
-            // of a union, by component: `A | own Nothing` is fine, `own A | B` is not
+            // for a union, check each component: `A | own Nothing` is fine, `own A | B` is not
             if (declared is AstUnionType && declared.components.size == boundComponents.size) {
                 declared.components.zip(boundComponents).any { (ast, bound) -> ast.isDeclaredOwn && !isNothing(bound) }
             } else {

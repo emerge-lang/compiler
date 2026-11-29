@@ -29,7 +29,10 @@ class BoundSupertypeList(
     val context: CTContext,
     val clauses: List<BoundSupertypeDeclaration>,
     getTypeDef: () -> BoundBaseType,
-    /** the supertype as declared where it is a union, which is illegal; the clauses are its first alternative then */
+    /**
+     * Set if the supertypes are declared as a union, which is illegal. [clauses] are then those of the first
+     * component.
+     */
     private val declaredUnion: AstUnionType? = null,
 ) : SemanticallyAnalyzable {
     private val typeDef by lazy(getTypeDef)
