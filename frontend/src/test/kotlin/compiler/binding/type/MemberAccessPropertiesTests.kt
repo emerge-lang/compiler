@@ -8,15 +8,17 @@ import compiler.binding.type.instantiateAllParametersForWriting
 import io.kotest.core.spec.style.FreeSpec
 
 /**
- * Member access in generic code: what is read through a reference `H<y>`, y mentioning the type parameters of `Ctx`,
- * instantiated for bindings of those, is above what is read through `H<y>` instantiated, the reference at run time;
- * and what is written, instantiated, fits what the reference at run time takes.
+ * Tests member access in generic code, on references `H<y>` where `y` refers to type parameters of `Ctx`:
+ * * the type of a member read in generic code, instantiated, must be a supertype of the type of that member on the
+ *   instantiated `H<y>`, which is what the code actually gets at runtime
+ * * the type of a value written to a member in generic code, instantiated, must be a subtype of the type that
+ *   member takes on the instantiated `H<y>`
  *
  * The individual cases should be unrolled, but that makes the tests run orders of magnitude slower.
  */
 class MemberAccessPropertiesTests : MemberAccessProperties(TypeGrid.types.map { it.first })
 
-/** the same, with types of [TypeSpace] as the type arguments of the reference */
+/** [MemberAccessPropertiesTests] with the types of a [TypeSpace] as `y` */
 class TypeSpaceMemberAccessTests : MemberAccessProperties(
     TypeSpace(20261128L, 300).types.map { TypeSpace.asArgument(it).source }.distinct()
 )
@@ -37,14 +39,14 @@ abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
     val references = arguments.flatMap { a -> listOf("", "out ", "in ").map { v -> "H<$v$a>" } }
         .mapNotNull { r -> runCatching { r to swCtx.parseTypeIn("Ctx", r) }.getOrNull() }
 
-    /** what a value of the type reads as: an in-variant type argument as `read Any?` */
+    /** @return the type of a value read from a member of type [t]: `read Any?` for in-variant type arguments */
     fun read(t: BoundTypeReference): BoundTypeReference = when {
         t is BoundTypeArgument -> if (t.variance == TypeVariance.IN) swCtx.parseType("read Any?") else t.type
         t is NullableTypeReference && t.nested is BoundTypeArgument -> NullableTypeReference(read(t.nested))
         else -> t
     }
 
-    /** what the type takes: an out-variant type argument nothing but `own Nothing` */
+    /** @return the type of the values a member of type [t] accepts: `own Nothing` for out-variant type arguments */
     fun taken(t: BoundTypeReference): BoundTypeReference = when {
         t is BoundTypeArgument -> if (t.variance == TypeVariance.OUT) swCtx.parseType("own Nothing") else t.type
         t is NullableTypeReference && t.nested is BoundTypeArgument -> NullableTypeReference(taken(t.nested))
@@ -55,7 +57,7 @@ abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
         check(references.size > 100) { references.size }
     }
 
-    "what is read in generic code, instantiated, is above what is read at run time" {
+    "the type read in generic code, instantiated, is a supertype of the type read at runtime" {
         TypeGrid.instantiations.flatMap { (ctxStr, bindings) ->
             references.flatMap { (refStr, ref) ->
                 val runtimeRef = runCatching { ref.instantiateAllParameters(bindings) }.getOrNull()
@@ -64,7 +66,7 @@ abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
                     try {
                         val static = read(member.instantiateAllParameters(ref.inherentTypeBindings)).instantiateAllParameters(bindings)
                         val runtime = read(member.instantiateAllParameters(runtimeRef.inherentTypeBindings))
-                        "in $ctxStr: $memberStr of $refStr reads $runtime at run time, not below $static"
+                        "in $ctxStr: $memberStr of $refStr reads $runtime at runtime, which is not a subtype of $static"
                             .takeUnless { runtime.isSubtypeOf(static) }
                     } catch (e: Exception) {
                         "in $ctxStr: $memberStr of $refStr: ${e::class.simpleName} ${e.message}"
@@ -74,9 +76,9 @@ abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
         }.shouldBeNone()
     }
 
-    // what an override relies on (Overrides.instantiate_compose): the inherited parameter and return types,
-    // instantiated with the supertype arguments of the class and then with the type arguments of the object, are
-    // those instantiated with the supertype arguments instantiated, as the call has them
+    // overrides rely on this: the inherited parameter and return types, instantiated first with the supertype arguments
+    // of the class and then with the type arguments of the object, must be the same as when instantiated once with the
+    // instantiated supertype arguments, which is how the call sees them
     "instantiating twice is instantiating once with the bindings instantiated" {
         TypeGrid.instantiations.flatMap { (ctxStr, bindings) ->
             references.filter { (refStr, _) -> !refStr.startsWith("H<in ") && !refStr.startsWith("H<out ") }.flatMap { (refStr, ref) ->
@@ -95,7 +97,7 @@ abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
         }.shouldBeNone()
     }
 
-    "what is written in generic code, instantiated, fits what is written at run time" {
+    "the type written in generic code, instantiated, is a subtype of the type written at runtime" {
         TypeGrid.instantiations.flatMap { (ctxStr, bindings) ->
             references.flatMap { (refStr, ref) ->
                 val runtimeRef = ref.instantiateAllParameters(bindings)
@@ -103,7 +105,7 @@ abstract class MemberAccessProperties(typeArguments: List<String>) : FreeSpec({
                     try {
                         val static = taken(member.instantiateAllParametersForWriting(ref.inherentTypeBindings)).instantiateAllParameters(bindings)
                         val runtime = taken(member.instantiateAllParametersForWriting(runtimeRef.inherentTypeBindings))
-                        "in $ctxStr: $memberStr of $refStr takes $static, at run time only $runtime"
+                        "in $ctxStr: $memberStr of $refStr takes $static, but only $runtime at runtime"
                             .takeUnless { static.isSubtypeOf(runtime) }
                     } catch (e: Exception) {
                         "in $ctxStr: $memberStr of $refStr: ${e::class.simpleName} ${e.message}"

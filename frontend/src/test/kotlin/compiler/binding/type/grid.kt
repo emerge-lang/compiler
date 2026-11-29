@@ -4,9 +4,9 @@ import compiler.binding.type.BoundTypeReference
 import compiler.compiler.negative.useValidModule
 
 /**
- * A set of types to check properties of the type system over, by pairs and triples, picked by hand; [TypeSpace]
- * generates more of them over the same declarations. The types are written within `Ctx`, so they can mention its
- * type parameters.
+ * A hand-picked set of types to test properties of the type system on, in pairs and triples. [TypeSpace] generates
+ * more types from the same declarations. The types are resolved inside of `Ctx`, so they can refer to its type
+ * parameters.
  */
 internal object TypeGrid {
     /** the declarations the types of the grid refer to */
@@ -53,9 +53,9 @@ internal object TypeGrid {
         "F", "F?", "mut F", "Ord<in F>",
         "Box<P>", "Box<P?>", "Box<out Q>", "Box<R!>", "Box<R?>", "Box<mut R>", "Box<F>",
         "A & B", "mut A & B", "A? & B?", "C & Q", "Q & B", "A & B & Q", "A & P", "mut A & R", "B & F", "A? & R?",
-        // components that keep their nullability
+        // intersections where the components keep their own nullability
         "A? & P", "P & R",
-        // subtypes through more than one supertype, and through parameterized ones
+        // subtyping through multiple supertypes, and through parameterized ones
         "D", "mut D", "D?", "const D", "M", "mut M", "M?",
         "Seq<A>", "Seq<out A>", "Seq<in C>", "Seq<C>", "IntSeq", "mut IntSeq", "IntSeq?",
         "Nest<A>", "Nest<C>", "Nest<P>", "Nest<out Q>",
@@ -64,7 +64,7 @@ internal object TypeGrid {
         "Duo<A? & P, F>", "Duo<Box<P>, out Box<Q>>", "Duo<A, B>?",
         "Swap<A, B>", "Swap<B, A>", "Swap<C, P>", "Swap<out A, in B>", "mut Swap<A, B>",
         "const Any", "own Any", "read Any?", "const Any?",
-        // nested, and variant around type parameters
+        // nested type arguments, and variance on type parameters
         "Box<Box<A>>", "Box<Box<out A>>", "Box<out Box<A>>", "Box<out Box<out A>>", "Box<in Box<A>>", "Box<Box<in C>>",
         "Box<Box<P?>>", "Box<out Box<P>>", "Box<Box<R>>", "Box<in Box<out Q>>", "Box<Box<A? & P>>",
         "Ord<in P>", "Ord<in R?>", "Ord<out Q>", "Ord<P>", "Ord<out P?>",
@@ -74,17 +74,17 @@ internal object TypeGrid {
         // F-bounded
         "F!", "const F", "own F", "read F", "Box<in F>", "Box<out F>", "Box<F?>",
         "Ord<F>", "Ord<out F>", "Ord<in F?>", "Ord<in F>?", "Box<Ord<in F>>", "Ord<in Ord<in F>>",
-        // Nothing, in variant arguments and intersections
+        // Nothing in variant type arguments and intersections
         "Box<in own Nothing>", "Box<out own Nothing>", "Box<Nothing?>", "Box<in Nothing?>", "Box<out Nothing?>",
         "own Nothing & A", "read Nothing & P", "Nothing? & A?", "Nothing? & P",
         "Box<own Nothing & A>", "Box<out Nothing? & P>",
-        // intersections of three components and more, of disjoint classes, of type parameters
+        // intersections with three or more components, of disjoint classes and of type parameters
         "A? & R? & P", "mut A & Q & F", "A & B & P", "A? & B? & P", "P & R & A?", "Q & F & B", "C & B & P",
         "mut A & mut B & Q", "const A & B", "own A & Q", "A & Box<A>", "N & A", "N & Box<A>", "Box<A> & Box<C>",
         "A? & C?", "A? & Q?", "Q? & B?", "P? & A?", "R! & B", "P! & A", "mut P & A", "F & N", "F & A", "F? & A?",
         "F & Q", "Q & R", "P & F", "P & Q", "R & B?", "R? & B?", "mut R & mut B?",
         "N & M", "N? & M?", "N & M & P", "Box<P> & N", "D & Q", "mut D & P", "D? & R?", "D? & P",
-        // in-variant arguments of unrelated types, which the closest common supertype intersects
+        // in-variant type arguments of unrelated types; the closest common supertype has to intersect these
         "Box<in B>", "Box<in N>", "Box<in M>", "Box<in D>", "Box<in N?>", "Seq<in A>", "Seq<in B>", "Ord<in A>", "Ord<in M>",
         "Duo<in A, in B>", "Duo<in A, out B>", "Duo<P, P>", "Duo<in Q, in R>", "Swap<in P, out Q>", "Swap<P, Q>",
         "Box<in Box<in A>>", "Box<in Box<in P>>", "Box<out Box<in P?>>", "Box<in Ord<in F>>", "Ord<in Ord<in N>>",
@@ -97,20 +97,20 @@ internal object TypeGrid {
         "S", "S?", "mut S", "S!", "Box<S>", "Box<out S>", "S & B", "Seq<out P> & S",
         "T", "T?", "mut T", "T!", "T & Q", "Box<out T>", "Box<T>",
         "U", "U!", "U?", "mut U", "U & R", "A? & U", "Box<U>", "Box<in U!>", "U & P", "U & T",
-        // tokens (Tok, Clk), what is none (NonToken, Shp, Pl), and what may be either, which is every type above
-        // but the classes and what is const
+        // tokens (Tok, Clk) and non-tokens (NonToken, Shp, Pl). All the types above may be either, except for the
+        // classes and the const types
         "Tok", "mut Tok", "own Tok", "Tok?", "Clk", "mut Clk", "own Clk", "Tok & A",
         "NonToken", "mut NonToken", "NonToken?", "Shp", "own Shp", "const Shp", "Pl", "mut Pl", "own Pl",
         "A & NonToken", "own A & NonToken", "P & NonToken", "own Q & NonToken",
         "Box<Clk>", "own Box<Clk>", "Box<out Tok>", "Box<in Clk>", "Box<Pl>", "own Box<Pl>", "Box<out NonToken>", "own Box<A>",
-        // wildcards: out the bound of the parameter, as the other type arguments make it (Dep), with out Any? for
-        // the parameter itself (Slf); and what they have to take
+        // wildcards: they are `out` the bound of the type parameter, with the other type arguments substituted (Dep),
+        // and `out Any?` where the bound refers to the parameter itself (Slf); and types that must be assignable to them
         "Box<*>", "Seq<*>", "Duo<A, *>", "Duo<*, *>", "Box<Box<*>>",
         "Dep<A, *>", "Dep<C, *>", "Dep<*, *>", "Dep<P, *>", "Dep<A, *>?", "mut Dep<A, *>", "Box<Dep<A, *>>",
         "Dep<A, IntSeq>", "Dep<A, Seq<A>>", "Dep<C, Seq<C>>", "Dep<A, out Seq<C>>", "Dep<P, Seq<P>>", "Dep<out A, *>",
         "Slf<*>", "Slf<N>", "mut Slf<N>", "Slf<out Ord<N>>", "Box<Slf<*>>",
-        // union types: of classes and interfaces, nullable, of mutabilities, with intersections,
-        // of type parameters, of tokens and what is none, as type arguments, and among the other types
+        // unions of classes and interfaces, nullable, with different mutabilities, with intersections, of type
+        // parameters, of tokens and non-tokens, as type arguments, and together with the other kinds of types
         "A | B", "B | A", "mut A | B", "mut A | mut B", "const A | mut B", "A | B?", "A? | B?", "A | B | C", "C | B",
         "N | M", "N | A", "A | N?", "mut N | M", "D | M", "Box<A> | Box<C>", "Box<out A> | Box<C>", "IntSeq | Seq<A>",
         "A & B | C", "A & B | N", "A | P", "P | Q", "A | R", "Q | mut B", "A | own Nothing", "A | Any", "read Nothing | own Nothing",
@@ -119,7 +119,10 @@ internal object TypeGrid {
         "Box<A> | A", "A | Box<in A>",
     ).map { it to swCtx.parseTypeIn("Ctx", it) }
 
-    /** the type parameters of Ctx, bound in ways that tell their mutability and nullability apart, each within its bound */
+    /**
+     * Bindings for the type parameters of `Ctx`, each within its bound. They are chosen to cover different
+     * mutabilities and nullabilities.
+     */
     val instantiations = listOf(
         "Ctx<mut A, mut C, A?, N, Seq<mut A>, D, A?>",
         "Ctx<const A, C, mut C, mut N, Seq<out const A>, const D, mut C>",
