@@ -1,8 +1,8 @@
 package compiler.compiler.binding.type
 
 import compiler.compiler.negative.shouldHaveNoDiagnostics
-import compiler.diagnostic.Diagnostic
 import compiler.compiler.negative.validateModule
+import compiler.diagnostic.Diagnostic
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -16,7 +16,7 @@ import java.io.File
  *
  * Its types are the first of [TypeSpace], and of [TypeGrid] the kinds that [TypeSpace] doesn't generate: types of
  * classes whose type parameters have bounds (`Dep`, `Slf`), and intersections, of which [TypeSpace] gives only
- * those of interfaces here.
+ * those of interfaces here; and the unions of [TypeGrid], of which the first of [TypeSpace] have few.
  *
  * Of the types, it takes what the runtime can know and decide:
  * * no type parameters: the types are written within `Ctx`, the program has no values for its parameters
@@ -31,7 +31,7 @@ class RuntimeSubtypingTests : FreeSpec({
 
         val fromTheGrid = TypeGrid.types
             .map { (name, _) -> name }
-            .filter { name -> '&' in name || identifiersIn(name).any { it in CLASSES_WITH_BOUNDED_PARAMETERS } }
+            .filter { name -> '&' in name || '|' in name || identifiersIn(name).any { it in CLASSES_WITH_BOUNDED_PARAMETERS } }
             .thatTheRuntimeKnows()
             .distinct()
             // the grid has types that source code cannot name, e.g. `Box<A> & Box<C>`
@@ -53,7 +53,7 @@ class RuntimeSubtypingTests : FreeSpec({
 
 private const val SPACE_SEED = 20261128L
 private const val SPACE_SAMPLE_SIZE = 1000
-private const val PROGRAM_TYPES = 270
+private const val PROGRAM_TYPES = 300
 private val CLASSES_WITH_BOUNDED_PARAMETERS = setOf("Dep", "Slf")
 
 private fun writeProgram(programName: String, origin: String, typeNames: List<String>) {
