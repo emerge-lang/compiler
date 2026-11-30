@@ -221,7 +221,11 @@ class EmergeLlvmContext(
 
     /** the one static instance of the atom [atom], initialized in [complete] */
     internal fun getAtomInstance(atom: IrClass): LlvmGlobal<EmergeClassType> = atomInstances.getOrPut(atom.llvmType) {
-        addGlobal(undefValue(atom.llvmType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "atom_${atom.canonicalName}")
+        val global = addGlobal(undefValue(atom.llvmType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "atom_${atom.canonicalName}")
+        // atoms compare by identity (their equals), so their address is significant: LLVM must not merge them with
+        // other globals of the same content
+        Llvm.LLVMSetUnnamedAddress(global.raw, LlvmUnnamedAddr.NO_UNNAMED_ADDR)
+        global
     }
     /** `emerge.platform.StackTraceCollector`, set by [registerClass] */
     internal lateinit var stackTraceCollectorType: EmergeClassType
