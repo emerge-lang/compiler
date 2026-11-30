@@ -602,6 +602,29 @@ class BoundBaseType(
     }
 
     /**
+     * The most specific base types that both `this` and [other] are subtypes of: those of their common supertypes
+     * that no other common supertype is a subtype of. There can be more than one, e.g. for two classes that both
+     * implement the unrelated interfaces `I` and `J`; then their values have both `I` and `J` in common. `Any` if
+     * they have nothing else in common.
+     *
+     * Ordered by canonical name, so that the result doesn't depend on the order of `this` and [other].
+     * Like [isSubtypeOf], only valid once the supertypes of both are known (semantic analysis phase 1).
+     */
+    fun minimalCommonSupertypesWith(other: BoundBaseType): List<BoundBaseType> {
+        if (this === context.swCtx.nothing) return listOf(other)
+        if (other === context.swCtx.nothing) return listOf(this)
+        if (this isSubtypeOf other) return listOf(other)
+        if (other isSubtypeOf this) return listOf(this)
+
+        val common = superTypes.preprocessedInheritanceTree.parameterizedSupertypes.keys
+            .filter { other isSubtypeOf it }
+        return common
+            .filter { candidate -> common.none { it !== candidate && it isSubtypeOf candidate } }
+            .sortedBy { it.canonicalName.toString() }
+            .ifEmpty { listOf(context.swCtx.any) }
+    }
+
+    /**
      * The classes that values of this type can be at runtime, see [BoundTypeReference.possibleRuntimeTypes].
      * Only valid from semantic analysis phase 2 on, when the supertypes of all base types are known.
      */
@@ -688,28 +711,15 @@ class BoundBaseType(
                 return typesExcludingNothing[0]
             }
 
-            var pivot = typesExcludingNothing.first()
-            for (_type in typesExcludingNothing.drop(1)) {
-                var type = _type
-                var swapped = false
-                while (!(type isSubtypeOf pivot)) {
-                    if (pivot.superTypes.directSuperBaseTypes.isEmpty()) return pivot.context.swCtx.any
-                    if (pivot.superTypes.directSuperBaseTypes.size > 1) {
-                        if (swapped) {
-                            return pivot.context.swCtx.any
-                        }
-                        val temp = pivot
-                        pivot = type
-                        type = temp
-                        swapped = true
-                    }
-                    else {
-                        pivot = pivot.superTypes.directSuperBaseTypes.first()
-                    }
-                }
+            // every common supertype of all the types is a supertype of one of the minimal common supertypes of the
+            // ones before, so it suffices to carry those on
+            var minimal: List<BoundBaseType> = listOf(typesExcludingNothing.first())
+            for (type in typesExcludingNothing.drop(1)) {
+                val candidates = minimal.flatMap { it.minimalCommonSupertypesWith(type) }.distinct()
+                minimal = candidates.filter { candidate -> candidates.none { it !== candidate && it isSubtypeOf candidate } }
             }
 
-            return pivot
+            return minimal.singleOrNull() ?: typesExcludingNothing.first().context.swCtx.any
         }
 
         /**
