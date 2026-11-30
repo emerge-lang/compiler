@@ -236,6 +236,27 @@ class AtomErrors : FreeSpec({
             """.trimIndent()) should haveNoDiagnostics()
         }
 
+        "atoms are hashable" {
+            validateModule("""
+                import emerge.core.hash.*
+                $declarations
+                fn test1() -> Hashable = Red
+                fn test2(c: Color) -> Hashable = c
+                fn test3(c: Color) -> UWord = c.hashWith(PolynomialRollingHash.default())
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "an atom can declare its own hashInto" {
+            validateModule("""
+                import emerge.core.hash.HashState
+                atom Pinned {
+                    override fn hashInto(self, borrow state: mut HashState<*>) {
+                        state.addRaw(7)
+                    }
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
         "an atom whose supertype is equatable with something else" {
             validateModule("""
                 interface Named : Equatable<Named> {}

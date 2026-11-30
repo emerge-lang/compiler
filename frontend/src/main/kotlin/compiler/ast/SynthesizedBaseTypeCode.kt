@@ -31,9 +31,13 @@ interface SynthesizedBaseTypeCode {
     }
 
     companion object {
-        val PROVIDERS: List<Provider> = listOf(
-            UniqueClassCode,
-            AtomCode,
-        )
+        // lazy, because the providers implement this interface: if one of them is loaded first, the JVM initializes
+        // this interface in the middle of initializing the provider, which then is still null here
+        val PROVIDERS: List<Provider> by lazy {
+            listOf(
+                UniqueClassCode,
+                AtomCode,
+            )
+        }
     }
 }

@@ -3,6 +3,7 @@ package atoms
 import emerge.platform.StandardOut
 import emerge.platform.World
 import emerge.std.io.PrintStream
+import emerge.core.hash.{HashState, PolynomialRollingHash, hashWith}
 
 interface Named {
     fn name(self) -> String
@@ -17,6 +18,13 @@ atom Green : Named {
 }
 
 atom Blue
+
+// keeps its hash when renamed
+atom Pinned {
+    override fn hashInto(self, borrow state: mut HashState<*>) {
+        state.addRaw(7)
+    }
+}
 
 // atoms in a union make an enum
 typealias Color = Red | Green | Blue
@@ -71,4 +79,9 @@ fn main(world: mut World) {
     show(stdout, "Red == red", Red == red)
     show(stdout, "Unit == Unit", Unit == Unit)
     show(stdout, "Red == null", Red == null)
+
+    // the hash depends on the simple name only, and is the same on every compilation
+    stdout.println("hash of Red: " + Red.hashWith(PolynomialRollingHash.default()).toString())
+    stdout.println("hash of Green: " + Green.hashWith(PolynomialRollingHash.default()).toString())
+    stdout.println("hash of Pinned: " + Pinned.hashWith(PolynomialRollingHash.default()).toString())
 }

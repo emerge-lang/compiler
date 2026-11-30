@@ -17,3 +17,6 @@ Red == 5: no
 Red == red: yes
 Unit == Unit: yes
 Red == null: no
+hash of Red: 29315982
+hash of Green: 4148326222
+hash of Pinned: 66
