@@ -60,20 +60,13 @@ class BaseTypeDeclaration(
 
     val isAtom: Boolean get() = declarationKeyword.keyword == Keyword.ATOM
 
-    private var cachedUniqueClassCode: UniqueClassCode? = null
-    /** @return the code the compiler adds if this is a `unique class`, `null` otherwise */
-    fun uniqueClassCode(inPackage: CanonicalElementName.Package): UniqueClassCode? {
-        if (uniqueKeyword == null || declarationKeyword.keyword != Keyword.CLASS_DEFINITION) {
-            return null
-        }
-        cachedUniqueClassCode?.let { return it }
-        val code = UniqueClassCode(
-            this,
-            CanonicalElementName.BaseType(inPackage, name.value),
-            entryDeclarations.filterIsInstance<BaseTypeConstructorDeclaration>().firstOrNull()
-                ?: BaseTypeConstructorDeclaration.generateDefault(this),
-        )
-        cachedUniqueClassCode = code
+    private var cachedSynthesizedCode: List<SynthesizedBaseTypeCode>? = null
+    /** @return the code the compiler adds to this declaration, see [SynthesizedBaseTypeCode] */
+    fun synthesizedCode(inPackage: CanonicalElementName.Package): List<SynthesizedBaseTypeCode> {
+        cachedSynthesizedCode?.let { return it }
+        val canonicalName = CanonicalElementName.BaseType(inPackage, name.value)
+        val code = SynthesizedBaseTypeCode.PROVIDERS.mapNotNull { it.synthesizeFor(this, canonicalName) }
+        cachedSynthesizedCode = code
         return code
     }
 
@@ -101,7 +94,13 @@ class BaseTypeDeclaration(
         val typeVisibility = visibility?.bindTo(fileContext) ?: BoundVisibility.default(fileContext)
         val (boundTypeParameters, fileContextWithDeclaredTypeParams) = typeParameters?.chain(fileContext) ?: Pair(null, fileContext)
         val typeRootContext = MutableCTContext(fileContextWithDeclaredTypeParams, typeVisibility)
-        val boundSupertypeList = BoundSupertypeList.bindSingleSupertype(supertype, typeRootContext, typeDefAccessor)
+        val synthesizedCode = synthesizedCode(fileContext.packageName)
+        val boundSupertypeList = BoundSupertypeList.bindSingleSupertype(
+            supertype,
+            synthesizedCode.flatMap { it.supertypes },
+            typeRootContext,
+            typeDefAccessor,
+        )
         val buildAstReceiverType: (Span) -> AstAbsoluteTypeReference = { span ->
             AstAbsoluteTypeReference(
                 canonicalName,
@@ -142,7 +141,7 @@ class BaseTypeDeclaration(
             bindTimeDiagnosis = bindTimeDiagnosis,
         )
 
-        val boundNonVarEntries = (nonVarEntryDecls + listOfNotNull(uniqueClassCode(fileContext.packageName)?.takeFunction))
+        val boundNonVarEntries = (nonVarEntryDecls + synthesizedCode.flatMap { it.memberFunctions })
             .asSequence()
             .filter { it !is BaseTypeConstructorDeclaration } // they are irrelevant here
             .map { entry ->

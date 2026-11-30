@@ -130,9 +130,10 @@ class ASTSourceFile(
     private fun bindVariablesInto(fileContext: SourceFileRootContext, diagnosis: Diagnosis) {
         val initializerContext = MutableExecutionScopedCTContext.functionRootIn(fileContext)
 
-        for (uniqueClass in baseTypes) {
-            val flagVariable = uniqueClass.uniqueClassCode(fileContext.packageName)?.flagVariable ?: continue
-            fileContext.addVariable(flagVariable.bindToAsGlobalVariable(fileContext, initializerContext))
+        for (baseType in baseTypes) {
+            for (variable in baseType.synthesizedCode(fileContext.packageName).flatMap { it.fileLevelVariables }) {
+                fileContext.addVariable(variable.bindToAsGlobalVariable(fileContext, initializerContext))
+            }
         }
 
         for (globalVariable in globalVariables) {

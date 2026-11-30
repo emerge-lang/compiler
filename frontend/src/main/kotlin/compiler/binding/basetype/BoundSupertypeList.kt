@@ -237,8 +237,13 @@ class BoundSupertypeList(
     }
 
     companion object {
+        /**
+         * @param supertype the supertypes as declared
+         * @param additionalSupertypes supertypes the compiler adds, see [compiler.ast.SynthesizedBaseTypeCode]
+         */
         fun bindSingleSupertype(
             supertype: TypeReference?,
+            additionalSupertypes: List<AstSimpleTypeReference>,
             typeRootContext: CTContext,
             typeDefAccessor: () -> BoundBaseType,
         ): BoundSupertypeList {
@@ -254,7 +259,7 @@ class BoundSupertypeList(
             }
             return BoundSupertypeList(
                 typeRootContext,
-                astSupertypes.map {
+                (astSupertypes + additionalSupertypes).map {
                     BoundSupertypeDeclaration(typeRootContext, typeDefAccessor, it)
                 },
                 typeDefAccessor,
