@@ -5,21 +5,13 @@ import compiler.binding.IrCodeChunkImpl
 import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.impurity.ImpurityVisitor
-import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
-import compiler.binding.misc_ir.IrDropStrongReferenceStatementImpl
-import compiler.binding.misc_ir.IrIdentityComparisonExpressionImpl
-import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
-import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.*
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
 
-/**
- * See [AstIdentityComparison]. The operands are evaluated left to right; the comparison itself has no effects and
- * cannot throw.
- */
 class BoundIdentityComparisonExpression(
     override val context: ExecutionScopedCTContext,
     override val declaration: AstIdentityComparison,
