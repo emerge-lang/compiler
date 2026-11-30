@@ -2,7 +2,7 @@ package emerge.std.collections
 
 import emerge.core.range.{SizedRange, Iterable}
 
-export interface Map<Key : const Equatable<Key>, Value> : Iterable<read MapEntry<Key, Value>> {
+export interface Map<Key : const Equatable<in Key>, Value> : Iterable<read MapEntry<Key, Value>> {
     export operator fn setAtIndex(self: mut _, index: Key, value: Value) -> Value?
     export operator fn getAtIndex(self, borrow index: Key) -> Value?
     export operator fn remove(self: mut _, borrow key: Key) -> Value?
