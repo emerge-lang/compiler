@@ -33,6 +33,7 @@ interface SynthesizedBaseTypeCode {
     companion object {
         val PROVIDERS: List<Provider> = listOf(
             UniqueClassCode,
+            AtomCode,
         )
     }
 }

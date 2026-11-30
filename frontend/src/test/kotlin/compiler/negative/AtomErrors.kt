@@ -139,4 +139,109 @@ class AtomErrors : FreeSpec({
             """.trimIndent()) should haveNoDiagnostics()
         }
     }
+
+    "equality" - {
+        val declarations = """
+            atom Red
+            atom Green
+            atom Blue
+            typealias Color = Red | Green | Blue
+        """.trimIndent()
+
+        "atoms are equatable, also in nothrow code" {
+            validateModule("""
+                $declarations
+                nothrow fn test1() -> Bool = Red == Red
+                nothrow fn test2() -> Bool = Red == Green
+                nothrow fn test3() -> Bool = Red != Blue
+                nothrow fn test4(c: Color) -> Bool = c == Green
+                nothrow fn test5(c: Color, d: Color) -> Bool = c == d
+                nothrow fn test6(c: Color?) -> Bool = c?.equals(Red) ?: false
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "an atom is equatable with anything" {
+            validateModule("""
+                $declarations
+                fn test1() -> Bool = Red == 5
+                fn test2(x: Any?) -> Bool = Red == x
+                fn test3() -> Equatable<Any?> = Red
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "Unit is equatable" {
+            validateModule("""
+                nothrow fn test() -> Bool = Unit == Unit
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "atoms that implement an interface keep its members on a union" {
+            validateModule("""
+                interface Named {
+                    fn name(self) -> String
+                }
+                atom Red : Named {
+                    override fn name(self) -> String = "red"
+                }
+                atom Green : Named {
+                    override fn name(self) -> String = "green"
+                }
+                fn test(c: Red | Green) -> String = if c == Red c.name() else "not red"
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "an atom cannot declare equals" {
+            validateModule("""
+                atom A {
+                    override nothrow operator fn equals(self, borrow other: read Any?) -> Bool = false
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAtomDeclarationDiagnostic> {
+                    it.message shouldContain "compared by identity"
+                }
+        }
+
+        "an atom cannot declare equals with another signature, either" {
+            validateModule("""
+                atom A {
+                    fn equals(self, other: S32) -> Bool = false
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAtomDeclarationDiagnostic> {
+                    it.message shouldContain "compared by identity"
+                }
+        }
+
+        "declaring Atom as a supertype is a duplicate" {
+            validateModule("""
+                import emerge.core.atoms.Atom
+                atom A : Atom
+            """.trimIndent())
+                .shouldFind<DuplicateSupertypeDiagnostic>()
+        }
+
+        "Atom is not imported by default" {
+            validateModule("""
+                fn test(x: Atom) {}
+            """.trimIndent())
+                .shouldFind<UnknownTypeDiagnostic>()
+        }
+
+        "Atom can be imported" {
+            validateModule("""
+                import emerge.core.atoms.Atom
+                atom A
+                nothrow fn test(x: Atom, y: Atom) -> Bool = x == y
+                fn test2() -> Atom = A
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "an atom whose supertype is equatable with something else" {
+            validateModule("""
+                interface Named : Equatable<Named> {}
+                atom A : Named
+            """.trimIndent())
+                .shouldFind<ParametricDiamondInheritanceWithDifferentTypeArgumentsDiagnostic>()
+        }
+    }
 })

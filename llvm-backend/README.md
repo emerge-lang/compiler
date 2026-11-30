@@ -267,6 +267,11 @@ typeinfo, whose finalizer does nothing (see above). The name of the atom evaluat
 
     export atom Unit
 
+Every atom implements `emerge.core.atoms.Atom`, and its `equals`, which the frontend generates, compares by
+identity (`IrIdentityComparisonExpression`): an `icmp eq` on the two pointers. For that, the globals of the atom
+instances are not `unnamed_addr`, unlike all other globals: LLVM must not merge one with another global of the same
+content.
+
 ### Weak references
 
 Weak references are denoted by the regular type `Weak<T>` that gets amended with special treatment by the

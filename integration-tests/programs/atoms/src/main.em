@@ -59,4 +59,16 @@ fn main(world: mut World) {
     show(stdout, "Red is Green", red is Green)
     show(stdout, "Red is Named", red is Named)
     show(stdout, "pick(0) is Red", pick(0) is Red)
+
+    // atoms compare by identity
+    show(stdout, "Red == Red", Red == Red)
+    show(stdout, "Red == Green", Red == Green)
+    show(stdout, "Red != Blue", Red != Blue)
+    show(stdout, "pick(1) == Green", pick(1) == Green)
+    show(stdout, "pick(2) == pick(2)", pick(2) == pick(2))
+    show(stdout, "pick(0) == pick(1)", pick(0) == pick(1))
+    show(stdout, "Red == 5", Red == 5)
+    show(stdout, "Red == red", Red == red)
+    show(stdout, "Unit == Unit", Unit == Unit)
+    show(stdout, "Red == null", Red == null)
 }

@@ -20,8 +20,10 @@ package compiler.binding.basetype
 
 import compiler.ast.AstAnnotationSet
 import compiler.ast.AstCodeChunk
+import compiler.ast.AtomCode
 import compiler.ast.BaseTypeDeclaration
 import compiler.ast.BaseTypeDestructorDeclaration
+import compiler.ast.BaseTypeMemberFunctionDeclaration
 import compiler.ast.type.AstAbsoluteTypeReference
 import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.TypeVariance
@@ -588,6 +590,15 @@ class BoundBaseType(
                 typeParameters.first().astNode.span,
             ))
         }
+        declaration.entryDeclarations
+            .filterIsInstance<BaseTypeMemberFunctionDeclaration>()
+            .filter { it.name.value == AtomCode.EQUALS_FUNCTION_NAME }
+            .forEach { equalsDeclaration ->
+                diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                    "An atom cannot declare ${AtomCode.EQUALS_FUNCTION_NAME}: atoms are compared by identity, the compiler adds ${AtomCode.EQUALS_FUNCTION_NAME} to every atom",
+                    equalsDeclaration.name.span,
+                ))
+            }
     }
 
     /** @return Whether this type is the same as or a subtype of the given type. */
