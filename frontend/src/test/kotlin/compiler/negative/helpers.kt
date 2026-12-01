@@ -54,7 +54,7 @@ private val defaultModulesParsed: List<Pair<ConfigModuleDefinition, List<ASTSour
         ConfigModuleDefinition(EmergeConstants.StdModule.NAME, Paths.get(System.getProperty("emerge.frontend.std.sources"))),
     ))
         .map { module ->
-            val sourceFiles = SourceSet.load(module.sourceDirectory, module.name)
+            val sourceFiles = SourceSet.load(module.sourceDirectory, module.name, Diagnosis.failOnError())
                 .map {
                     val tokens = lex(it)
                     SourceFileRule.match(tokens, tokens.first().span.sourceFile)
