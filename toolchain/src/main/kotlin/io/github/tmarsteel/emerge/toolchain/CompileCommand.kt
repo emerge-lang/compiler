@@ -71,9 +71,10 @@ object CompileCommand : CliktCommand() {
         }
 
         var anyParseErrors = false
+        val loadingDiagnosis = ProcessOnTheGoDiagnosis { echo(it) }
         for (moduleRef in modulesToLoad) {
             val moduleContext = swCtx.registerModule(moduleRef.name, moduleRef.uses)
-            SourceSet.load(moduleRef.sourceDirectory, moduleRef.name)
+            SourceSet.load(moduleRef.sourceDirectory, moduleRef.name, loadingDiagnosis)
                 .also {
                     if (it.isEmpty()) {
                         echo(ModuleWithoutSourcesDiagnostic(moduleRef.name, moduleRef.sourceDirectory))
@@ -94,6 +95,11 @@ object CompileCommand : CliktCommand() {
                         }
                     }
                 }
+        }
+
+        loadingDiagnosis.close()
+        if (loadingDiagnosis.nErrors > 0uL) {
+            anyParseErrors = true
         }
 
         val lexicalCompleteAt = measureClock.instant()

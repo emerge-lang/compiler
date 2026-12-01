@@ -18,6 +18,8 @@
 
 package compiler.lexer
 
+import compiler.diagnostic.Diagnosis
+import compiler.diagnostic.MalformedSourceEncodingDiagnostic
 import compiler.diagnostic.SourceHint
 import compiler.diagnostic.rendering.createBufferedMonospaceCanvas
 import compiler.diagnostic.rendering.widget
@@ -52,7 +54,11 @@ class SourceSet(
     }
 
     companion object {
-        fun load(sourceSetPath: Path, moduleName: CanonicalElementName.Package): Collection<LexerSourceFile> {
+        /**
+         * @param diagnosis receives a [MalformedSourceEncodingDiagnostic] for each byte sequence in the source files
+         * that isn't valid in their encoding (UTF-8 unless they start with a BOM)
+         */
+        fun load(sourceSetPath: Path, moduleName: CanonicalElementName.Package, diagnosis: Diagnosis): Collection<LexerSourceFile> {
             val sourceSet = SourceSet(sourceSetPath, moduleName)
 
             return Files.walk(sourceSetPath)
@@ -62,21 +68,49 @@ class SourceSet(
                 // the order of the files is the order in which global variables get initialized; keep it reproducible
                 .sorted()
                 .map { sourceFilePath ->
-                    val content = BOMInputStream.builder()
+                    BOMInputStream.builder()
                         .setInputStream(sourceFilePath.inputStream())
                         .get()
                         .use { inStream ->
                             val charset = inStream.bom?.charsetName?.let(Charset::forName) ?: Charsets.UTF_8
-                            inStream.reader(charset).readText()
+                            Triple(sourceFilePath, charset, SourceTextDecoder(charset).decode(inStream.readAllBytes()))
                         }
-
-                    DiskLexerSourceFile(
-                        sourceSet,
-                        sourceFilePath,
-                        content,
-                    )
                 }
                 .collect(Collectors.toList())
+                // sequentially, Diagnosis implementations need not be thread-safe
+                .map { (sourceFilePath, charset, decoded) ->
+                    val sourceFile = DiskLexerSourceFile(sourceSet, sourceFilePath, decoded.text)
+                    reportMalformedSequences(sourceFile, charset, decoded.malformedSequences, diagnosis)
+                    sourceFile
+                }
+        }
+
+        private fun reportMalformedSequences(
+            sourceFile: LexerSourceFile,
+            charset: Charset,
+            malformedSequences: List<SourceTextDecoder.MalformedSequence>,
+            diagnosis: Diagnosis,
+        ) {
+            // line and column numbers count code points, same as the lexer
+            val text = sourceFile.content
+            var charIndex = 0
+            var lineNumber = 1u
+            var columnNumber = 1u
+            for (malformedSequence in malformedSequences) {
+                while (charIndex < malformedSequence.charIndex) {
+                    val codePoint = text.codePointAt(charIndex)
+                    if (codePoint == '\n'.code) {
+                        lineNumber++
+                        columnNumber = 1u
+                    } else {
+                        columnNumber++
+                    }
+                    charIndex += Character.charCount(codePoint)
+                }
+
+                val span = Span(sourceFile, lineNumber, columnNumber, lineNumber, columnNumber)
+                diagnosis.add(MalformedSourceEncodingDiagnostic(malformedSequence.bytes, charset, span))
+            }
         }
     }
 }

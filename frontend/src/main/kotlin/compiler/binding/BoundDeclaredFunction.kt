@@ -10,6 +10,7 @@ import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.context.effect.CallFrameExit
 import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
 import compiler.binding.expression.BoundExpression
+import compiler.binding.expression.IrReturnStatementImpl
 import compiler.binding.expression.IrVariableAccessExpressionImpl
 import compiler.binding.expression.ReturnValueFromFunctionUsage
 import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
@@ -20,18 +21,12 @@ import compiler.binding.type.BoundTypeParameter
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.binding.type.TypeUseSite
-import compiler.diagnostic.Diagnosis
-import compiler.diagnostic.NothrowViolationDiagnostic
-import compiler.diagnostic.ReturnTypeMismatchDiagnostic
-import compiler.diagnostic.typeDeductionError
-import compiler.diagnostic.uncertainTermination
-import compiler.diagnostic.varianceOnFunctionTypeParameter
-import compiler.diagnostic.wrapIfMismatch
+import compiler.diagnostic.*
 import compiler.handleCyclicInvocation
 import compiler.lexer.Span
+import compiler.util.mapToBackendIrWithDebugLocations
 import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
-import io.github.tmarsteel.emerge.backend.api.ir.IrReturnStatement
 
 /**
  * Describes the presence/avaiability of a (class member) function in a context.
@@ -242,15 +237,26 @@ abstract class BoundDeclaredFunction(
                 }
             }
 
+            // same as BoundReturnExpression: the caller receives a strong reference to the result
             override fun toBackendIr(): IrCodeChunk {
+                if (expression.type!!.isNonNullableNothing) {
+                    return IrCodeChunkImpl(listOf(
+                        IrUpdateSourceLocationStatementImpl(expression.declaration.span),
+                        expression.toBackendIrStatement(),
+                    ))
+                }
+
                 val resultTemporary = IrCreateTemporaryValueImpl(expression.toBackendIrExpression())
-                return IrCodeChunkImpl(listOf(
-                    IrUpdateSourceLocationStatementImpl(expression.declaration.span),
-                    resultTemporary,
-                    object : IrReturnStatement {
-                        override val value = IrTemporaryValueReferenceImpl(resultTemporary)
-                    },
-                ))
+                val resultRefIncrement = IrCreateStrongReferenceStatementImpl(resultTemporary).takeUnless { expression.isEvaluationResultReferenceCounted }
+                return IrCodeChunkImpl(
+                    listOfNotNull(
+                        IrUpdateSourceLocationStatementImpl(expression.declaration.span),
+                        resultTemporary,
+                        resultRefIncrement,
+                    ) +
+                    context.getFunctionDeferredCode().mapToBackendIrWithDebugLocations() +
+                    listOf(IrReturnStatementImpl(IrTemporaryValueReferenceImpl(resultTemporary)))
+                )
             }
         }
 

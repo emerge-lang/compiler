@@ -41,28 +41,39 @@ export fn getNextCodepointAt(borrow data: Array<S8>, index: UWord) -> Pair<out U
         null
     }
     
-    if nBytesInCodepoint == 2 {
-        fromFirst = (byte1 & 0b00011111).asU8().toU32()
-        fromSecond = (data[index + 1] & 0b00111111).asU8().toU32()
-        codepoint = (fromFirst.bitShiftLeft(6) | fromSecond)
-        return Pair(codepoint, indexOfNextCodepoint)
+    leadBitsMask: S8 = if nBytesInCodepoint == 2 0b00011111 else if nBytesInCodepoint == 3 0b00001111 else 0b00000111
+    var codepoint = (byte1 & leadBitsMask).asU8().toU32()
+    var offset: UWord = 1
+    while offset < nBytesInCodepoint {
+        set codepoint = codepoint.bitShiftLeft(6) | getContinuationBits(data, index, offset)
+        set offset = offset + 1
     }
-    
-    if nBytesInCodepoint == 3 {
-        fromFirst = (byte1 & 0b00001111).asU8().toU32()
-        fromSecond = (data[index + 1] & 0b00111111).asU8().toU32()
-        fromThird = (data[index + 2] & 0b00111111).asU8().toU32()        
-        codepoint = (fromFirst.bitShiftLeft(12) | fromSecond.bitShiftLeft(6) | fromThird)
-        return Pair(codepoint, indexOfNextCodepoint)
+
+    // UTF-8 must encode each codepoint in the shortest possible form, so that the encoding is unambiguous
+    minCodepoint: U32 = if nBytesInCodepoint == 2 0x80 else if nBytesInCodepoint == 3 0x800 else 0x10000
+    if codepoint < minCodepoint {
+        throw InvalidUtf8Exception("Overlong encoding of codepoint " + codepoint.toString() + " at index " + index.toString())
     }
-    
-    // TODO: assert nBytesInCodepoint == 4
-    fromFirst = (byte1 & 0b00000111).asU8().toU32()
-    fromSecond = (data[index + 1] & 0b00111111).asU8().toU32()
-    fromThird = (data[index + 2] & 0b00111111).asU8().toU32()
-    fromFourth = (data[index + 3] & 0b00111111).asU8().toU32()
-    codepoint = (fromFirst.bitShiftLeft(18) | fromSecond.bitShiftLeft(12) | fromThird.bitShiftLeft(6) | fromFourth)
+    if codepoint >= 0xD800 and codepoint <= 0xDFFF {
+        throw InvalidUtf8Exception("Encoded UTF-16 surrogate " + codepoint.toString() + " at index " + index.toString())
+    }
+    if codepoint > 0x10FFFF {
+        throw InvalidUtf8Exception("Codepoint " + codepoint.toString() + " at index " + index.toString() + " is beyond the unicode range")
+    }
+
     return Pair(codepoint, indexOfNextCodepoint)
+}
+
+// @return the 6 payload bits of the continuation byte at [codepointIndex] + [offset]
+// @throws InvalidUtf8Exception if that byte is not a continuation byte (10xxxxxx)
+fn getContinuationBits(borrow data: Array<S8>, codepointIndex: UWord, offset: UWord) -> U32 {
+    byte = data[codepointIndex + offset]
+    // 10000000 = -128
+    // 10111111 = -65
+    if byte >= -64 {
+        throw InvalidUtf8Exception("Invalid bit pattern in byte " + (offset + 1).toString() + " of the codepoint at index " + codepointIndex.toString())
+    }
+    return (byte & 0b00111111).asU8().toU32()
 }
 
 export fn rejectInvalidUtf8(borrow bytes: Array<S8>) {

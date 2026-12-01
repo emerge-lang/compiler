@@ -1,0 +1,28 @@
+ascii: valid, 65 127
+smallest 2-byte: valid, 128
+largest 2-byte: valid, 2047
+smallest 3-byte: valid, 2048
+below the surrogates: valid, 55295
+above the surrogates: valid, 57344
+largest 3-byte: valid, 65535
+smallest 4-byte: valid, 65536
+largest codepoint: valid, 1114111
+lone continuation byte: invalid, Invalid bit pattern in first byte of codepoint at index 0
+ascii instead of a continuation byte: invalid, Invalid bit pattern in byte 2 of the codepoint at index 0
+lead byte instead of a continuation byte: invalid, Invalid bit pattern in byte 3 of the codepoint at index 0
+truncated: invalid, Data ends in the middle of a 3-byte codepoint; the faulty codepoint starts at index 0
+invalid lead byte F8: invalid, Invalid bit pattern in first byte of codepoint at index 0
+invalid lead byte FF: invalid, Invalid bit pattern in first byte of codepoint at index 0
+overlong 2-byte C0: invalid, Overlong encoding of codepoint 47 at index 0
+overlong 2-byte C1: invalid, Overlong encoding of codepoint 127 at index 0
+overlong 3-byte: invalid, Overlong encoding of codepoint 47 at index 0
+largest overlong 3-byte: invalid, Overlong encoding of codepoint 2047 at index 0
+overlong 4-byte: invalid, Overlong encoding of codepoint 47 at index 0
+largest overlong 4-byte: invalid, Overlong encoding of codepoint 65535 at index 0
+overlong after valid codepoints: invalid, Overlong encoding of codepoint 47 at index 3
+smallest surrogate: invalid, Encoded UTF-16 surrogate 55296 at index 0
+largest surrogate: invalid, Encoded UTF-16 surrogate 57343 at index 0
+surrogate pair: invalid, Encoded UTF-16 surrogate 55357 at index 0
+beyond the unicode range: invalid, Codepoint 1114112 at index 0 is beyond the unicode range
+beyond the unicode range, lead byte F5: invalid, Codepoint 1310720 at index 0 is beyond the unicode range
+largest 4-byte pattern: invalid, Codepoint 2097151 at index 0 is beyond the unicode range
