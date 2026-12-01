@@ -1,0 +1,22 @@
+warm
+calm
+cold
+red
+green
+Unit is Unit: yes
+Red is Green: no
+Red is Named: yes
+pick(0) is Red: yes
+Red == Red: yes
+Red == Green: no
+Red != Blue: yes
+pick(1) == Green: yes
+pick(2) == pick(2): yes
+pick(0) == pick(1): no
+Red == 5: no
+Red == red: yes
+Unit == Unit: yes
+Red == null: no
+hash of Red: 29315982
+hash of Green: 4148326222
+hash of Pinned: 66

@@ -44,6 +44,9 @@ import compiler.diagnostic.notAllMixinsInitialized
 import compiler.diagnostic.undefinedIdentifier
 import compiler.diagnostic.useOfUninitializedVariable
 import compiler.lexer.Span
+import compiler.binding.basetype.BoundBaseType
+import io.github.tmarsteel.emerge.backend.api.ir.IrAtomInstanceExpression
+import io.github.tmarsteel.emerge.backend.api.ir.IrClass
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrType
 import io.github.tmarsteel.emerge.backend.api.ir.IrVariableAccessExpression
@@ -58,7 +61,7 @@ class BoundIdentifierExpression(
     override val type: BoundTypeReference?
         get() = when(val localReferral = referral) {
             is ReferringVariable -> localReferral.variable.getTypeInContext(context)
-            is ReferringType -> localReferral.reference
+            is ReferringType -> localReferral.typeOfValue
             null -> null
         }
 
@@ -271,6 +274,14 @@ class BoundIdentifierExpression(
     }
     inner class ReferringType(val reference: BoundTypeReference) : Referral {
         override val span = declaration.span
+
+        /** non-null iff [reference] refers to an atom: then the expression evaluates to its instance */
+        val atom: BoundBaseType? = (reference as? RootResolvedTypeReference)
+            ?.takeIf { it.baseType.isAtom && it.arguments.isNullOrEmpty() }
+            ?.baseType
+
+        val typeOfValue: BoundTypeReference = if (atom != null) reference.withMutability(TypeMutability.IMMUTABLE) else reference
+
         override fun markEvaluationResultUsed() {}
 
         override fun visitReadsBeyond(boundary: CTContext, visitor: ImpurityVisitor) {
@@ -297,6 +308,8 @@ class BoundIdentifierExpression(
                 referral.variable.backendIrDeclaration,
                 type!!.toBackendIr(),
             )
+        } ?: (referral as? ReferringType)?.atom?.let { atom ->
+            IrAtomInstanceExpressionImpl(atom.toBackendIr() as IrClass, type!!.toBackendIr())
         } ?: TODO("implement type references")
     }
 
@@ -314,3 +327,8 @@ internal class IrVariableAccessExpressionImpl(
     override val variable: IrVariableDeclaration,
     override val evaluatesTo: IrType = variable.type,
 ) : IrVariableAccessExpression
+
+internal class IrAtomInstanceExpressionImpl(
+    override val atom: IrClass,
+    override val evaluatesTo: IrType,
+) : IrAtomInstanceExpression

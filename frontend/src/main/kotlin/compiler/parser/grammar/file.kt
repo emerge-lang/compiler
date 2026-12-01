@@ -21,7 +21,10 @@ package compiler.parser.grammar
 import compiler.ast.ASTPackageDeclaration
 import compiler.ast.AstImportDeclaration
 import compiler.ast.AstPackageName
+import compiler.ast.AstTypeAlias
+import compiler.ast.AstVisibility
 import compiler.ast.VariableDeclaration
+import compiler.ast.type.TypeReference
 import compiler.lexer.IdentifierToken
 import compiler.lexer.Keyword
 import compiler.lexer.KeywordToken
@@ -163,6 +166,29 @@ val TopLevelVariableDeclaration = sequence("toplevel variable declaration") {
 }
     .astTransformation { tokens -> tokens.next()!! as VariableDeclaration }
 
+val TypeAliasDeclaration = sequence("typealias declaration") {
+    optional {
+        ref(Visibility)
+    }
+    keyword(Keyword.TYPEALIAS)
+    ref(Identifier)
+    operator(Operator.ASSIGNMENT)
+    ref(Type)
+    operator(Operator.NEWLINE)
+}
+    .astTransformation { tokens ->
+        var next = tokens.next()!!
+        val visibility = next as? AstVisibility
+        if (visibility != null) {
+            next = tokens.next()!!
+        }
+        val keyword = next as KeywordToken
+        val name = tokens.next() as IdentifierToken
+        tokens.next() // =
+        val aliasedType = tokens.next() as TypeReference
+        AstTypeAlias(visibility, keyword, name, aliasedType)
+    }
+
 val SourceFileGrammar: Rule<TransactionalSequence<Any, Position>> = sequence("source file") {
     repeatingAtLeastOnce {
         eitherOf {
@@ -171,6 +197,7 @@ val SourceFileGrammar: Rule<TransactionalSequence<Any, Position>> = sequence("so
             ref(TopLevelVariableDeclaration)
             ref(StandaloneFunctionDeclaration)
             ref(BaseTypeDefinition)
+            ref(TypeAliasDeclaration)
         }
     }
     endOfInput()

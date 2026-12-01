@@ -425,19 +425,6 @@ internal fun LlvmValue<LlvmType>.afterReferenceDropped(
     this.reinterpretAs(PointerToAnyEmergeValue).afterReferenceDropped(emergeType.isNullable)
 }
 
-internal val unitInstance = KotlinLlvmFunction.define<EmergeLlvmContext, _>(
-    "emerge.core.Unit::instance",
-    LlvmVoidType,
-) {
-    instructionAliasAttributes()
-
-    body {
-        // we don't even need to return a pointer to unit here; the code generator inserts that
-        // wherever unit gets assigned to any
-        retVoid()
-    }
-}
-
 /**
  * `throw` has no token to read the stack trace of the throwable with; the runtime lends the one it holds.
  */

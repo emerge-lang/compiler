@@ -3,6 +3,7 @@ package compiler.binding.context
 import compiler.ast.AstVisibility
 import compiler.binding.AccessorKind
 import compiler.binding.BoundOverloadSet
+import compiler.binding.BoundTypeAlias
 import compiler.binding.BoundVariable
 import compiler.binding.SemanticallyAnalyzable
 import compiler.binding.basetype.BoundBaseType
@@ -10,6 +11,7 @@ import compiler.binding.context.PackageContext.TypeBranch.Companion.groupTypeBra
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.isAssignableTo
 import compiler.diagnostic.Diagnosis
+import compiler.diagnostic.IllegalTypeAliasDiagnostic
 import compiler.diagnostic.duplicateBaseTypes
 import compiler.diagnostic.getterAndSetterWithDifferentType
 import compiler.diagnostic.multipleAccessorsOnPackage
@@ -44,6 +46,16 @@ class PackageContext(
         val type = types.find { it.simpleName == simpleName } ?: return null
         typeByNameCache[simpleName] = type
         return type
+    }
+
+    val typeAliases: Sequence<BoundTypeAlias> get() {
+        return sourceFiles
+            .filter { it.context.packageName == packageName }
+            .flatMap { it.context.typeAliases }
+    }
+
+    fun resolveTypeAlias(simpleName: String): BoundTypeAlias? {
+        return typeAliases.find { it.simpleName == simpleName }
     }
 
     fun resolveVariable(simpleName: String): BoundVariable? {
@@ -100,6 +112,20 @@ class PackageContext(
             .filter { it.size > 1 }
             .forEach { duplicateTypes ->
                 diagnosis.duplicateBaseTypes(packageName, duplicateTypes)
+            }
+
+        val typeNames = types.map { it.simpleName }.toSet()
+        typeAliases
+            .groupBy { it.simpleName }
+            .values
+            .forEach { aliasesOfOneName ->
+                val duplicates = if (aliasesOfOneName.first().simpleName in typeNames) aliasesOfOneName else aliasesOfOneName.drop(1)
+                duplicates.forEach { duplicate ->
+                    diagnosis.add(IllegalTypeAliasDiagnostic(
+                        "${duplicate.simpleName} is declared more than once in package $packageName",
+                        duplicate.declaration.declaredAt,
+                    ))
+                }
             }
 
         globalVariables

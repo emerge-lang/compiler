@@ -34,6 +34,7 @@ import compiler.ast.VariableDeclaration
 import compiler.ast.type.TypeParameter
 import compiler.ast.type.TypeReference
 import compiler.lexer.IdentifierToken
+import compiler.lexer.Keyword.ATOM
 import compiler.lexer.Keyword.CLASS_DEFINITION
 import compiler.lexer.Keyword.CONSTRUCTOR
 import compiler.lexer.Keyword.DECORATES
@@ -42,6 +43,7 @@ import compiler.lexer.Keyword.INTERFACE_DEFINITION
 import compiler.lexer.Keyword.TOKEN
 import compiler.lexer.Keyword.UNIQUE
 import compiler.lexer.KeywordToken
+import compiler.lexer.OperatorToken
 import compiler.lexer.Operator.CBRACE_CLOSE
 import compiler.lexer.Operator.CBRACE_OPEN
 import compiler.lexer.Operator.COLON
@@ -148,6 +150,7 @@ val BaseTypeDefinition = sequence("base type definition") {
     eitherOf {
         keyword(CLASS_DEFINITION)
         keyword(INTERFACE_DEFINITION)
+        keyword(ATOM)
     }
     ref(Identifier)
     optional {
@@ -156,11 +159,16 @@ val BaseTypeDefinition = sequence("base type definition") {
     optional {
         ref(SupertypeSpecification)
     }
-    operator(CBRACE_OPEN)
-    repeating {
-        ref(BaseTypeEntry)
+    eitherOf {
+        sequence {
+            operator(CBRACE_OPEN)
+            repeating {
+                ref(BaseTypeEntry)
+            }
+            operator(CBRACE_CLOSE)
+        }
+        operator(NEWLINE)
     }
-    operator(CBRACE_CLOSE)
 }
     .astTransformation { tokens ->
         val annotations = tokens.next() as AstAnnotationSet
@@ -207,10 +215,12 @@ val BaseTypeDefinition = sequence("base type definition") {
 
         val entries = ArrayList<BaseTypeEntryDeclaration>()
 
-        next = tokens.next()!! // until CBRACE_CLOSE
-        while (next is BaseTypeEntryDeclaration) {
-            entries += next
-            next = tokens.next()
+        if (next is OperatorToken && next.operator == CBRACE_OPEN) {
+            next = tokens.next()!! // until CBRACE_CLOSE
+            while (next is BaseTypeEntryDeclaration) {
+                entries += next
+                next = tokens.next()
+            }
         }
 
         BaseTypeDeclaration(

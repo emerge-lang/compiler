@@ -62,7 +62,9 @@ enum class Keyword(val text: String)
 
     CLASS_DEFINITION("class"),
     INTERFACE_DEFINITION("interface"),
+    ATOM("atom"),
     TOKEN("token"),
+    TYPEALIAS("typealias"),
     UNIQUE("unique"),
 
     IN("in"),

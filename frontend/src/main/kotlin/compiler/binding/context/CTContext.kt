@@ -18,17 +18,22 @@
 
 package compiler.binding.context
 
-import compiler.ast.type.*
+import compiler.ast.type.AstSpecificTypeArgument
+import compiler.ast.type.AstTypeArgument
+import compiler.ast.type.AstWildcardTypeArgument
+import compiler.ast.type.TypeReference
+import compiler.ast.type.TypeVariance
 import compiler.binding.BoundImportDeclaration
 import compiler.binding.BoundOverloadSet
+import compiler.binding.BoundTypeAlias
 import compiler.binding.BoundVariable
 import compiler.binding.BoundVisibility
 import compiler.binding.basetype.BoundBaseType
 import compiler.binding.context.effect.EphemeralStateClass
 import compiler.binding.type.BoundTypeArgument
 import compiler.binding.type.BoundTypeParameter
-import compiler.binding.type.TypeUnification
 import compiler.binding.type.BoundTypeReference
+import compiler.binding.type.TypeUnification
 import compiler.lexer.Span
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
@@ -82,6 +87,8 @@ interface CTContext {
     val visibility: BoundVisibility
 
     fun resolveBaseType(simpleName: String): Sequence<BoundBaseType>
+
+    fun resolveTypeAlias(simpleName: String): BoundTypeAlias?
 
     /**
      * @return whether this context has a [BoundImportDeclaration] that refers to [simpleName] (or is a import-all)

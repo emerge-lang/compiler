@@ -24,11 +24,14 @@ import io.github.tmarsteel.emerge.common.EmergeConstants
  * [EmergeConstants.COMPILER_INTERNAL_IDENTIFIER_PREFIX]; code other than the code generated here must not refer
  * to it.
  */
-class UniqueClassCode(
+class UniqueClassCode private constructor(
     private val classDeclaration: BaseTypeDeclaration,
     private val classCanonicalName: CanonicalElementName.BaseType,
     private val constructorDeclaration: BaseTypeConstructorDeclaration,
-) {
+) : SynthesizedBaseTypeCode {
+    override val memberFunctions get() = listOf(takeFunction)
+    override val fileLevelVariables get() = listOf(flagVariable)
+
     private val span: Span = classDeclaration.uniqueKeyword!!.span.deriveGenerated()
     private val flagName = "${EmergeConstants.COMPILER_INTERNAL_IDENTIFIER_PREFIX}${classDeclaration.name.value}_taken"
 
@@ -146,7 +149,20 @@ class UniqueClassCode(
         ))
     }
 
-    companion object {
+    companion object : SynthesizedBaseTypeCode.Provider {
         private val ANY_TYPE_NAME = CanonicalElementName.BaseType(EmergeConstants.CoreModule.NAME, "Any")
+
+        override fun synthesizeFor(declaration: BaseTypeDeclaration, canonicalName: CanonicalElementName.BaseType): UniqueClassCode? {
+            if (declaration.uniqueKeyword == null || declaration.declarationKeyword.keyword != Keyword.CLASS_DEFINITION) {
+                return null
+            }
+
+            return UniqueClassCode(
+                declaration,
+                canonicalName,
+                declaration.entryDeclarations.filterIsInstance<BaseTypeConstructorDeclaration>().firstOrNull()
+                    ?: BaseTypeConstructorDeclaration.generateDefault(declaration),
+            )
+        }
     }
 }

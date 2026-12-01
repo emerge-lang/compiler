@@ -18,6 +18,8 @@ data object EmergeConstants {
         val LAZY_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Lazy")
         val WEAK_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Weak")
         val CELL_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Cell")
+        /** every atom implements it, see `compiler.ast.AtomCode`. Not in [NAME] itself, so it isn't imported by default */
+        val ATOM_TYPE_NAME = CanonicalElementName.BaseType(NAME + "atoms", "Atom")
 
         val BOOL_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Bool")
         val S8_TYPE_NAME = CanonicalElementName.BaseType(NAME, "S8")

@@ -46,6 +46,7 @@ class SourceFile(
         bindTimeDiagnosis.replayOnto(diagnosis)
         context.imports.forEach { it.semanticAnalysisPhase1(diagnosis) }
         context.types.forEach { it.semanticAnalysisPhase1(diagnosis) }
+        context.typeAliases.forEach { it.semanticAnalysisPhase1(diagnosis) }
         context.variables.forEach { it.semanticAnalysisPhase1(diagnosis) }
         context.functions.forEach { it.semanticAnalysisPhase1(diagnosis) }
 
@@ -72,6 +73,7 @@ class SourceFile(
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         context.imports.forEach { it.semanticAnalysisPhase2(diagnosis) }
         context.types.forEach { it.semanticAnalysisPhase2(diagnosis) }
+        context.typeAliases.forEach { it.semanticAnalysisPhase2(diagnosis) }
         context.variables.forEach { it.semanticAnalysisPhase2(diagnosis) }
         context.functions.forEach { it.semanticAnalysisPhase2(diagnosis) }
     }
@@ -83,6 +85,7 @@ class SourceFile(
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         context.imports.forEach { it.semanticAnalysisPhase3(diagnosis) }
         context.types.forEach { it.semanticAnalysisPhase3(diagnosis) }
+        context.typeAliases.forEach { it.semanticAnalysisPhase3(diagnosis) }
         context.variables.forEach { it.semanticAnalysisPhase3(diagnosis) }
         context.functions.forEach { topLevelFn ->
             topLevelFn.semanticAnalysisPhase3(diagnosis)

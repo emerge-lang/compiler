@@ -165,6 +165,31 @@ class UnionTypeTests : FreeSpec({
             swCtx.parseType("C?") should beAssignableTo(supertype)
             supertype.toString() shouldBe "(read testmodule.A | read testmodule.B | read testmodule.C)?"
         }
+
+        "of two classes with two unrelated supertypes in common is their intersection" - {
+            val ctx = validateModule("""
+                interface I {}
+                interface J {}
+                interface Box<T> {}
+                class P : I & J & Box<S32> {}
+                class Q : I & J & Box<S32> {}
+            """.trimIndent())
+                .first
+
+            "in both orders" {
+                val pq = ctx.parseType("P").closestCommonSupertypeWith(ctx.parseType("Q"))
+                val qp = ctx.parseType("Q").closestCommonSupertypeWith(ctx.parseType("P"))
+                pq.shouldBeInstanceOf<BoundIntersectionTypeReference>()
+                pq shouldBe qp
+                pq.toString() shouldBe "testmodule.Box<const S32> & testmodule.I & testmodule.J"
+            }
+
+            "which both are subtypes of" {
+                val supertype = ctx.parseType("P").closestCommonSupertypeWith(ctx.parseType("Q"))
+                ctx.parseType("P") should beAssignableTo(supertype)
+                ctx.parseType("Q") should beAssignableTo(supertype)
+            }
+        }
     }
 
     "in code" - {
@@ -228,6 +253,32 @@ class UnionTypeTests : FreeSpec({
             validateModule("""
                 $declarations
                 fn test(p: X | Y) -> S32 = p.common()
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "members of every supertype the components have in common" {
+            validateModule("""
+                interface I {
+                    fn fromI(self) -> S32
+                }
+                interface J {
+                    fn fromJ(self) -> S32
+                }
+                interface Box<T> {
+                    fn content(self) -> T
+                }
+                class P : I & J & Box<S32> {
+                    override fn fromI(self) -> S32 = 1
+                    override fn fromJ(self) -> S32 = 2
+                    override fn content(self) -> S32 = 3
+                }
+                class Q : I & J & Box<S32> {
+                    override fn fromI(self) -> S32 = 4
+                    override fn fromJ(self) -> S32 = 5
+                    override fn content(self) -> S32 = 6
+                }
+                fn test(p: P | Q) -> S32 = p.fromI() + p.fromJ() + p.content()
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
         }

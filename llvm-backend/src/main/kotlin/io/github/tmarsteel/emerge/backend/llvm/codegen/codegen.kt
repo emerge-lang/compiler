@@ -5,6 +5,7 @@ import io.github.tmarsteel.emerge.backend.SET_AT_INDEX_FN_NAME
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.ir.IrAllocateObjectExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrAssignmentStatement
+import io.github.tmarsteel.emerge.backend.api.ir.IrAtomInstanceExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrBaseTypeReflectionExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrBooleanLiteralExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrBreakStatement
@@ -30,6 +31,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrIntegerLiteralExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIntersectionType
 import io.github.tmarsteel.emerge.backend.api.ir.IrUnionType
 import io.github.tmarsteel.emerge.backend.api.ir.IrInvocationExpression
+import io.github.tmarsteel.emerge.backend.api.ir.IrIdentityComparisonExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIsNullExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrLoop
 import io.github.tmarsteel.emerge.backend.api.ir.IrMemberFunction
@@ -884,6 +886,22 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
             llvmValue as LlvmValue<LlvmPointerType<*>>
 
             return ExpressionResult.Value(isNull(llvmValue))
+        }
+        is IrAtomInstanceExpression -> {
+            return ExpressionResult.Value(context.getAtomInstance(expression.atom))
+        }
+        is IrIdentityComparisonExpression -> {
+            // the frontend guarantees references, which are pointers; a nullable one is null or points to an object
+            val lhsValue = expression.lhs.declaration.llvmValue
+            val rhsValue = expression.rhs.declaration.llvmValue
+            check(lhsValue.type is LlvmPointerType<*> && rhsValue.type is LlvmPointerType<*>) {
+                "identity comparison of non-references at ${expression.lhs.declaration}: ${lhsValue.type}, ${rhsValue.type}"
+            }
+
+            return ExpressionResult.Value(isEq(
+                lhsValue.reinterpretAs(PointerToAnyEmergeValue),
+                rhsValue.reinterpretAs(PointerToAnyEmergeValue),
+            ))
         }
         is IrBaseTypeReflectionExpression -> {
             check(expression.evaluatesTo.autoboxer == Autoboxer.ReflectionBaseType)

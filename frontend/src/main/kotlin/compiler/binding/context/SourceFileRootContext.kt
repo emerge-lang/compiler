@@ -3,14 +3,15 @@ package compiler.binding.context
 import compiler.InternalCompilerError
 import compiler.ast.expression.AstSharedValueExpression
 import compiler.ast.type.AstIntersectionType
-import compiler.ast.type.AstUnionType
 import compiler.ast.type.AstSimpleTypeReference
+import compiler.ast.type.AstUnionType
 import compiler.ast.type.NamedTypeReference
 import compiler.ast.type.TypeReference
 import compiler.binding.BoundDeclaredFunction
 import compiler.binding.BoundImportDeclaration
 import compiler.binding.BoundLoop
 import compiler.binding.BoundOverloadSet
+import compiler.binding.BoundTypeAlias
 import compiler.binding.BoundVariable
 import compiler.binding.BoundVisibility
 import compiler.binding.basetype.BoundBaseType
@@ -39,6 +40,7 @@ class SourceFileRootContext(
     val variables: Collection<BoundVariable> = _variables.values
     val functions: Collection<BoundDeclaredFunction> = _functions
     val types: Collection<BoundBaseType> = _types
+    val typeAliases: Collection<BoundTypeAlias> = _typeAliases
 
     override fun addDeferredCode(code: DeferrableExecutable) {
         throw InternalCompilerError("Deferred code on source-file level is currently not possible. Maybe implement as global destructors in the future?")
@@ -100,6 +102,7 @@ class SourceFileRootContext(
             override fun resolveTypeParameter(simpleName: String): BoundTypeParameter? = null
             override fun resolveTypeParameterUnavailableWithoutReceiver(simpleName: String): BoundTypeParameter? = null
             override fun resolveBaseType(simpleName: String): Sequence<BoundBaseType> = emptySequence()
+            override fun resolveTypeAlias(simpleName: String): BoundTypeAlias? = null
             override fun hasUnresolvableImportForSimpleName(simpleName: String): Boolean {
                 return false
             }
@@ -185,6 +188,10 @@ class SourceFileRootContext(
 
         override fun resolveBaseType(simpleName: String): Sequence<BoundBaseType> {
             return sequenceOf(packageContext.resolveBaseType(simpleName)).filterNotNull()
+        }
+
+        override fun resolveTypeAlias(simpleName: String): BoundTypeAlias? {
+            return packageContext.resolveTypeAlias(simpleName)
         }
 
         override fun hasAmbiguousImportOrDeclarationsForSimpleName(simpleName: String): Boolean {

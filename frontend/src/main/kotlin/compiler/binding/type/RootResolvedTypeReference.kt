@@ -243,21 +243,17 @@ class RootResolvedTypeReference private constructor(
                 if (this.equalsExceptMutability(other)) {
                     return withMutability(this.mutability.union(other.mutability))
                 }
-                var commonSuperBaseType = BoundBaseType.closestCommonSupertypeOf(this.baseType, other.baseType)
-                if (commonSuperBaseType === context.swCtx.any && this.baseType.isNonToken && other.baseType.isNonToken && !this.mayBeToken && !other.mayBeToken) {
+                var commonSuperBaseTypes = this.baseType.minimalCommonSupertypesWith(other.baseType)
+                if (commonSuperBaseTypes.singleOrNull() === context.swCtx.any && this.baseType.isNonToken && other.baseType.isNonToken && !this.mayBeToken && !other.mayBeToken) {
                     // two values that are no tokens have that in common
-                    commonSuperBaseType = context.swCtx.nonToken
+                    commonSuperBaseTypes = listOf(context.swCtx.nonToken)
                 }
-                val transformedArguments = if (commonSuperBaseType.typeParameters.isNullOrEmpty()) null else {
-                    val commonSupertypeFromThis = this.getInstantiatedSupertype(commonSuperBaseType)
-                    val commonSupertypeFromOther = other.getInstantiatedSupertype(commonSuperBaseType)
-                    commonSupertypeFromThis.arguments?.zip(commonSupertypeFromOther.arguments ?: emptyList(), BoundTypeArgument::intersect)
-                }
-                RootResolvedTypeReference(
+                // several base types if the two have more than one supertype in common, e.g. two classes that both
+                // implement the unrelated interfaces I and J have I & J in common
+                BoundIntersectionTypeReference.ofComponents(
                     context,
-                    this.mutability.union(other.mutability),
-                    commonSuperBaseType,
-                    transformedArguments,
+                    null,
+                    commonSuperBaseTypes.map { commonSupertypeWithBase(other, it) },
                 )
             }
             is GenericTypeReference,
@@ -267,6 +263,24 @@ class RootResolvedTypeReference private constructor(
             is BoundTypeArgument -> other.closestCommonSupertypeWith(this)
             is TypeVariable -> throw InternalCompilerError("not implemented as it was assumed that this can never happen")
         }
+    }
+
+    /**
+     * @param commonSuperBaseType a supertype of both the base type of `this` and that of [other]
+     * @return the type with the base type [commonSuperBaseType] that both `this` and [other] are subtypes of
+     */
+    private fun commonSupertypeWithBase(other: RootResolvedTypeReference, commonSuperBaseType: BoundBaseType): RootResolvedTypeReference {
+        val transformedArguments = if (commonSuperBaseType.typeParameters.isNullOrEmpty()) null else {
+            val commonSupertypeFromThis = this.getInstantiatedSupertype(commonSuperBaseType)
+            val commonSupertypeFromOther = other.getInstantiatedSupertype(commonSuperBaseType)
+            commonSupertypeFromThis.arguments?.zip(commonSupertypeFromOther.arguments ?: emptyList(), BoundTypeArgument::intersect)
+        }
+        return RootResolvedTypeReference(
+            context,
+            this.mutability.union(other.mutability),
+            commonSuperBaseType,
+            transformedArguments,
+        )
     }
 
     override fun findMemberVariable(name: String): Set<BoundBaseTypeMemberVariable> = setOfNotNull(baseType.resolveMemberVariable(name))

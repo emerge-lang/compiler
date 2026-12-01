@@ -20,8 +20,10 @@ package compiler.binding.basetype
 
 import compiler.ast.AstAnnotationSet
 import compiler.ast.AstCodeChunk
+import compiler.ast.AtomCode
 import compiler.ast.BaseTypeDeclaration
 import compiler.ast.BaseTypeDestructorDeclaration
+import compiler.ast.BaseTypeMemberFunctionDeclaration
 import compiler.ast.type.AstAbsoluteTypeReference
 import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.TypeVariance
@@ -58,6 +60,7 @@ import compiler.diagnostic.multipleAccessorsOnBaseType
 import compiler.diagnostic.unconventionalTypeName
 import compiler.diagnostic.unsupportedVarianceOnBaseTypeTypeParameter
 import compiler.diagnostic.unusedMixin
+import compiler.diagnostic.IllegalAtomDeclarationDiagnostic
 import compiler.diagnostic.IllegalUniqueDeclarationDiagnostic
 import compiler.diagnostic.virtualAndActualMemberVariableNameClash
 import compiler.lexer.Keyword
@@ -482,7 +485,13 @@ class BoundBaseType(
      * Whether this type or one it inherits from is declared `const` on a supertype (`class Foo : const Any`): all
      * references to it are immutable.
      */
-    val isConst: Boolean get() = superTypes.isConst
+    val isConst: Boolean get() = superTypes.isConst || isAtom
+
+    /**
+     * Whether this is an `atom`: a stateless class with exactly one, static instance, shared by all threads. Its
+     * name evaluates to that instance.
+     */
+    val isAtom: Boolean get() = declaration.isAtom
 
     /**
      * Whether the instances of this type are tokens: it is declared `token`, or a subtype of a type that is (which
@@ -526,6 +535,11 @@ class BoundBaseType(
     }
 
     private fun sean1ValidateTokenModifier(diagnosis: Diagnosis) {
+        if (isAtom) {
+            sean1ValidateAtom(diagnosis)
+            return
+        }
+
         if (isUnique) {
             if (kind != Kind.CLASS) {
                 diagnosis.add(IllegalUniqueDeclarationDiagnostic(
@@ -555,6 +569,38 @@ class BoundBaseType(
         }
     }
 
+    private fun sean1ValidateAtom(diagnosis: Diagnosis) {
+        (declaration.tokenKeyword ?: declaration.uniqueKeyword)?.let { keyword ->
+            diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                "An atom cannot be a token: $simpleName would be mutable state reachable from anywhere",
+                keyword.span,
+            ))
+        }
+        superTypes.clauses
+            .firstOrNull { it.resolvedReference?.baseType?.isToken == true }
+            ?.let { tokenSupertype ->
+                diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                    "An atom cannot be a token: $simpleName would be mutable state reachable from anywhere",
+                    tokenSupertype.astNode.span ?: declaration.declaredAt,
+                ))
+            }
+        if (!typeParameters.isNullOrEmpty()) {
+            diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                "An atom cannot have type parameters: there is exactly one instance of every atom",
+                typeParameters.first().astNode.span,
+            ))
+        }
+        declaration.entryDeclarations
+            .filterIsInstance<BaseTypeMemberFunctionDeclaration>()
+            .filter { it.name.value == AtomCode.EQUALS_FUNCTION_NAME }
+            .forEach { equalsDeclaration ->
+                diagnosis.add(IllegalAtomDeclarationDiagnostic(
+                    "An atom cannot declare ${AtomCode.EQUALS_FUNCTION_NAME}: atoms are compared by identity, the compiler adds ${AtomCode.EQUALS_FUNCTION_NAME} to every atom",
+                    equalsDeclaration.name.span,
+                ))
+            }
+    }
+
     /** @return Whether this type is the same as or a subtype of the given type. */
     infix fun isSubtypeOf(supertype: BoundBaseType): Boolean {
         if (supertype === this) return true
@@ -564,6 +610,29 @@ class BoundBaseType(
         if (supertype === context.swCtx.nonToken) return isNonToken
 
         return supertype in this.superTypes.preprocessedInheritanceTree.parameterizedSupertypes.keys
+    }
+
+    /**
+     * The most specific base types that both `this` and [other] are subtypes of: those of their common supertypes
+     * that no other common supertype is a subtype of. There can be more than one, e.g. for two classes that both
+     * implement the unrelated interfaces `I` and `J`; then their values have both `I` and `J` in common. `Any` if
+     * they have nothing else in common.
+     *
+     * Ordered by canonical name, so that the result doesn't depend on the order of `this` and [other].
+     * Like [isSubtypeOf], only valid once the supertypes of both are known (semantic analysis phase 1).
+     */
+    fun minimalCommonSupertypesWith(other: BoundBaseType): List<BoundBaseType> {
+        if (this === context.swCtx.nothing) return listOf(other)
+        if (other === context.swCtx.nothing) return listOf(this)
+        if (this isSubtypeOf other) return listOf(other)
+        if (other isSubtypeOf this) return listOf(this)
+
+        val common = superTypes.preprocessedInheritanceTree.parameterizedSupertypes.keys
+            .filter { other isSubtypeOf it }
+        return common
+            .filter { candidate -> common.none { it !== candidate && it isSubtypeOf candidate } }
+            .sortedBy { it.canonicalName.toString() }
+            .ifEmpty { listOf(context.swCtx.any) }
     }
 
     /**
@@ -653,28 +722,15 @@ class BoundBaseType(
                 return typesExcludingNothing[0]
             }
 
-            var pivot = typesExcludingNothing.first()
-            for (_type in typesExcludingNothing.drop(1)) {
-                var type = _type
-                var swapped = false
-                while (!(type isSubtypeOf pivot)) {
-                    if (pivot.superTypes.directSuperBaseTypes.isEmpty()) return pivot.context.swCtx.any
-                    if (pivot.superTypes.directSuperBaseTypes.size > 1) {
-                        if (swapped) {
-                            return pivot.context.swCtx.any
-                        }
-                        val temp = pivot
-                        pivot = type
-                        type = temp
-                        swapped = true
-                    }
-                    else {
-                        pivot = pivot.superTypes.directSuperBaseTypes.first()
-                    }
-                }
+            // every common supertype of all the types is a supertype of one of the minimal common supertypes of the
+            // ones before, so it suffices to carry those on
+            var minimal: List<BoundBaseType> = listOf(typesExcludingNothing.first())
+            for (type in typesExcludingNothing.drop(1)) {
+                val candidates = minimal.flatMap { it.minimalCommonSupertypesWith(type) }.distinct()
+                minimal = candidates.filter { candidate -> candidates.none { it !== candidate && it isSubtypeOf candidate } }
             }
 
-            return pivot
+            return minimal.singleOrNull() ?: typesExcludingNothing.first().context.swCtx.any
         }
 
         /**

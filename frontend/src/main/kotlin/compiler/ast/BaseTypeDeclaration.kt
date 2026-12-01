@@ -58,20 +58,15 @@ class BaseTypeDeclaration(
 ) : AstFileLevelDeclaration {
     override val declaredAt = name.span
 
-    private var cachedUniqueClassCode: UniqueClassCode? = null
-    /** @return the code the compiler adds if this is a `unique class`, `null` otherwise */
-    fun uniqueClassCode(inPackage: CanonicalElementName.Package): UniqueClassCode? {
-        if (uniqueKeyword == null || declarationKeyword.keyword != Keyword.CLASS_DEFINITION) {
-            return null
-        }
-        cachedUniqueClassCode?.let { return it }
-        val code = UniqueClassCode(
-            this,
-            CanonicalElementName.BaseType(inPackage, name.value),
-            entryDeclarations.filterIsInstance<BaseTypeConstructorDeclaration>().firstOrNull()
-                ?: BaseTypeConstructorDeclaration.generateDefault(this),
-        )
-        cachedUniqueClassCode = code
+    val isAtom: Boolean get() = declarationKeyword.keyword == Keyword.ATOM
+
+    private var cachedSynthesizedCode: List<SynthesizedBaseTypeCode>? = null
+    /** @return the code the compiler adds to this declaration, see [SynthesizedBaseTypeCode] */
+    fun synthesizedCode(inPackage: CanonicalElementName.Package): List<SynthesizedBaseTypeCode> {
+        cachedSynthesizedCode?.let { return it }
+        val canonicalName = CanonicalElementName.BaseType(inPackage, name.value)
+        val code = SynthesizedBaseTypeCode.PROVIDERS.mapNotNull { it.synthesizeFor(this, canonicalName) }
+        cachedSynthesizedCode = code
         return code
     }
 
@@ -91,14 +86,21 @@ class BaseTypeDeclaration(
 
         val canonicalName = CanonicalElementName.BaseType(fileContext.packageName, name.value)
         val kind = when (declarationKeyword.keyword) {
-            Keyword.CLASS_DEFINITION -> BoundBaseType.Kind.CLASS
+            Keyword.CLASS_DEFINITION,
+            Keyword.ATOM -> BoundBaseType.Kind.CLASS
             Keyword.INTERFACE_DEFINITION -> BoundBaseType.Kind.INTERFACE
             else -> throw InternalCompilerError("Unknown base type declaration keyword ${declarationKeyword.span}")
         }
         val typeVisibility = visibility?.bindTo(fileContext) ?: BoundVisibility.default(fileContext)
         val (boundTypeParameters, fileContextWithDeclaredTypeParams) = typeParameters?.chain(fileContext) ?: Pair(null, fileContext)
         val typeRootContext = MutableCTContext(fileContextWithDeclaredTypeParams, typeVisibility)
-        val boundSupertypeList = BoundSupertypeList.bindSingleSupertype(supertype, typeRootContext, typeDefAccessor)
+        val synthesizedCode = synthesizedCode(fileContext.packageName)
+        val boundSupertypeList = BoundSupertypeList.bindSingleSupertype(
+            supertype,
+            synthesizedCode.flatMap { it.supertypes },
+            typeRootContext,
+            typeDefAccessor,
+        )
         val buildAstReceiverType: (Span) -> AstAbsoluteTypeReference = { span ->
             AstAbsoluteTypeReference(
                 canonicalName,
@@ -110,11 +112,13 @@ class BaseTypeDeclaration(
         }
 
         val givenConstructorDeclarations = entryDeclarations.filterIsInstance<BaseTypeConstructorDeclaration>()
-        val chosenConstructorDeclaration = givenConstructorDeclarations.firstOrNull()
+        val chosenConstructorDeclaration = givenConstructorDeclarations.firstOrNull()?.takeUnless { isAtom }
             ?: BaseTypeConstructorDeclaration.generateDefault(this)
         val superfluousConstructorDeclarations = givenConstructorDeclarations.drop(1)
 
-        val (memberVariableEntryDecls, nonVarEntryDecls) = entryDeclarations.partitionIsInstanceOf<_, BaseTypeMemberVariableDeclaration>()
+        val (memberVariableEntryDecls, nonVarEntryDecls) = entryDeclarations
+            .filterNot { isAtom && (it is BaseTypeMemberVariableDeclaration || it is BaseTypeDestructorDeclaration) }
+            .partitionIsInstanceOf<_, BaseTypeMemberVariableDeclaration>()
         val (boundChosenCtor, boundMemberVars) = chosenConstructorDeclaration.bindConstructorAndMemberVariables(
             fileContext,
             fileContextWithDeclaredTypeParams,
@@ -137,7 +141,7 @@ class BaseTypeDeclaration(
             bindTimeDiagnosis = bindTimeDiagnosis,
         )
 
-        val boundNonVarEntries = (nonVarEntryDecls + listOfNotNull(uniqueClassCode(fileContext.packageName)?.takeFunction))
+        val boundNonVarEntries = (nonVarEntryDecls + synthesizedCode.flatMap { it.memberFunctions })
             .asSequence()
             .filter { it !is BaseTypeConstructorDeclaration } // they are irrelevant here
             .map { entry ->
@@ -160,7 +164,14 @@ class BaseTypeDeclaration(
 
         boundTypeDef.init(boundChosenCtor, boundMemberVars, boundNonVarEntries)
 
-        if (kind.hasCtorsAndDtors) {
+        if (isAtom) {
+            entryDeclarations
+                .asSequence()
+                .filter { it is BaseTypeConstructorDeclaration || it is BaseTypeDestructorDeclaration || it is BaseTypeMemberVariableDeclaration }
+                .forEach {
+                    bindTimeDiagnosis.entryNotAllowedOnBaseType(boundTypeDef, it)
+                }
+        } else if (kind.hasCtorsAndDtors) {
             if (superfluousConstructorDeclarations.isNotEmpty()) {
                 bindTimeDiagnosis.multipleClassConstructors(superfluousConstructorDeclarations)
             }

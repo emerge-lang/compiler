@@ -258,13 +258,19 @@ fun emerge.core.Any__finalize(object: Any) {
 
 _`nullWeakReferences` is described further below._
 
-### Singletons (like the unit value)
+### Atoms (like the unit value)
 
-Singletons declared using the `object` keyword must never be deallocated. This is achieved by simply starting their
-lifetime with a reference count of `1`, so it will never drop to 0.
-This conveniently allows the `Unit` type+object to be declared completely in Emerge with very little code:
+An `atom` is a stateless class with exactly one instance. That instance is static data like a string literal: one
+global per atom, shared by all threads, built with `EmergeClassType.buildStaticConstant` and pointing at the static
+typeinfo, whose finalizer does nothing (see above). The name of the atom evaluates to it
+(`IrAtomInstanceExpression`). `Unit` is declared this way:
 
-    immutable object Unit {}
+    export atom Unit
+
+Every atom implements `emerge.core.atoms.Atom`, and its `equals`, which the frontend generates, compares by
+identity (`IrIdentityComparisonExpression`): an `icmp eq` on the two pointers. For that, the globals of the atom
+instances are not `unnamed_addr`, unlike all other globals: LLVM must not merge one with another global of the same
+content.
 
 ### Weak references
 

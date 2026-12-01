@@ -4,7 +4,7 @@ import emerge.core.safemath.{plusModulo, minusModulo}
 import emerge.core.range.{SizedRange, BidirectionalRange, EmptyRangeException}
 import emerge.core.hash.{Hashable, HashAlgorithm, hashWith}
 
-export class HashMap<Key : const Hashable & Equatable<Key>, Value> : Map<Key, Value> {
+export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key, Value> {
     private var buckets = Array.new::<mut ArrayList<mut MapEntry<Key, Value>>?>(16, null)
     private var hashAlgorithm: HashAlgorithm<UWord> = init
     private var maxBucketSize: UWord = 4
@@ -149,7 +149,7 @@ export class HashMap<Key : const Hashable & Equatable<Key>, Value> : Map<Key, Va
     }
 }
 
-export class HashMapRange<Key : const Hashable & Equatable<Key>, Value> : SizedRange<read MapEntry<Key, Value>> & BidirectionalRange<read MapEntry<Key, Value>> {
+export class HashMapRange<Key : const Hashable & Equatable<in Key>, Value> : SizedRange<read MapEntry<Key, Value>> & BidirectionalRange<read MapEntry<Key, Value>> {
     private map: HashMap<Key, Value> = init
     private atVersion: UWord = self.map.version
     private var remaining: UWord = self.map._size
