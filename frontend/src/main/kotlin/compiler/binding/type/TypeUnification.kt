@@ -5,17 +5,7 @@ import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.ast.type.TypeVariance
 import compiler.binding.type.BoundIntersectionTypeReference.Companion.intersect
-import compiler.diagnostic.CollectingDiagnosis
-import compiler.diagnostic.CyclicSubtypeCheckDiagnostic
-import compiler.diagnostic.Diagnosis
-import compiler.diagnostic.Diagnostic
-import compiler.diagnostic.MissingTypeArgumentDiagnostic
-import compiler.diagnostic.SuperfluousTypeArgumentsDiagnostic
-import compiler.diagnostic.TypeArgumentOutOfBoundsDiagnostic
-import compiler.diagnostic.TypeVariableNeedsOwnTypeDiagnostic
-import compiler.diagnostic.TypeVariableNotInferableDiagnostic
-import compiler.diagnostic.UnsatisfiableTypeVariableConstraintsDiagnostic
-import compiler.diagnostic.ValueNotAssignableDiagnostic
+import compiler.diagnostic.*
 import compiler.lexer.Span
 
 /* TODO: optimization potential
@@ -202,7 +192,11 @@ class TypeUnification private constructor(
         }
         return TypeUnification(
             resultStates,
-            this.diagnostics + other.diagnostics + diagnosis.findings,
+            buildSet {
+                addAll(this@TypeUnification.diagnostics)
+                addAll(other.diagnostics)
+                addAll(diagnosis.findings)
+            },
         )
     }
 
