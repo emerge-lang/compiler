@@ -29,7 +29,7 @@ export class F64 : const Any {
     private nothrow constructor {}
 }
 
-export class S8 : const Any & Printable & Hashable {
+export class S8 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S8
@@ -76,13 +76,13 @@ export class S8 : const Any & Printable & Hashable {
         self.toSWord().hashInto(state)
     }
 
-    export intrinsic nothrow fn copy(self) -> S8
+    export override nothrow intrinsic fn copy(self) -> S8
 
     export nothrow fn min() -> S8 = -128
     export nothrow fn max() -> S8 = 127
 }
 
-export class U8 : const Any & Printable & Hashable {
+export class U8 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U8
@@ -125,11 +125,13 @@ export class U8 : const Any & Printable & Hashable {
         self.toUWord().hashInto(state)
     }
 
+    export override nothrow intrinsic fn copy(self) -> U8
+
     export nothrow fn min() -> U8 = 0
     export nothrow fn max() -> U8 = 255
 }
 
-export class S16 : const Any & Printable & Hashable {
+export class S16 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S16
@@ -175,13 +177,13 @@ export class S16 : const Any & Printable & Hashable {
         self.toSWord().hashInto(state)
     }
 
-    export intrinsic nothrow fn copy(self) -> S16
+    export override nothrow intrinsic fn copy(self) -> S16
 
     export nothrow fn min() -> S16 = -32768
     export nothrow fn max() -> S16 = 32767
 }
 
-export class U16 : const Any & Printable & Hashable {
+export class U16 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U16
@@ -223,11 +225,13 @@ export class U16 : const Any & Printable & Hashable {
         self.toUWord().hashInto(state)
     }
 
+    export override nothrow intrinsic fn copy(self) -> U16
+
     export nothrow fn min() -> U16 = 0
     export nothrow fn max() -> U16 = 65535
 }
 
-export class S32 : const Any & Printable & Hashable {
+export class S32 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S32
@@ -272,13 +276,13 @@ export class S32 : const Any & Printable & Hashable {
         self.toSWord().hashInto(state)
     }
 
-    export intrinsic nothrow fn copy(self) -> S32
+    export override nothrow intrinsic fn copy(self) -> S32
 
     export nothrow fn min() -> S32 = -2147483648
     export nothrow fn max() -> S32 = 2147483647
 }
 
-export class U32 : const Any & Printable & Hashable {
+export class U32 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U32
@@ -319,11 +323,13 @@ export class U32 : const Any & Printable & Hashable {
         self.toUWord().hashInto(state)
     }
 
+    export override nothrow intrinsic fn copy(self) -> U32
+
     export nothrow fn min() -> S32 = -2147483648
     export nothrow fn max() -> S32 = 2147483647
 }
 
-export class S64 : const Any & Printable & Hashable {
+export class S64 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S64
@@ -372,13 +378,13 @@ export class S64 : const Any & Printable & Hashable {
         self.asU64().hashInto(state)
     }
 
-    export intrinsic nothrow fn copy(self) -> S64
+    export override nothrow intrinsic fn copy(self) -> S64
 
     export nothrow fn min() -> S64 = -9223372036854775808
     export nothrow fn max() -> S64 = 9223372036854775807
 }
 
-export class U64 : const Any & Printable & Hashable {
+export class U64 : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U64
@@ -428,7 +434,7 @@ export class U64 : const Any & Printable & Hashable {
         // 2^64-1 plus sign is at MOST 21 chars
         var buf: own _ = Array.new::<S8>(21, SPACE_CODEPOINT)
         var insertionIndex: UWord = buf.size - 1
-        var remainingNumber = self + 0
+        var remainingNumber = self.copy()
         while remainingNumber != 0 {
             digitAsNumber = remainingNumber.rem(10)
             digitCodepoint = DIGIT_CODEPOINTS_FOR_TO_STRING[digitAsNumber.asUWord()]
@@ -455,11 +461,13 @@ export class U64 : const Any & Printable & Hashable {
         }
     }
 
+    export override nothrow intrinsic fn copy(self) -> U64
+
     export nothrow fn min() -> U64 = 0
     export nothrow fn max() -> U64 = 18446744073709551615
 }
 
-export class SWord : const Any & Printable & Hashable {
+export class SWord : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> SWord
@@ -504,13 +512,13 @@ export class SWord : const Any & Printable & Hashable {
         state.addRaw(self.asUWord())
     }
 
-    export intrinsic nothrow fn copy(self) -> SWord
+    export override nothrow intrinsic fn copy(self) -> SWord
 
     export intrinsic nothrow fn min() -> SWord
     export intrinsic nothrow fn max() -> SWord
 }
 
-export class UWord : const Any & Printable & Hashable {
+export class UWord : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> UWord
@@ -550,14 +558,16 @@ export class UWord : const Any & Printable & Hashable {
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
-        state.addRaw(self + 0)
+        state.addRaw(self.copy())
     }
 
+    export override nothrow intrinsic fn copy(self) -> UWord
+
     export nothrow fn min() -> UWord = 0
-    export intrinsic nothrow fn max() -> UWord
+    export nothrow intrinsic fn max() -> UWord
 }
 
-export class Bool : const Any & Printable & Hashable {
+export class Bool : const Any & Printable & Hashable & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> Bool
@@ -574,6 +584,8 @@ export class Bool : const Any & Printable & Hashable {
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         state.addRaw(if self 1 else 0)
     }
+
+    export override intrinsic fn copy(self) -> Bool
 
     export nothrow fn toString(self) = if self "true" else "false"
 }
