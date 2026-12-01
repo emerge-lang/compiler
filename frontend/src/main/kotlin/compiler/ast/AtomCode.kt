@@ -1,24 +1,9 @@
 package compiler.ast
 
-import compiler.ast.expression.AstIdentityComparison
-import compiler.ast.expression.IdentifierExpression
-import compiler.ast.expression.InvocationExpression
-import compiler.ast.expression.MemberAccessExpression
-import compiler.ast.expression.NumericLiteralExpression
-import compiler.ast.type.AstAbsoluteTypeReference
-import compiler.ast.type.AstSimpleTypeReference
-import compiler.ast.type.AstWildcardTypeArgument
-import compiler.ast.type.TypeMutability
-import compiler.ast.type.TypeReference
-import compiler.ast.type.TypeVariance
+import compiler.ast.expression.*
+import compiler.ast.type.*
 import compiler.binding.BoundParameterList
-import compiler.lexer.IdentifierToken
-import compiler.lexer.Keyword
-import compiler.lexer.KeywordToken
-import compiler.lexer.NumericLiteralToken
-import compiler.lexer.Operator
-import compiler.lexer.OperatorToken
-import compiler.lexer.Span
+import compiler.lexer.*
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 
@@ -178,8 +163,7 @@ class AtomCode private constructor(
          * code points), computed in 32 bits. 32 bits because that is what a `UWord` holds on every target; on a
          * 64-bit target, it is the lower half of what the stdlib computes for the same string.
          *
-         * Must never change: the hash of an atom stays the same across compilations, and so does the iteration order
-         * of hash maps with atom keys.
+         * Must never change: the hash of an atom stays the same across compilations
          */
         fun hashOfSimpleName(simpleName: String): UInt {
             var hash = 1u
