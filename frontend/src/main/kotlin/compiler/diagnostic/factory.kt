@@ -336,6 +336,10 @@ fun Diagnosis.noMatchingFunctionOverload(
 fun Diagnosis.overloadSetHasNoDisjointParameter(overloadSet: BoundOverloadSet<*>) {
     val baseReporting = OverloadSetHasNoDisjointParameterDiagnostic(overloadSet)
 
+    if (overloadSet.overloads.any { o -> o.parameterTypes.any { pt -> pt?.isErroneous ?: false } }) {
+        return
+    }
+
     // hypothesis / edge case to find: the problem is created by (multiple) inheritance _only_
     val allMemberFns = overloadSet.overloads.filterIsInstance<BoundMemberFunction>()
     if (allMemberFns.size < overloadSet.overloads.size) {

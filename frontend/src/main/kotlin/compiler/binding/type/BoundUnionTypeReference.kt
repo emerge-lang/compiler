@@ -1,10 +1,6 @@
 package compiler.binding.type
 
-import compiler.ast.type.AstSpecificTypeArgument
-import compiler.ast.type.AstUnionType
-import compiler.ast.type.TypeMutability
-import compiler.ast.type.TypeReference
-import compiler.ast.type.TypeVariance
+import compiler.ast.type.*
 import compiler.binding.BoundMemberFunction
 import compiler.binding.BoundOverloadSet
 import compiler.binding.basetype.BoundBaseType
@@ -70,6 +66,7 @@ class BoundUnionTypeReference private constructor(
     override val isReadInAllInstantiations: Boolean get() = components.any { it.isReadInAllInstantiations }
     // if any component is generic, the mutability of the union depends on the instantiation
     override val isOrIntersectsGenericTypeReference: Boolean get() = components.any { it.isOrIntersectsGenericTypeReference }
+    override val isErroneous get()= components.any { it.isErroneous }
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>) = components.any { it.mayBeTokenUnless(nonTokenParameters) }
 
     override val inherentTypeBindings: TypeUnification get() = commonSupertype.inherentTypeBindings

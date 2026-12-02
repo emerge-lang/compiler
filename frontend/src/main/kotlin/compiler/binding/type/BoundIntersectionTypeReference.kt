@@ -53,6 +53,7 @@ class BoundIntersectionTypeReference private constructor(
     override val mentionsTypeParameters: Boolean get() = components.any { it.mentionsTypeParameters }
     override val isReadInAllInstantiations: Boolean get() = mutability == TypeMutability.READONLY && components.all { it.isReadInAllInstantiations }
     override val isOrIntersectsGenericTypeReference: Boolean get() = components.any { it.isOrIntersectsGenericTypeReference }
+    override val isErroneous get()= components.any { it.isErroneous }
     // one component that cannot be a token decides it
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>) = components.all { it.mayBeTokenUnless(nonTokenParameters) }
 

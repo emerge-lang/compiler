@@ -1,16 +1,12 @@
 package compiler.binding.type
 
 import compiler.InternalCompilerError
-import compiler.ast.type.AstSpecificTypeArgument
-import compiler.ast.type.NamedTypeReference
-import compiler.ast.type.TypeMutability
-import compiler.ast.type.TypeReference
-import compiler.ast.type.TypeVariance
-import compiler.binding.type.BoundUnionTypeReference.Companion.unionedComponents
+import compiler.ast.type.*
 import compiler.binding.BoundMemberFunction
 import compiler.binding.BoundOverloadSet
 import compiler.binding.basetype.BoundBaseType
 import compiler.binding.basetype.BoundBaseTypeMemberVariable
+import compiler.binding.type.BoundUnionTypeReference.Companion.unionedComponents
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.handleCyclicInvocation
@@ -65,6 +61,7 @@ class GenericTypeReference private constructor(
     override val mentionsTypeParameters: Boolean get() = true
     override val isReadInAllInstantiations: Boolean get() = false
     override val isOrIntersectsGenericTypeReference: Boolean get() = true
+    override val isErroneous = false
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>): Boolean {
         if (parameter in nonTokenParameters) {
             return false

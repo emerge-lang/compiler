@@ -22,6 +22,7 @@ class NullableTypeReference private constructor(
     override val isNullable = true
     override val isNonNullableNothing = false
     override val isPartiallyUnresolved get()= nested.isPartiallyUnresolved
+    override val isErroneous get()= nested.isErroneous
 
     override val mentionsTypeVariables: Boolean get() = nested.mentionsTypeVariables
     override fun mentionsTypeVariable(parameter: BoundTypeParameter): Boolean = nested.mentionsTypeVariable(parameter)
