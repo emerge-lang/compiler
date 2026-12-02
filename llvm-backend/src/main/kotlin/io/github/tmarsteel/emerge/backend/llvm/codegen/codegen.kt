@@ -3,160 +3,18 @@ package io.github.tmarsteel.emerge.backend.llvm.codegen
 import io.github.tmarsteel.emerge.backend.GET_AT_INDEX_FN_NAME
 import io.github.tmarsteel.emerge.backend.SET_AT_INDEX_FN_NAME
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
-import io.github.tmarsteel.emerge.backend.api.ir.IrAllocateObjectExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrAssignmentStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrAtomInstanceExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrBaseTypeReflectionExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrBooleanLiteralExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrBreakStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrCatchExceptionStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrClass
-import io.github.tmarsteel.emerge.backend.api.ir.IrClassFieldAccessExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
-import io.github.tmarsteel.emerge.backend.api.ir.IrConditionalBranch
-import io.github.tmarsteel.emerge.backend.api.ir.IrContinueStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrCreateStrongReferenceStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrCreateTemporaryValue
-import io.github.tmarsteel.emerge.backend.api.ir.IrDeallocateObjectStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrDropStrongReferenceStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrDynamicDispatchFunctionInvocationExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
-import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
-import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrExpressionSideEffectsStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrGenericTypeReference
-import io.github.tmarsteel.emerge.backend.api.ir.IrIfExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrImplicitEvaluationExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrIntegerLiteralExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrIntersectionType
-import io.github.tmarsteel.emerge.backend.api.ir.IrUnionType
-import io.github.tmarsteel.emerge.backend.api.ir.IrInvocationExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrIdentityComparisonExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrIsNullExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrLoop
-import io.github.tmarsteel.emerge.backend.api.ir.IrMemberFunction
-import io.github.tmarsteel.emerge.backend.api.ir.IrNotReallyAnExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrNullInitializedArrayExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrNullLiteralExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrNumericComparisonExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrParameterizedType
-import io.github.tmarsteel.emerge.backend.api.ir.IrRegisterWeakReferenceStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrReifiedTypeExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrReturnStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrSimpleType
-import io.github.tmarsteel.emerge.backend.api.ir.IrStaticDispatchFunctionInvocationExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrStringLiteralExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrTemporaryValueReference
-import io.github.tmarsteel.emerge.backend.api.ir.IrThrowStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrTryCatchExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrType
-import io.github.tmarsteel.emerge.backend.api.ir.IrTypeMutability
-import io.github.tmarsteel.emerge.backend.api.ir.IrUnreachableStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrUnregisterWeakReferenceStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrUpdateSourceLocationStatement
-import io.github.tmarsteel.emerge.backend.api.ir.IrVariableAccessExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrVariableDeclaration
-import io.github.tmarsteel.emerge.backend.api.ir.independentEquals
-import io.github.tmarsteel.emerge.backend.llvm.Autoboxer
+import io.github.tmarsteel.emerge.backend.api.ir.*
+import io.github.tmarsteel.emerge.backend.llvm.*
 import io.github.tmarsteel.emerge.backend.llvm.Autoboxer.Companion.autoBoxOrUnbox
 import io.github.tmarsteel.emerge.backend.llvm.Autoboxer.Companion.requireNotAutoboxed
-import io.github.tmarsteel.emerge.backend.llvm.IrSimpleTypeImpl
-import io.github.tmarsteel.emerge.backend.llvm.StateTackDelegate
-import io.github.tmarsteel.emerge.backend.llvm.allDistinctSupertypesExceptAny
-import io.github.tmarsteel.emerge.backend.llvm.autoboxer
-import io.github.tmarsteel.emerge.backend.llvm.baseBaseType
-import io.github.tmarsteel.emerge.backend.llvm.diScope
-import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder
+import io.github.tmarsteel.emerge.backend.llvm.dsl.*
 import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder.Companion.retVoid
-import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction.Companion.callIntrinsic
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmBooleanType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmIntegerType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmValue
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmVoidType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.PhiBucket
-import io.github.tmarsteel.emerge.backend.llvm.dsl.buildConstantIn
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmConstant
-import io.github.tmarsteel.emerge.backend.llvm.dsl.i1
-import io.github.tmarsteel.emerge.backend.llvm.dsl.s16
-import io.github.tmarsteel.emerge.backend.llvm.dsl.s32
-import io.github.tmarsteel.emerge.backend.llvm.dsl.s64
-import io.github.tmarsteel.emerge.backend.llvm.dsl.s8
-import io.github.tmarsteel.emerge.backend.llvm.dsl.u16
-import io.github.tmarsteel.emerge.backend.llvm.dsl.u32
-import io.github.tmarsteel.emerge.backend.llvm.dsl.u64
-import io.github.tmarsteel.emerge.backend.llvm.dsl.u8
-import io.github.tmarsteel.emerge.backend.llvm.emitBreak
-import io.github.tmarsteel.emerge.backend.llvm.emitContinue
-import io.github.tmarsteel.emerge.backend.llvm.hasNothrowAbi
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeArrayBaseType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeArraySliceType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeBoolArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeBooleanArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeClassType
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.*
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeClassType.Companion.member
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult.Companion.abortOnException
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult.Companion.fallibleFailure
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeHeapAllocated
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS16ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS16ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS32ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS32ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS64ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS64ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS8ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS8ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeSWordArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeSWordArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU16ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU16ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU32ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU32ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU64ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU64ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU8ArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeU8ArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeUWordArrayCopyFn
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeUWordArrayType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.PointerToAnyEmergeValue
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.ReifiedTypeValue
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.afterReferenceCreated
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.afterReferenceDropped
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.arrayAbstractFallibleGet
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.arrayAbstractFallibleSet
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.arrayAbstractPanicGet
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.arrayAbstractPanicSet
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.arrayNewDynamic
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.arrayNewNullDynamic
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.arraySize
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.buildArraySlice
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.getDynamicCallAddress
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.inlinePanic
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.lowerReifiedType
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.registerWeakReferenceToAnyValue
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.sWord
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.sliceBase
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.typeinfoPointerOf
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.uWord
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.unregisterWeakReferenceToAnyValue
-import io.github.tmarsteel.emerge.backend.llvm.isUnit
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
-import io.github.tmarsteel.emerge.backend.llvm.llvmFunctionType
-import io.github.tmarsteel.emerge.backend.llvm.llvmName
-import io.github.tmarsteel.emerge.backend.llvm.llvmRef
-import io.github.tmarsteel.emerge.backend.llvm.llvmType
-import io.github.tmarsteel.emerge.backend.llvm.memberVariable
-import io.github.tmarsteel.emerge.backend.llvm.receivesReifiedTypeArguments
-import io.github.tmarsteel.emerge.backend.llvm.representativeComponent
-import io.github.tmarsteel.emerge.backend.llvm.rootFunctionsBySignatureHash
-import io.github.tmarsteel.emerge.backend.llvm.tackLateInitState
-import io.github.tmarsteel.emerge.backend.llvm.tackState
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import kotlin.properties.Delegates
 
@@ -666,6 +524,15 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                                     reifiedTypeArgument(override.elementType),
                                 ))
                             }
+
+                            is ArrayDispatchOverride.InvokeDynamicEmpty -> {
+                                overridenCallInstruction = callIntrinsic(arrayNewDynamic, listOf(
+                                    context.uWord(0u),
+                                    context.nullValue(PointerToAnyEmergeValue),
+                                    reifiedTypeArgument(override.elementType),
+                                ))
+                            }
+
                             else -> {}
                         }
                     }
@@ -1146,6 +1013,7 @@ private sealed interface ArrayDispatchOverride {
     class InvokeVirtual(val hash: ULong, val fnType: LlvmFunctionType<*>) : ArrayDispatchOverride
     /** `Array.new` where the layout of the array object is only known at runtime, from the runtime type of [elementType] */
     class InvokeDynamicNew(val elementType: IrType) : ArrayDispatchOverride
+    class InvokeDynamicEmpty(val elementType: IrType) : ArrayDispatchOverride
 
     companion object {
         /**
@@ -1222,6 +1090,19 @@ private sealed interface ArrayDispatchOverride {
                 return InvokeIntrinsic(
                     arrayType.defaultValueConstructor,
                     Pair(1, elementType),
+                    createdElementType = elementType,
+                )
+            }
+
+            if (invocation.function.canonicalName.simpleName == "empty" && invocation.function.parameters.isEmpty()) {
+                val arrayType = context.getArrayObjectType(invocation.evaluatesTo)
+                val elementType = invocation.evaluatesTo.arrayElementTypeOrNull()
+                    ?: throw CodeGenerationException("Cannot determine the element type of ${invocation.evaluatesTo} in ${invocation.function.canonicalName}")
+                if (arrayType !is EmergeArrayType<*>) {
+                    return InvokeDynamicEmpty(elementType)
+                }
+                return InvokeIntrinsic(
+                    arrayType.emptyValueConstructor,
                     createdElementType = elementType,
                 )
             }
