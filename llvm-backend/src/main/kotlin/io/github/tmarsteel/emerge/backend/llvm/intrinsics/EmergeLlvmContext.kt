@@ -22,17 +22,21 @@ import java.util.IdentityHashMap
 import kotlin.collections.ArrayDeque
 import kotlin.collections.ArrayList
 import kotlin.collections.HashMap
+import kotlin.collections.LinkedHashMap
 import kotlin.collections.List
 import kotlin.collections.Map
 import kotlin.collections.MutableMap
 import kotlin.collections.MutableSet
 import kotlin.collections.asSequence
+import kotlin.collections.component1
+import kotlin.collections.component2
 import kotlin.collections.emptyList
 import kotlin.collections.emptyMap
 import kotlin.collections.find
 import kotlin.collections.first
 import kotlin.collections.forEach
 import kotlin.collections.forEachIndexed
+import kotlin.collections.getOrPut
 import kotlin.collections.isNotEmpty
 import kotlin.collections.listOf
 import kotlin.collections.map
@@ -1109,6 +1113,7 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
             arrayRuntimeTypeGetter,
             collectStackTrace,
             fillStackTraceOnThrow,
+            identityCopy,
         )
             + intrinsicNumberOperations
     )
