@@ -126,6 +126,11 @@ sealed interface BoundTypeReference {
     fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>): Boolean
 
     /**
+     * True if this type is an [ErroneousType] directly or any of its arguments [isErroneous]
+     */
+    val isErroneous: Boolean
+
+    /**
      * @return this type, with the given mutability if it doesn't explicitly have one. Also applied to type arguments,
      * though type arguments will never get [TypeMutability.OWN] and instead will get [TypeMutability.READONLY].
      */

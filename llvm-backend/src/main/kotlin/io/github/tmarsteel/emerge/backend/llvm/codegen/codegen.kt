@@ -20,18 +20,17 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrCreateTemporaryValue
 import io.github.tmarsteel.emerge.backend.api.ir.IrDeallocateObjectStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrDropStrongReferenceStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrDynamicDispatchFunctionInvocationExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpressionSideEffectsStatement
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import io.github.tmarsteel.emerge.backend.api.ir.IrGenericTypeReference
+import io.github.tmarsteel.emerge.backend.api.ir.IrIdentityComparisonExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIfExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrImplicitEvaluationExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIntegerLiteralExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIntersectionType
-import io.github.tmarsteel.emerge.backend.api.ir.IrUnionType
 import io.github.tmarsteel.emerge.backend.api.ir.IrInvocationExpression
-import io.github.tmarsteel.emerge.backend.api.ir.IrIdentityComparisonExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIsNullExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrLoop
 import io.github.tmarsteel.emerge.backend.api.ir.IrMemberFunction
@@ -51,6 +50,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrThrowStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrTryCatchExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrType
 import io.github.tmarsteel.emerge.backend.api.ir.IrTypeMutability
+import io.github.tmarsteel.emerge.backend.api.ir.IrUnionType
 import io.github.tmarsteel.emerge.backend.api.ir.IrUnreachableStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrUnregisterWeakReferenceStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrUpdateSourceLocationStatement
@@ -71,6 +71,7 @@ import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder.Companion.r
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction.Companion.callIntrinsic
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmBooleanType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmConstant
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmIntegerType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType
@@ -79,7 +80,6 @@ import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmValue
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmVoidType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.PhiBucket
 import io.github.tmarsteel.emerge.backend.llvm.dsl.buildConstantIn
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmConstant
 import io.github.tmarsteel.emerge.backend.llvm.dsl.i1
 import io.github.tmarsteel.emerge.backend.llvm.dsl.s16
 import io.github.tmarsteel.emerge.backend.llvm.dsl.s32
@@ -666,6 +666,15 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                                     reifiedTypeArgument(override.elementType),
                                 ))
                             }
+
+                            is ArrayDispatchOverride.InvokeDynamicEmpty -> {
+                                overridenCallInstruction = callIntrinsic(arrayNewDynamic, listOf(
+                                    context.uWord(0u),
+                                    context.nullValue(PointerToAnyEmergeValue),
+                                    reifiedTypeArgument(override.elementType),
+                                ))
+                            }
+
                             else -> {}
                         }
                     }
@@ -1146,6 +1155,7 @@ private sealed interface ArrayDispatchOverride {
     class InvokeVirtual(val hash: ULong, val fnType: LlvmFunctionType<*>) : ArrayDispatchOverride
     /** `Array.new` where the layout of the array object is only known at runtime, from the runtime type of [elementType] */
     class InvokeDynamicNew(val elementType: IrType) : ArrayDispatchOverride
+    class InvokeDynamicEmpty(val elementType: IrType) : ArrayDispatchOverride
 
     companion object {
         /**
@@ -1222,6 +1232,19 @@ private sealed interface ArrayDispatchOverride {
                 return InvokeIntrinsic(
                     arrayType.defaultValueConstructor,
                     Pair(1, elementType),
+                    createdElementType = elementType,
+                )
+            }
+
+            if (invocation.function.canonicalName.simpleName == "empty" && invocation.function.parameters.isEmpty()) {
+                val arrayType = context.getArrayObjectType(invocation.evaluatesTo)
+                val elementType = invocation.evaluatesTo.arrayElementTypeOrNull()
+                    ?: throw CodeGenerationException("Cannot determine the element type of ${invocation.evaluatesTo} in ${invocation.function.canonicalName}")
+                if (arrayType !is EmergeArrayType<*>) {
+                    return InvokeDynamicEmpty(elementType)
+                }
+                return InvokeIntrinsic(
+                    arrayType.emptyValueConstructor,
                     createdElementType = elementType,
                 )
             }

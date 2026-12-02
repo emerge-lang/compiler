@@ -46,6 +46,7 @@ class ErroneousType(
     override val mentionsTypeParameters: Boolean get() = false
     override val isReadInAllInstantiations: Boolean get() = mutability == TypeMutability.READONLY
     override val isOrIntersectsGenericTypeReference: Boolean get() = false
+    override val isErroneous = true
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>) = false
 
     override fun validate(forUsage: TypeUseSite, diagnosis: Diagnosis) {

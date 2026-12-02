@@ -75,6 +75,18 @@ export class ArrayList<X : Any> : List<X> {
 
     export override fn asRange(capture self) -> own SizedRange<X> & RandomAccessRange<X> & BidirectionalRange<X> = ArrayListRange::<X>(self)
 
+    export fn copyToArray(self) -> own Array<X> {
+        if self._size == 0 {
+            return Array.empty::<X>()
+        }
+
+        array: own _ = Array.new::<X>(self._size, self.storage[0]!!)
+        foreach i in 1..<self._size {
+            array.setOrPanic(i, self.storage.getOrPanic(i)!!)
+        }
+        return array
+    }
+
     private fn enlarge(self: mut _) {
         newStorage: own _ = Array.new::<X?>(self.storage.size * 2, null)
         Array.copy(self.storage, 0, newStorage, 0, self.storage.size)

@@ -70,6 +70,7 @@ class BoundUnionTypeReference private constructor(
     override val isReadInAllInstantiations: Boolean get() = components.any { it.isReadInAllInstantiations }
     // if any component is generic, the mutability of the union depends on the instantiation
     override val isOrIntersectsGenericTypeReference: Boolean get() = components.any { it.isOrIntersectsGenericTypeReference }
+    override val isErroneous get()= components.any { it.isErroneous }
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>) = components.any { it.mayBeTokenUnless(nonTokenParameters) }
 
     override val inherentTypeBindings: TypeUnification get() = commonSupertype.inherentTypeBindings

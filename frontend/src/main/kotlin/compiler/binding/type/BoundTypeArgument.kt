@@ -41,6 +41,7 @@ class BoundTypeArgument(
     override val mentionsTypeParameters: Boolean get() = type.mentionsTypeParameters
     override val isReadInAllInstantiations: Boolean get() = type.isReadInAllInstantiations
     override val isOrIntersectsGenericTypeReference: Boolean get() = type.isOrIntersectsGenericTypeReference
+    override val isErroneous get()= type.isErroneous
     // an `in` argument reads as Any?
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>) = variance == TypeVariance.IN || type.mayBeTokenUnless(nonTokenParameters)
 

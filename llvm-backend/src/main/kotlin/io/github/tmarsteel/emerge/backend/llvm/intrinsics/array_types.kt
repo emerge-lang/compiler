@@ -7,42 +7,12 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrTypeVariance
 import io.github.tmarsteel.emerge.backend.llvm.Autoboxer
 import io.github.tmarsteel.emerge.backend.llvm.codegen.anyValueBase
 import io.github.tmarsteel.emerge.backend.llvm.codegen.sizeof
-import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder
+import io.github.tmarsteel.emerge.backend.llvm.dsl.*
 import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder.Companion.retVoid
-import io.github.tmarsteel.emerge.backend.llvm.dsl.DiBuilder
-import io.github.tmarsteel.emerge.backend.llvm.dsl.GetElementPointerStep
 import io.github.tmarsteel.emerge.backend.llvm.dsl.GetElementPointerStep.Companion.index
 import io.github.tmarsteel.emerge.backend.llvm.dsl.GetElementPointerStep.Companion.member
-import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction.Companion.callIntrinsic
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmArrayType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmBooleanType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmConstant
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmContext
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmDebugInfo
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFixedIntegerType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionAttribute
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmInlineStructType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmIntegerType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmNamedStructType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmIntrinsic
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType.Companion.pointerTo
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS16Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS32Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS64Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS8Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU16Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU32Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU64Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU8Type
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmValue
-import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmVoidType
-import io.github.tmarsteel.emerge.backend.llvm.dsl.UnsignedWordAddWithOverflow
-import io.github.tmarsteel.emerge.backend.llvm.dsl.buildConstantIn
-import io.github.tmarsteel.emerge.backend.llvm.dsl.s8
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeClassType.Companion.member
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult.Companion.fallibleSuccess
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult.Companion.retFallibleVoid
@@ -241,6 +211,11 @@ internal class EmergeArrayType<Element : LlvmType>(
      * array type is chosen at runtime, see `arrayNewDynamic`.
      */
     val defaultValueConstructorFromBoxed: KotlinLlvmFunction<EmergeLlvmContext, EmergeArraySliceType>,
+
+    /**
+     * A function of the signature <T>() -> Array<T> that creates a new and empty array of the given type
+     */
+    val emptyValueConstructor: KotlinLlvmFunction<EmergeLlvmContext, EmergeArraySliceType>,
 ) : LlvmNamedStructType("array_$elementTypeName"), EmergeHeapAllocated {
     val base by structMember(EmergeArrayBaseType)
     val elements by structMember(LlvmArrayType(0L, elementType))
@@ -768,6 +743,24 @@ private fun <Element : LlvmType> buildValueArrayDefaultValueConstructor(
     }
 }
 
+private fun <Element : LlvmType> buildEmptyArrayConstructor(
+    fullFunctionName: String,
+    getSelfType: () -> EmergeArrayType<Element>,
+) : KotlinLlvmFunction<EmergeLlvmContext, EmergeArraySliceType> {
+    return KotlinLlvmFunction.define<_, _>(
+        fullFunctionName,
+        EmergeArraySliceType,
+    ) {
+        val reifiedElementType by param(PointerToReifiedType)
+
+        body {
+            val zero = context.uWord(0u)
+            val arrayPtr = call(context.registerIntrinsic(getSelfType().constructorOfNullEntries), listOf(zero, reifiedElementType))
+            ret(buildArraySlice(arrayPtr, zero, zero))
+        }
+    }
+}
+
 /**
  * @param getBoxType the box class for the element type; [EmergeArrayType.defaultValueConstructorFromBoxed] reads the
  * raw element out of its single member variable
@@ -807,6 +800,7 @@ internal fun <Element : LlvmType> buildValueArrayType(
             ret(call(context.registerIntrinsic(defaultValueCtor), listOf(size, rawDefaultValue, reifiedElementType)))
         }
     }
+    val emptyCtor = buildEmptyArrayConstructor("emerge.core.array_${elementTypeName}_emptyCtor", { arrayTypeHolder })
     arrayTypeHolder = EmergeArrayType(
         elementTypeName,
         elementType,
@@ -824,6 +818,7 @@ internal fun <Element : LlvmType> buildValueArrayType(
         valueArrayDestructor,
         defaultValueCtor,
         defaultValueCtorFromBoxed,
+        emptyCtor,
     )
 
     return arrayTypeHolder
@@ -1104,6 +1099,7 @@ internal val EmergeReferenceArrayType: EmergeArrayType<LlvmPointerType<out Emerg
             ret(buildArraySlice(arrayPtr, context.uWord(0u), size))
         }
     }
+    val emptyValueCtor = buildEmptyArrayConstructor("emerge.core.referenceArray_emptyCtor", { arrayTypeHolder })
     arrayTypeHolder = EmergeArrayType(
         "ref",
         elementType = PointerToAnyEmergeValue,
@@ -1122,6 +1118,7 @@ internal val EmergeReferenceArrayType: EmergeArrayType<LlvmPointerType<out Emerg
         defaultValueConstructor = defaultValueCtor,
         // the elements are the boxes
         defaultValueConstructorFromBoxed = defaultValueCtor,
+        emptyValueConstructor = emptyValueCtor,
     )
     arrayTypeHolder
 }
@@ -1350,6 +1347,7 @@ internal val EmergeSliceArrayType: EmergeArrayType<EmergeArraySliceType> by lazy
         finalizer = sliceArrayFinalizer,
         defaultValueConstructor = defaultValueCtor,
         defaultValueConstructorFromBoxed = defaultValueCtorFromBoxed,
+        emptyValueConstructor = buildEmptyArrayConstructor("emerge.core.referenceArray_emptyCtor", { arrayTypeHolder }),
     )
     arrayTypeHolder
 }

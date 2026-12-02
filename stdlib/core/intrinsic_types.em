@@ -606,6 +606,7 @@ export class Array<Element> : Iterable<Element> {
     export nothrow intrinsic fn sliceOrPanic<A : read Array<out Any?>>(capture self: A, fromIndex: UWord, toIndexExclusive: UWord) -> A
 
     export nothrow intrinsic fn new<T>(borrow size: UWord, initialValue: T) -> own Array<T>
+    export nothrow intrinsic fn empty<T>() -> own Array<T>
 
     export nothrow fn copy<T>(borrow source: read Array<out T>, borrow sourceOffset: UWord, borrow dest: mut Array<in T>, borrow destOffset: UWord, borrow length: UWord) {
         sourceEnd = sourceOffset.plusModulo(length)

@@ -127,7 +127,7 @@ class BoundDeclaredBaseTypeMemberFunction(
 
         val superFns = findOverriddenFunctions(diagnosis)
         if (isDeclaredOverride) {
-            if (superFns.none()) {
+            if (superFns.none() && parameters.parameters.none { it.typeAtDeclarationTime?.isErroneous ?: true }) {
                 diagnosis.functionDoesNotOverride(this)
             }
         } else {

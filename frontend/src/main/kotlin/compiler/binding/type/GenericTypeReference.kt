@@ -6,16 +6,20 @@ import compiler.ast.type.NamedTypeReference
 import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.ast.type.TypeVariance
-import compiler.binding.type.BoundUnionTypeReference.Companion.unionedComponents
 import compiler.binding.BoundMemberFunction
 import compiler.binding.BoundOverloadSet
 import compiler.binding.basetype.BoundBaseType
 import compiler.binding.basetype.BoundBaseTypeMemberVariable
+import compiler.binding.type.BoundUnionTypeReference.Companion.unionedComponents
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.handleCyclicInvocation
 import compiler.lexer.Span
-import io.github.tmarsteel.emerge.backend.api.ir.*
+import io.github.tmarsteel.emerge.backend.api.ir.IrBaseType
+import io.github.tmarsteel.emerge.backend.api.ir.IrGenericTypeReference
+import io.github.tmarsteel.emerge.backend.api.ir.IrType
+import io.github.tmarsteel.emerge.backend.api.ir.IrTypeMutability
+import io.github.tmarsteel.emerge.backend.api.ir.independentToString
 
 class GenericTypeReference private constructor(
     val parameter: BoundTypeParameter,
@@ -65,6 +69,7 @@ class GenericTypeReference private constructor(
     override val mentionsTypeParameters: Boolean get() = true
     override val isReadInAllInstantiations: Boolean get() = false
     override val isOrIntersectsGenericTypeReference: Boolean get() = true
+    override val isErroneous = false
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>): Boolean {
         if (parameter in nonTokenParameters) {
             return false

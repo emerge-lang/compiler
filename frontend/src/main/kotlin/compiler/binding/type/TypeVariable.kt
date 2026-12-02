@@ -60,6 +60,7 @@ class TypeVariable private constructor(
     override val mentionsTypeParameters: Boolean get() = false
     override val isReadInAllInstantiations: Boolean get() = false
     override val isOrIntersectsGenericTypeReference: Boolean get() = false
+    override val isErroneous = false
 
     override fun defaultMutabilityTo(mutability: TypeMutability?): TypeVariable {
         return rewrap(asGeneric.defaultMutabilityTo(mutability))

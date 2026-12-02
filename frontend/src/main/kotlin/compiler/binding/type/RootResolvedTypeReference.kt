@@ -38,6 +38,7 @@ class RootResolvedTypeReference private constructor(
     override val mentionsTypeParameters: Boolean get() = arguments?.any { it.mentionsTypeParameters } == true
     override val isReadInAllInstantiations: Boolean get() = mutability == TypeMutability.READONLY
     override val isOrIntersectsGenericTypeReference: Boolean get() = false
+    override val isErroneous get()= arguments?.any { it.isErroneous } ?: false
     override fun mayBeTokenUnless(nonTokenParameters: Collection<BoundTypeParameter>): Boolean {
         if (mutability == TypeMutability.IMMUTABLE) {
             return false

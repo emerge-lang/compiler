@@ -98,7 +98,7 @@ class FunctionErrors : FreeSpec({
 
         "overload-set with single non-disjoint parameter is not valid" {
             validateModule("""
-                fn foo(a: Number) {}
+                fn foo(a: Any) {}
                 fn foo(a: S32) {}
             """.trimIndent())
                 .shouldFind<OverloadSetHasNoDisjointParameterDiagnostic>()
