@@ -31,6 +31,10 @@ export class String : const NonToken & Hashable & Equatable<String> {
         return String(newData)
     }
 
+    export operator fn plus(self, borrow other: Printable) -> own String {
+        return self.plus(other.printToString())
+    }
+
     export override nothrow operator fn equals(self, borrow other: read String) -> Bool {
         // TODO: horribly inefficient. Needs Array::equals.
         if self.utf8Data.size != other.utf8Data.size {
