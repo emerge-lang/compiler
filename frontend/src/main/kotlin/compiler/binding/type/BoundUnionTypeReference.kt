@@ -1,6 +1,10 @@
 package compiler.binding.type
 
-import compiler.ast.type.*
+import compiler.ast.type.AstSpecificTypeArgument
+import compiler.ast.type.AstUnionType
+import compiler.ast.type.TypeMutability
+import compiler.ast.type.TypeReference
+import compiler.ast.type.TypeVariance
 import compiler.binding.BoundMemberFunction
 import compiler.binding.BoundOverloadSet
 import compiler.binding.basetype.BoundBaseType

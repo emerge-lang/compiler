@@ -1,7 +1,11 @@
 package compiler.binding.type
 
 import compiler.InternalCompilerError
-import compiler.ast.type.*
+import compiler.ast.type.AstSpecificTypeArgument
+import compiler.ast.type.NamedTypeReference
+import compiler.ast.type.TypeMutability
+import compiler.ast.type.TypeReference
+import compiler.ast.type.TypeVariance
 import compiler.binding.BoundMemberFunction
 import compiler.binding.BoundOverloadSet
 import compiler.binding.basetype.BoundBaseType
@@ -11,7 +15,11 @@ import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.handleCyclicInvocation
 import compiler.lexer.Span
-import io.github.tmarsteel.emerge.backend.api.ir.*
+import io.github.tmarsteel.emerge.backend.api.ir.IrBaseType
+import io.github.tmarsteel.emerge.backend.api.ir.IrGenericTypeReference
+import io.github.tmarsteel.emerge.backend.api.ir.IrType
+import io.github.tmarsteel.emerge.backend.api.ir.IrTypeMutability
+import io.github.tmarsteel.emerge.backend.api.ir.independentToString
 
 class GenericTypeReference private constructor(
     val parameter: BoundTypeParameter,
