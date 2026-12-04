@@ -102,7 +102,8 @@ a link has to create the same target. It is no `RelativePath`, as a target can b
 and resolving it on the file system could leave the directory.
 
 There is no type for absolute paths. They come from users (command line arguments, configuration files) as strings,
-and only `FileSystem` takes them.
+and only `FileSystem` takes them. As a `String`, such a path has to be valid UTF-8, which a path on Linux need not be;
+see `OsString` in [left for later](#left-for-later).
 
 ## The root token
 
@@ -486,6 +487,10 @@ In `emerge.platform` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.li
 * The libc functions are declared in `emerge.linux.libc`. `openat` and `fcntl` are variadic in C and are declared with
   a fixed last parameter, which the x86_64 calling convention allows. `read` and `close` are keywords or common
   member names in emerge, so they are bound as `readFromFd` and `closeFd`.
+* Every name and path is passed to libc as an `emerge.ffi.c.CString`: the bytes and a NUL, checked for NUL inside
+  when it is constructed. `PathComponent` and `LinkTarget` contain no NUL by their own rules; a native path given to
+  `FileSystem` that contains one fails with `InvalidName`. A `CString` is not part of the portable API: the NUL is
+  what C needs, not part of the name, and other implementations of `Directory` have no use for it.
 
 ## Where it is implemented
 
@@ -496,6 +501,7 @@ In `emerge.platform` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.li
 | `FileSystem` and the Linux implementations                 | `../llvm-backend/src/main/emerge-platform-linux/FileSystem.em`          |
 | the standard streams                                       | `../llvm-backend/src/main/emerge-platform-linux/fd_streams.em`      |
 | the libc bindings                                          | `llvm-backend/src/main/emerge-linux-libc/files.em`, `errno.em`        |
+| `CString`                                                  | `llvm-backend/src/main/emerge-ffi-c/strings.em`                       |
 | declarations for the frontend                              | `backend-api/src/main/emerge/noop-backend-platform/FileSystem.em`     |
 
 The integration test program `integration-tests/programs/files` works below a directory it creates in its working
@@ -533,6 +539,11 @@ Accepted for the first version:
 * Helpers that close a writer and report on their own, once there are closures.
 * An in-memory `Directory` in the standard library, for tests.
 * A `Network` token, which an `S3Client` and the like need to get their authority from.
+* An `OsString`: a string as the platform stores it, raw bytes on Linux and UTF-16 on Windows, with the `toString()`,
+  `toDisplayString()`, equality and hashing that `PathComponent` and `LinkTarget` now have each. `FileSystem` would
+  take native paths as one, so that a path that is no valid UTF-8 can be opened, and `PathComponent` and
+  `LinkTarget` would each hold one. It is worth adding together with command line arguments and environment
+  variables, which are such strings as well, and the usual source of native paths.
 * Windows and macOS: [file-io-windows-macos.md](file-io-windows-macos.md).
 
 ## Decided against

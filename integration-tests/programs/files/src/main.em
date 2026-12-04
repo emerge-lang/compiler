@@ -7,6 +7,9 @@ import emerge.std.fs.*
 // "f", then a byte that cannot start a UTF-8 sequence
 NOT_UTF8: Array<S8> = [102, -1]
 
+// "a", NUL, "b": valid UTF-8, and no valid path
+WITH_NUL: Array<S8> = [97, 0, 98]
+
 fn path(str: String) -> own RelativePath = RelativePath.parse(str)
 
 // the kind of a FileSystemException; any other throwable is a bug in the test, and propagates
@@ -274,6 +277,12 @@ fn rootToken(borrow log: mut PrintStream, borrow fs: read FileSystem) {
         log.println("BUG: opened a missing directory")
     } catch e {
         log.println("a missing native path: " + kindOf(e))
+    }
+    try {
+        fs.directory(String.fromUtf8(WITH_NUL))
+        log.println("BUG: opened a native path with NUL")
+    } catch e {
+        log.println("a native path with NUL: " + kindOf(e))
     }
     log.println("roots: " + fs.roots()[0])
 }

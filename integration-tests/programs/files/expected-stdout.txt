@@ -47,6 +47,7 @@ copied: second, the original is gone: true
 through a read directory: second
 a native path to a file: not a directory
 a missing native path: not found
+a native path with NUL: invalid name
 roots: /
 all descriptors closed: true
 after deleteTree: not found
