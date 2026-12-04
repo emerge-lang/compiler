@@ -51,6 +51,9 @@ token class LinuxDirectory : Directory {
                 if errno == EINTR {
                     continue
                 }
+                if errno == ENOENT {
+                    throw FileSystemException(DirectoryRemoved, ".", "errno " + errno.toString())
+                }
                 throw fileSystemError(errno, ".")
             }
             if nRead == 0 {
@@ -496,13 +499,23 @@ private nothrow fn isSymbolicLinkAt(borrow parent: read ParentDirectory) -> Bool
     return buffer.getOrPanic(3) & S_IFMT == S_IFLNK
 }
 
-// whether the directory [fd] refers to was deleted
+// whether the directory [fd] refers to was deleted. Its link count is 0 then, but not on every file system
+// (virtiofs reports 2); listing it fails with ENOENT on all of them.
 private nothrow fn isRemoved(fd: S32) -> Bool {
-    buffer: mut _ = Array.new::<U64>(STAT_SIZE_IN_WORDS, 0 as U64)
-    if fstat(fd, buffer.addressOfFirst()) != 0 {
+    status: mut _ = Array.new::<U64>(STAT_SIZE_IN_WORDS, 0 as U64)
+    if fstat(fd, status.addressOfFirst()) == 0 and status.getOrPanic(2) == 0 {
+        return true
+    }
+
+    listing = openat(fd, DOT_C.addressOfFirst(), O_RDONLY | O_DIRECTORY | O_CLOEXEC, NO_MODE)
+    if listing < 0 {
         return false
     }
-    return buffer.getOrPanic(2) == 0
+    entries: mut _ = Array.new::<S8>(1024, 0 as S8)
+    nRead = getdents64(listing, entries.addressOfFirst(), entries.size)
+    errno = getErrno()
+    closeFd(listing)
+    return nRead < 0 and errno == ENOENT
 }
 
 private fn fileSystemError(errno: S32, path: String) -> own FileSystemException {
