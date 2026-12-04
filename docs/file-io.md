@@ -1,7 +1,8 @@
 # File I/O
 
-A proposal for file system access in the standard library: the API, why it is shaped by [tokens](tokens.md) the way
-it is, and how the Linux platform implements it. **Nothing of it is implemented yet.**
+File system access in the standard library: the API, why it is shaped by [tokens](tokens.md) the way it is, and how
+the Linux platform implements it. This is the first version; what it leaves out is listed in
+[known gaps](#known-gaps) and [left for later](#left-for-later).
 
 `x86_64-pc-linux-gnu` is the only supported platform, so this document describes Linux only. The API itself is
 meant to work on Windows and macOS as well; what those platforms need is collected in
@@ -55,22 +56,31 @@ package emerge.std.fs
 
 // one name inside a directory, as the platform stores it: the raw bytes on Linux
 export class PathComponent : const NonToken & Equatable<PathComponent> & Hashable {
+    export bytes: const Array<S8> = init
+
     export fn of(name: String) -> own PathComponent    // rejects "", ".", "..", "/" and NUL
+    export fn ofBytes(bytes: const Array<S8>) -> own PathComponent  // for implementations of Directory
     export fn toString(self) -> String?                 // null if the name is not valid UTF-8
-    export fn toDisplayString(self) -> String           // replaces invalid sequences, for messages
+    export fn toDisplayString(self) -> String           // replaces invalid sequences with U+FFFD, for messages
 }
 
 // one or more components; it always stays below the directory it is resolved against
 export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable {
-    components: const Array<PathComponent> = init
+    export components: const Array<PathComponent> = init
 
     export fn parse(str: String) -> own RelativePath    // splits on "/"; rejects absolute paths and ".."
     export fn of(name: PathComponent) -> own RelativePath
-    export operator fn divideBy(self, name: String) -> own RelativePath   // base / "day1.txt"
-    export get fn parent(self) -> RelativePath?
-    export get fn fileName(self) -> PathComponent?
+    export operator fn divideBy(self, other: String) -> own RelativePath        // base / "day1.txt"
+    export operator fn divideBy(self, other: RelativePath) -> own RelativePath
+    export fn parent(self) -> RelativePath?             // null for a single component
+    export fn fileName(self) -> PathComponent           // the last component
+    export fn toString(self) -> String                  // for messages
 }
 ```
+
+`parse` leaves out empty components and `.`: `"a//./b/"` is `a/b`. A path without any component is rejected with
+`InvalidName`, as is one that starts with `/` or contains `..` or NUL. `parent` and `fileName` are functions, not
+getters: the classes are always `const`, and a getter has to take its object as `read`.
 
 `PathComponent` exists because a `String` is valid UTF-8 and a file name on Linux need not be. Listing a directory
 must not fail on a name that is no `String`, and the name has to be usable to open the file.
@@ -95,7 +105,7 @@ export unique class FileSystem {
     export fn workingDirectoryMut(self: mut _) -> own Directory
 
     // the native paths of the roots of the file system, e.g. ["/"]. Names, not facts, like Directory.entries
-    export fn roots(self: read _) -> Array<String>
+    export fn roots(self: read _) -> own Array<String>
 }
 ```
 
@@ -115,7 +125,7 @@ export token interface Directory {
     export fn identity(self: read _) -> FileIdentity
 
     // observing
-    export fn entries(self: read _) -> own DirectoryEntries          // a token InputRange<PathComponent>
+    export fn entries(self: read _) -> own Array<PathComponent>     // without "." and ".."
     export fn open(self: read _, path: RelativePath) -> Entry
     export fn subdirectory(self: read _, path: RelativePath) -> read Directory   // NotADirectory otherwise
     export fn openForReading(self: read _, path: RelativePath) -> own FileReader // NotARegularFile otherwise
@@ -159,21 +169,35 @@ how a program learns what is there. A name is something to try, not a claim abou
 with it is an atomic operation (open, delete, rename), which fails cleanly if the name has changed in the meantime.
 The kind of an entry is not listed for this reason (`d_type` would be a claim); `open` tells it.
 
+`entries()` reads all names at once, into an array. A listing that reads as it goes would hold an open descriptor
+and change as it is read, so `foreach` could not go over it: `foreach` calls `Iterable.asRange`, which takes the
+iterable as `read`.
+
 ```
 // counts the regular files below [dir]; every fact comes from a handle
 fn countFiles(borrow dir: read Directory) -> UWord {
     var n: UWord = 0
-    // for each name in dir.entries():
-    //     try {
-    //         when dir.open(RelativePath.of(name)) {
-    //             is FileReader -> set n = n + 1
-    //             is Directory  -> set n = n + countFiles(it)
-    //             else -> {}
-    //         }
-    //     } catch NotFound: the name went away after it was listed
+    foreach name in dir.entries() {
+        try {
+            entry = dir.open(RelativePath.of(name))
+            if entry is FileReader {
+                set n = n + 1
+            } else if entry is Directory {
+                set n = n + countFiles(entry)
+            }
+        } catch e {
+            // the name went away after it was listed
+            if not isFileSystemError(e, NotFound) {
+                throw e
+            }
+        }
+    }
     return n
 }
 ```
+
+A `when` over an `Entry` needs an `else` branch: the compiler cannot tell that the four branches are exhaustive,
+as the interfaces are exported and other modules can implement them.
 
 **`moveTo`** fails with `CrossDevice` when the two directories are on different file systems, and when the target
 is of another implementation of `Directory` (a local directory and an S3 bucket). Copying and deleting is a
@@ -239,10 +263,20 @@ export interface ByteSource {
 }
 
 export interface ByteSink {
-    export fn write(self: mut _, borrow data: read Array<S8>)    // writes all of it
+    export fn write(self: mut _, data: read Array<S8>)    // writes all of it
     export fn flush(self: mut _)
 }
+
+// a token exactly when the sink is one; println for a FileWriter
+export class Utf8PrintStream<S : mut ByteSink> : PrintStream { ... }
 ```
+
+`write` doesn't take its data as `borrow`: an implementation that writes in parts keeps a slice of it while it
+does, and taking a slice captures the array.
+
+`StandardOut` and `StandardError` are a `Utf8PrintStream` over a sink to their file descriptor, and `StandardIn` is a
+`ByteSource`. `FileDescriptorPrintStream` stays in the Linux platform module, as the LLVM backend constructs it by
+name for the stream that panics are printed to.
 
 ## Errors
 
@@ -250,14 +284,30 @@ export interface ByteSink {
 package emerge.std.fs
 
 export class FileSystemException : IOException {
-    kind: FileSystemErrorKind = init
-    path: String = init           // for the message
-    detail: String = init         // for the message: "errno 2", "S3 NoSuchKey", ...
+    export kind: FileSystemErrorKind = init
+    export path: String = init           // for the message
+    export detail: String = init         // for the message: "errno 2", "S3 NoSuchKey", ...
 }
 
-typealias FileSystemErrorKind = NotFound | AlreadyExists | PermissionDenied
+export typealias FileSystemErrorKind = NotFound | AlreadyExists | PermissionDenied
     | NotADirectory | IsADirectory | NotARegularFile | IsASymbolicLink
     | DirectoryNotEmpty | DirectoryRemoved | CrossDevice | InvalidName | Unsupported | Other
+
+export fn describe(kind: FileSystemErrorKind) -> String                     // "not found", ...
+export fn isFileSystemError(e: Throwable, kind: FileSystemErrorKind) -> Bool
+```
+
+`catch` takes every throwable that is no `Error`, so code that expects one kind tells it with `isFileSystemError`
+and throws the rest on:
+
+```
+try {
+    cwd.deleteTree(RelativePath.parse("build"))
+} catch e {
+    if not isFileSystemError(e, NotFound) {
+        throw e
+    }
+}
 ```
 
 `DirectoryRemoved` is what an operation on a handle to a deleted directory fails with: the handle stays valid, but
@@ -269,29 +319,32 @@ that broke, throttling) are other `IOException`s, and every operation of a `Dire
 
 ## Convenience
 
-Plain emerge on top of the interfaces, in `emerge.std`:
+Plain emerge on top of the interfaces, in `emerge.std.fs`:
 
 ```
-export fn readBytes(self: read Directory, path: RelativePath) -> const Array<S8>
+export fn readBytes(self: read Directory, path: RelativePath) -> own Array<S8>
 export fn readText(self: read Directory, path: RelativePath) -> String         // throws on invalid UTF-8
-export fn writeBytes(self: mut Directory, path: RelativePath, borrow data: read Array<S8>, mode: WriteMode)
+export fn readLines(self: read Directory, path: RelativePath) -> own Array<String>
+export fn writeBytes(self: mut Directory, path: RelativePath, data: read Array<S8>, mode: WriteMode)
 export fn writeText(self: mut Directory, path: RelativePath, text: String, mode: WriteMode)
-export fn writeAtomically(self: mut Directory, path: RelativePath, borrow data: read Array<S8>)
+export fn writeAtomically(self: mut Directory, path: RelativePath, data: read Array<S8>)
 export fn deleteTree(self: mut Directory, path: RelativePath)
 export fn moveByCopying(self: mut Directory, from: RelativePath, borrow target: mut Directory, to: RelativePath)
-
-export class Lines<S : ByteSource> : InputRange<String> { ... }        // a token exactly when S is one
-export class Utf8PrintStream<S : ByteSink> : PrintStream { ... }       // println for a FileWriter
 ```
 
 * `readBytes` reads to the end of the file and never relies on its size, which can change while it reads.
-* `writeAtomically` writes to a file with a random name in the same directory, opened with `CreateNew` (another name
-  on `AlreadyExists`), `sync`s and closes it, `rename`s it over `path` with `ReplaceExisting`, and `sync`s the
-  directory. Readers see the old content or the new one, never a part.
-* `deleteTree` goes down through handles: for each name it calls `openMut`, recurses into a `Directory` and then
-  calls `deleteDirectory(name)`, and calls `deleteFile(name)` for everything else. It never builds a path string and
-  never follows a symbolic link, so it cannot be redirected out of the tree (CVE-2022-21658 was that bug in Rust's
-  `remove_dir_all`).
+* `readLines` splits on `\n` and leaves out a `\r` before it; a line end at the end of the file doesn't start
+  another line. It stands in for a range over the lines of a stream, which `foreach` couldn't go over (see
+  `entries()`).
+* `writeAtomically` opens the parent directory of `path` once, writes to `.<name>.<n>.tmp` next to the target,
+  opened with `CreateNew` (the next `n` on `AlreadyExists`), `sync`s and closes it, `rename`s it over the target with
+  `ReplaceExisting`, and `sync`s the directory. Readers see the old content or the new one, never a part. If anything
+  fails, it deletes the temporary file.
+* `deleteTree` goes down through handles: it opens `path` with `subdirectoryMut`, recurses into every name in it, and
+  then calls `deleteDirectory(path)`; where `path` is no directory or a symbolic link, it calls `deleteFile(path)`.
+  It never builds a path string and never follows a symbolic link, so it cannot be redirected out of the tree
+  (CVE-2022-21658 was that bug in Rust's `remove_dir_all`). It doesn't open files to tell their kind, so it also
+  deletes files it couldn't read. A name that goes away while it works is no error.
 * `moveByCopying` copies to the target with `CreateNew`, `sync`s, and deletes the source. It works across file
   systems and implementations, and is not atomic: a failure in between leaves both, and readers can see both. The
   name says so.
@@ -375,7 +428,7 @@ fn main(world: mut World) {
 fn solve(input: String) -> S32 { ... }                       // no token in the signature: no effects
 ```
 
-`S3Client`, `S3Credentials` and `S3Directory` would be a library, not part of the standard library.
+The convenience functions have to be imported, e.g. `import emerge.std.fs.*`. `S3Client`, `S3Credentials` and `S3Directory` would be a library, not part of the standard library.
 
 ## The Linux platform
 
@@ -385,9 +438,13 @@ In `emerge.platform` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.li
   `*at` system call on that descriptor.
 * `FileSystem.directory(path)` is one `open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)`. Whether the name is a
   directory is checked by the same call that opens it (`ENOTDIR`), not before.
-* Resolving a `RelativePath` is `openat2` with `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`. That needs Linux 5.6; before
-  that, the platform walks the components with `openat(..., O_NOFOLLOW | O_DIRECTORY)` and opens the last one with
-  `O_NOFOLLOW`.
+* Resolving a `RelativePath` walks the components: each but the last is opened with
+  `openat(..., O_RDONLY | O_DIRECTORY | O_NOFOLLOW)` relative to the one before, and the operation acts on the last
+  one relative to the directory that holds it. That works on every kernel; `openat2` with
+  `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH` would do the walk in one call from Linux 5.6 on.
+* `O_DIRECTORY | O_NOFOLLOW` fails with `ENOTDIR` on a symbolic link, as on any other non-directory. To tell the two
+  apart for the error, the platform asks `fstatat(..., AT_SYMLINK_NOFOLLOW)` afterwards. That answer can be out of
+  date, but it only chooses between `NotADirectory` and `IsASymbolicLink`.
 * `open(path)` opens with `O_PATH | O_NOFOLLOW` and `fstat`s the descriptor:
   * a directory or a regular file is reopened through `/proc/self/fd/<n>` with `O_RDONLY` (and `O_DIRECTORY`),
     which reopens the same inode and does not look the name up again. Without `/proc`, it opens the name with
@@ -404,32 +461,33 @@ In `emerge.platform` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.li
 * `deleteFile` is `unlinkat(fd, name, 0)`, `deleteDirectory` is `unlinkat(fd, name, AT_REMOVEDIR)`.
 * `rename` and `moveTo` are `renameat2`, with `RENAME_NOREPLACE` for `FailIfExists`. `EXDEV` becomes `CrossDevice`.
 * `createDirectory` is `mkdirat` followed by `openat(..., O_DIRECTORY | O_NOFOLLOW)`.
-* `entries()` reads with `getdents64` on a `dup` of the descriptor (or `fdopendir` on one, which takes ownership).
+* `entries()` reads with `getdents64` on a descriptor of its own, opened with `openat(fd, ".")`: a `dup` would share
+  the position in the directory with the handle.
 * `identity()` is a platform class implementing `FileIdentity`, holding `st_dev` and `st_ino` from `fstat`.
 * `sync()` is `fsync`.
 * A `PathComponent` holds the bytes of the name as they are.
-* `errno` values map to `FileSystemErrorKind`; `ELOOP` from `O_NOFOLLOW` or `RESOLVE_NO_SYMLINKS` becomes
-  `IsASymbolicLink`, `ENOENT` on a handle to a deleted directory becomes `DirectoryRemoved`.
+* `errno` values map to `FileSystemErrorKind`; `ELOOP` from `O_NOFOLLOW` becomes `IsASymbolicLink`.
+* `ENOENT` from creating something in a deleted directory becomes `DirectoryRemoved`. A deleted directory has a link
+  count of 0, but not on every file system (virtiofs reports 2), so the platform also lists it: that fails with
+  `ENOENT` for a deleted directory on all of them.
+* The libc functions are declared in `emerge.linux.libc`. `openat` and `fcntl` are variadic in C and are declared with
+  a fixed last parameter, which the x86_64 calling convention allows. `read` and `close` are keywords or common
+  member names in emerge, so they are bound as `readFromFd` and `closeFd`.
 
-### Changes to existing code
+## Where it is implemented
 
-* `FileDescriptorPrintStream` becomes a `ByteSink` on a file descriptor, with `Utf8PrintStream` on top for
-  `StandardOut` and `StandardError`.
-* A `unique class StandardIn : ByteSource` comes for free.
+| what                                                       | where                                                                 |
+|------------------------------------------------------------|-----------------------------------------------------------------------|
+| `ByteSource`, `ByteSink`, `Utf8PrintStream`                | `stdlib/std/io/bytes.em`                                              |
+| paths, errors, handle interfaces, convenience functions    | `stdlib/std/fs`                                                       |
+| `FileSystem` and the Linux implementations                 | `llvm-backend/src/main/emerge-platform-linux/fileSystem.em`          |
+| the standard streams                                       | `llvm-backend/src/main/emerge-platform-linux/standardStreams.em`      |
+| the libc bindings                                          | `llvm-backend/src/main/emerge-linux-libc/files.em`, `errno.em`        |
+| declarations for the frontend                              | `backend-api/src/main/emerge/noop-backend-platform/FileSystem.em`     |
 
-## Implementation order
-
-1. `PathComponent` and `RelativePath`: plain emerge, no platform code.
-2. `ByteSource`, `ByteSink`, `Utf8PrintStream`, and moving standard out and error onto them.
-3. The bindings in `emerge.linux.libc`.
-4. `FileSystem`, `Directory.subdirectory`, `openForReading`, `FileReader`, `readBytes`, `readText` and `Lines`.
-   This is what reading puzzle input needs (roadmap item 3).
-5. The changing side: `openForWriting`, `FileWriter`, `createDirectory`, deleting, renaming, `sync`.
-6. `open`, `openMut`, `entries`, `SymbolicLink`, `SpecialFile`, `FileIdentity`.
-7. `writeAtomically`, `deleteTree`.
-
-Integration test programs create a directory below `workingDirectoryMut()`, work in it, print what they observe, and
-remove it with `deleteTree`.
+The integration test program `integration-tests/programs/files` works below a directory it creates in its working
+directory, prints what it observes, and removes the directory with `deleteTree`. It also checks that every
+descriptor it opened is closed by the end, by counting the entries of `/proc/self/fd`.
 
 ## Known gaps
 
@@ -445,10 +503,19 @@ Accepted for the first version:
   result stays below the directory.
 * **An error on closing in the destructor is lost.** A warning in debug builds about a writer that was not closed
   explicitly might be worth it.
+* **`entries()` reads all names into memory**, see [directories](#directories).
+* **A `when` over an `Entry` needs an `else` branch**, see [directories](#directories).
+* **A symbolic link's target has to be valid UTF-8**: `target()` returns a `String`, and throws
+  `InvalidUtf8Exception` otherwise.
+* **`writeAtomically` leaves its temporary file behind if the process dies** before the rename. The next call picks
+  another name.
 
 ## Left for later
 
 * Following symbolic links that stay below the directory, as an opt-in mode (`RESOLVE_BENEATH`).
+* A listing and a range over the lines of a stream that read as they go, once `foreach` can go over a range that
+  changes as it is read.
+* `openat2` to resolve a path in one call.
 * Random access: a handle with `readAt(self: read _, ...)` (`pread`) and `writeAt(self: mut _, ...)`.
 * Timestamps, once there is a time type; permissions, as platform-specific API.
 * A temporary directory from `FileSystem`, and `O_TMPFILE` for `writeAtomically`.
