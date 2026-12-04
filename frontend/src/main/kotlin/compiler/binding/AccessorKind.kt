@@ -46,9 +46,6 @@ sealed interface AccessorKind {
                 parameters.declaredReceiver?.let { receiverParam ->
                     receiverParam.typeAtDeclarationTime?.let { receiverType ->
                         val receiverMutability = receiverType.mutability
-                        // a read receiver makes the getter usable through references of any mutability. References
-                        // to an object of a const class are const whatever is written, and that object fits
-                        // references of any mutability, so a const receiver does the same there
                         if (receiverMutability != TypeMutability.READONLY && !receiverType.isOfConstClass) {
                             diagnosis.accessorContractViolation(
                                 declaration,

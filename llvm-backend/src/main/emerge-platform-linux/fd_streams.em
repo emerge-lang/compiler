@@ -5,31 +5,6 @@ import emerge.linux.libc.{write, readFromFd, getErrno, EINTR}
 import emerge.ffi.c.addressOfFirst
 import emerge.std.io.{IOException, PrintStream}
 
-FD_STDIN: S32 = 0
-FD_STDOUT: S32 = 1
-FD_STDERR: S32 = 2
-
-// The standard input of the process. There is one, so there is one instance of this class.
-export unique class StandardIn : ByteSource {
-    export nothrow constructor {
-        mixin FileDescriptorSource(FD_STDIN)
-    }
-}
-
-// The standard output of the process. There is one, so there is one instance of this class.
-export unique class StandardOut : PrintStream {
-    export nothrow constructor {
-        mixin FileDescriptorPrintStream(FD_STDOUT)
-    }
-}
-
-// The standard error output of the process. There is one, so there is one instance of this class.
-export unique class StandardError : PrintStream {
-    export nothrow constructor {
-        mixin FileDescriptorPrintStream(FD_STDERR)
-    }
-}
-
 // The LLVM backend constructs one for standard error when a thread starts, for the runtime to print panics to; it
 // relies on the name and the constructor of this class.
 token class FileDescriptorPrintStream : PrintStream {
