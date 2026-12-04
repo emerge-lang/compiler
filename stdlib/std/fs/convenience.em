@@ -1,6 +1,6 @@
 package emerge.std.fs
 
-import emerge.std.collections.ArrayList
+import emerge.std.collections.{List, ArrayList}
 
 // @return all the bytes of the regular file [path]; reads to its end, and doesn't rely on its size, which can change
 // while it reads
@@ -34,9 +34,9 @@ export fn readText(self: read Directory, path: RelativePath) -> String = String.
 // @return the lines of the regular file [path], without their ends ("\n" or "\r\n"). A line end at the end of the file
 // ends the last line and doesn't start another one.
 // @throws InvalidUtf8Exception if it isn't valid UTF-8
-export fn readLines(self: read Directory, path: RelativePath) -> own Array<String> {
+export fn readLines(self: read Directory, path: RelativePath) -> own List<String> {
     bytes: const _ = self.readBytes(path)
-    lines: mut _ = ArrayList::<String>()
+    lines: own _ = ArrayList::<String>()
     var lineStart: UWord = 0
     var index: UWord = 0
     while index < bytes.size {
@@ -53,7 +53,8 @@ export fn readLines(self: read Directory, path: RelativePath) -> own Array<Strin
     if lineStart < bytes.size {
         lines.append(String.fromUtf8(bytes[lineStart..<$]))
     }
-    return lines.copyToArray()
+
+    return lines
 }
 
 // writes [data] to the regular file [path], opened with [mode], and closes it
