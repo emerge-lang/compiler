@@ -6,31 +6,14 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    3. type inference on literal values doesn't work as nicely as it    should. E.g. `x in 0..5` with `x: S16` should turn both `0` and `5` into `S16` literals and not compile error
    4. more escapes in string literals: `\"`, a general `\uABCD` syntax
       for unicode codepoints
-1. additional language constructs
-   1. inferable types? Be able to mention `_` anywhere where inference is supported and have that part of the
-      type be filled in by the compiler. Useful for the foreach syntax sugar: range: mut InputRange<_> = iterable.asRange()
-2. Stdlib basics
-    * some good standard collections
-    * ArrayList, LinkedList, (De)Queue, Stack, ...
-      * hashCodes: Java-style is overkill, have an explicit Hashable interface
-    * Map
-    * string templates
-      * interpolation like in Kotlin instead of concatenation like in Java or D
-      * make that work with the Printable interface. So e.g. a template "a ${x} b ${y} c" desugars to an
-        memory-buffered printstream, with calls to put of "a ", x.printTo(...), " b ", y.printTo(...), " c"
-    * I/O facilities. These should be blocking-style for now. It's the simplest to implement. Plus: if emerge ever
-      adds async task orchestration, it will be either full-blown coroutines (all code is a coroutine, like in go)
-      or futures. Futures is a major rewrite of emerge code anyhow, but changing blocking IO to coroutine IO is transparent
-      to the emerge code.
-      * files: a first version is in, see [docs/file-io.md](docs/file-io.md)
-3. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
+1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
-4. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
+2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
     the emerge programs in `integration-tests/programs`, runs them and compares their output; CI does that with the
     toolchain from the linux tarball. Still open:
     * many more programs. The unit tests in the frontend test the negative cases; these should test the positive
       ones. E.g. that 2+3=5, refcounting, control flow + exceptions, ...
-5. integrate valgrind into the integration tests and check every test case. Fix the memory leaks that are discovered;
+3. integrate valgrind into the integration tests and check every test case. Fix the memory leaks that are discovered;
    already known:
    1. call arguments that are neither anchored nor reference-counted leak, e.g. `sumS32(holder.data!!)`:
       `BoundInvocationExpression` increments their reference count before the call, but after the call only drops
@@ -53,13 +36,17 @@ This file describes the Items that are next on the TODO list. **This list is NOT
         assigned to a variable first. The same concatenation of a member variable (`"hello, " + self.name`) doesn't
         leak
       * `stdout.println(lazy.value)` leaks the value of a `Lazy<String>` once, while `x = lazy.value` doesn't
-6. Autocopy / pass-by-value: passing a borrowed `UWord` into a capture slot isn't possible. A `.copy()` call is trivial
+4. Autocopy / pass-by-value: passing a borrowed `UWord` into a capture slot isn't possible. A `.copy()` call is trivial
    to resolve this; the compiler should automate this:
    1. define a general `Copy` trait/interface
    2. define an empty `Autocopy` on top of that
    3. when a borrowed `Autocopy` is assigned to a `capture` slot, the compiler should insert `.copy()` automatically
    4. make all core primitives (and string!) implement `Autocopy`
-7. documentation and presentation
+5. string templates
+      * interpolation like in Kotlin instead of concatenation like in Java or D
+      * make that work with the Printable interface. So e.g. a template "a ${x} b ${y} c" desugars to an
+        memory-buffered printstream, with calls to put of "a ", x.printTo(...), " b ", y.printTo(...), " c"
+6. documentation and presentation
    * from a user perspective. Github pages?
      * language syntax and semantics, maybe a good tutorial
      * design decisions, philosophy and reasoning
@@ -68,7 +55,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
      * llvm patterns
      * debugging techniques
    * add fix suggestions to diagnostics; this should also make them much more comprehensible
-8. user tooling
+7. user tooling
    * language server and VSCode plugin
    * think about an assistant, e.g. taking care of these tasks
      * manage installed toolchain versions, at least on linux
@@ -76,11 +63,11 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * setting up a new project including bazel build
        * adding modules or dependencies to existing projects
        * if emerge ecosystem/libraries are already a thing: manage dependencies
-9. improve type inference: e.g. given `var x: Array<mut Foo?>`, writing `set x = Array.new(10, null)` gives an error
+8. improve type inference: e.g. given `var x: Array<mut Foo?>`, writing `set x = Array.new(10, null)` gives an error
     because the `null` stays typed as `Nothing` and doesn't react to the `mut Foo?` type from the slot.
-10. a file-private class having a default-visibility member of another file-private class, that should be fine.
-    Right now, emits an error (see e.g. LinkedList.em class Node)
-11. Function types
+9. a file-private class having a default-visibility member of another file-private class, that should be fine.
+   Right now, emits an error (see e.g. LinkedList.em class Node)
+10. Function types
     1. add function types to the grammar and type system.
        * do it like Kotlin where function types are syntax sugar for `FunctionN<...>`?
          (`(A, B) -> C = emerge.core.Function2<A, B, C>`)
@@ -107,17 +94,17 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * TODO once it exists: `Array.copy` is `nothrow` and panics on bad bounds only because `String.plus`
          and through it `emerge.core.reflection.Type.toString` have to be `nothrow`, for the message of a
          `CastError`. Make `Array.copy` throwing again, and have `Type.toString` use this builtin instead
-12. functional-style collection operations
+11. functional-style collection operations
     1. start simple with forEach
     2. go on with filter, map, fold, ...
     3. more tricky: make sure the code emitted by LLVM doesn't actually do all the allocation. A chain of maps and filters
        should be compiled down to a single loop.
-13. import aliases: `import emerge.platform.print as platformPrint`, `import emerge.std.HashMap as DefaultMutableMap`
-14. optimize reference counting; see [](refcounting optimizations.md)
+12. import aliases: `import emerge.platform.print as platformPrint`, `import emerge.std.HashMap as DefaultMutableMap`
+13. optimize reference counting; see [](refcounting optimizations.md)
     * for this, the logic to determine where reference counts are needed must move from the LLVM backend to
       the frontend; the frontend has the tools to deal with the complexity, the backend doesn't. Especially
       temporary values are BAD offenders
-15. ~~fix loophole in the typesystem: a type parameter could be bound to an `own` type
+14. ~~fix loophole in the typesystem: a type parameter could be bound to an `own` type
     (`Array.new::<own Foo>(20, Foo())`, `Box<own Foo>`, `fn g<T>(x: T) -> T` called with an `own`
     value), though generic code makes any number of references to a value of type `T`~~
     Type parameters are never bound to an `own` type now: it is an error as a type argument or in the bound of
@@ -145,24 +132,24 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * a variable declared without a type and initialized from such a call is `read`, not `const` as it is for an
       `own` initializer: `y = g(Foo())` is a `mut Foo` joined with the `const` of the declaration. The expected
       type only takes part in inference when the variable has a declared type
-16. optional parameters
+15. optional parameters
     * parameter with default value is optional
     * affects overload validation and resolution
     * default value should be evaluated on the caller side because it allows to keep the
       ABI calling conventions
       * as a consequence, only the initial declaration of a function can declare default values,
         overrides cannot
-17. Declaration-Site variance
+16. Declaration-Site variance
     * support declaration-site variance: `class Pair<out A, out B> { ... }`. Anticipated problems:
       * assignment to member vars that have a generic type referencing an in/out type parameter can only
         be assigned on construction -> must not be "var"
       * the code generated in the constructor for the assignment won't validate, precisely because it's
         not generally valid to assign to an out-variant/in-variant member var -> needs an exception
       * it was partially supported before; some test-cases are already present but disabled
-18. named arguments
+17. named arguments
     * allow to change the order of arguments? It's important to keep the evaluation order on the
       calling side to match the order of the arguments as passed, not as declared
-19. threading
+18. threading
     A big point with the explicit-mutability types is to simplify multithreading (though, the other
     big benefit of them is the assemble-then-return-as-const pattern). Avoiding the complexity of 
     having a `shared` mutability like D allows to infer some properties necessary for multithreading:
@@ -196,13 +183,13 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       other, which makes it thread-local (the LLVM backend emits globals as such), and `take` reads and sets it
       in separate steps. With threads the flag has to be one per process, and checking and setting it one atomic
       step; a constructor that throws has to release it again. See `UniqueClassCode` in the frontend.
-20. review which other predefined classes should be declared `: const Any`: `String`, `ReflectionBaseType`,
+19. review which other predefined classes should be declared `: const Any`: `String`, `ReflectionBaseType`,
     `StackTraceElement` and the boxes of the platform module (`S32Box`, ...) are never mutated after construction.
     Declaring them const changes what their fields read as and lets their values fit any mutability
-21. diagnostics about the static bound of a type variable show the other type variables in it, not their values:
+20. diagnostics about the static bound of a type variable show the other type variables in it, not their values:
     `b.ordered(Bad())` with `b: Box<Num>` and `fn ordered<T : Ord<in E>>` reports `Required: read Ord<in Var(E)>`
     instead of `read Ord<in Num>`
-22. a member function with type parameters of its own can't be overridden: findOverriddenFunctions compares the
+21. a member function with type parameters of its own can't be overridden: findOverriddenFunctions compares the
     parameter types by equality, and the type parameters of the override are never those of the overridden function
     ```
     interface Base {
@@ -214,10 +201,10 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     ```
     The type parameters would have to be matched up by position, their bounds compared, before comparing the
     parameter types. This is a usability problem, not a soundness one
-23. parentheses in type notation, to group: `(A & B)?`. Today a nullable intersection can only be written with every
+22. parentheses in type notation, to group: `(A & B)?`. Today a nullable intersection can only be written with every
     component nullable, `A? & U?`, from which ofComponents builds `(A & U)?`; that spelling hides that the components
     get narrowed (`U?` with `U : Any?` becomes the component `U!`)
-24. decorated member variables (`decorates value: T = init`) are rejected as not supported yet, as they weren't sound.
+23. decorated member variables (`decorates value: T = init`) are rejected as not supported yet, as they weren't sound.
     The constructor ties the mutability of the object, `_M` in its return type `own W & _M`, to that of each
     decorated value through a parameter typed `X & _M`, and reading a decorated member gives it the mutability of the
     object. Three things broke that:
@@ -234,19 +221,19 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 
     `_M` likely wants to be a mutability-only parameter rather than an intersection component. The tests in
     `ClassErrors` ("decorated members") and `DecoratorMutabilityTests` describe the intended behaviour
-25. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
+24. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
     slice's size, so the rest of the base array can be freed. `U64.toString` returns a slice of its 21-byte buffer,
     keeping the entire buffer alive for as long as the string lives
-26. various optimizations collected over time
+25. various optimizations collected over time
     * static dispatch for mixed-in functions when the concrete type of the mixed-in object is known
       at compile time
-27. runtime type information is allocated per call: a generic function calling another generic function with
+26. runtime type information is allocated per call: a generic function calling another generic function with
     a type argument that mentions its own type parameters (`Array<T>`, `T?`) builds `NamedType`/`TypeArgument`
     objects on every call (`lowerReifiedType` in the LLVM backend). Cache them per call site, or intern
     structurally equal types
-28. if interfaces ever get default method implementations, their type parameters need runtime type information
+27. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-29. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
+28. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
     freed twice (valgrind: invalid reads, writes and frees in the destructors):
     ```
     interface Source<T : const Any?> : const NonToken {
@@ -263,7 +250,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     ```
     The box held by `c.v` loses one reference too many; the same shape with a boxed `S32` has no invalid accesses
 
-30. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
+29. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
     the code after it:
     ```
     x: S32
@@ -277,7 +264,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     The joins after branches can leave such branches out per `EphemeralStateClass` (`joinsOnlyBranchesThatCompleteNormally`,
     built for the smart casts). `VariableInitialization` (and maybe other classes) could opt in, too; it changes
     existing analyses, so it needs its own tests.
-31. Diagnostic clarity
+30. Diagnostic clarity
     1. superfluous warning: given `Class X { y: S32 = 0 }`, `x: X?`, then `z: S32 = x.y ?: 1` produces two diagnostics:
        an error that `x` may be null: correct  
        a warning that `.y` is never null and thus the `?: 1` would be superfluous  

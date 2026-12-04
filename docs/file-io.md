@@ -1,14 +1,14 @@
 # File I/O
 
-File system access in the standard library: the API, why it is shaped by [tokens](tokens.md) the way it is, and how
+This file describes file system access through emerges standard library: the API, why it is shaped by [tokens](tokens.md) the way it is, and how
 the Linux platform implements it. This is the first version; what it leaves out is listed in
 [known gaps](#known-gaps) and [left for later](#left-for-later).
 
-`x86_64-pc-linux-gnu` is the only supported platform, so this document describes Linux only. The API itself is
+`x86_64-pc-linux-gnu` is the only supported platform as of writing, so this document describes Linux only. The API itself is
 meant to work on Windows and macOS as well; what those platforms need is collected in
 [file-io-windows-macos.md](file-io-windows-macos.md), and is out of scope for now.
 
-I/O is blocking (see [roadmap](../roadmap.md), item 2).
+I/O is blocking.
 
 ## The idea
 
@@ -479,8 +479,8 @@ In `emerge.platform` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.li
 |------------------------------------------------------------|-----------------------------------------------------------------------|
 | `ByteSource`, `ByteSink`, `Utf8PrintStream`                | `stdlib/std/io/bytes.em`                                              |
 | paths, errors, handle interfaces, convenience functions    | `stdlib/std/fs`                                                       |
-| `FileSystem` and the Linux implementations                 | `llvm-backend/src/main/emerge-platform-linux/fileSystem.em`          |
-| the standard streams                                       | `llvm-backend/src/main/emerge-platform-linux/standardStreams.em`      |
+| `FileSystem` and the Linux implementations                 | `../llvm-backend/src/main/emerge-platform-linux/FileSystem.em`          |
+| the standard streams                                       | `../llvm-backend/src/main/emerge-platform-linux/fd_streams.em`      |
 | the libc bindings                                          | `llvm-backend/src/main/emerge-linux-libc/files.em`, `errno.em`        |
 | declarations for the frontend                              | `backend-api/src/main/emerge/noop-backend-platform/FileSystem.em`     |
 
