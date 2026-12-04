@@ -4,6 +4,9 @@ import emerge.platform.{StandardOut, StandardIn, World, FileSystem}
 import emerge.std.io.PrintStream
 import emerge.std.fs.*
 
+// "f", then a byte that cannot start a UTF-8 sequence
+NOT_UTF8: Array<S8> = [102, -1]
+
 fn path(str: String) -> own RelativePath = RelativePath.parse(str)
 
 // the kind of a FileSystemException; any other throwable is a bug in the test, and propagates
@@ -17,7 +20,7 @@ fn kindOf(e: Throwable) -> String {
 fn describeEntry(entry: Entry) -> String = when entry {
     is FileReader -> "a regular file"
     is Directory -> "a directory"
-    is SymbolicLink -> "a symbolic link to " + entry.target()
+    is SymbolicLink -> "a symbolic link to " + entry.target().toDisplayString()
     is SpecialFile -> "a special file"
     else -> "BUG: none of the kinds"
 }
@@ -141,8 +144,8 @@ fn names(borrow log: mut PrintStream) {
 }
 
 fn symbolicLinks(borrow log: mut PrintStream, borrow root: mut Directory) {
-    root.createSymbolicLink(path("link"), "a.txt")
-    root.createSymbolicLink(path("sublink"), "sub")
+    root.createSymbolicLink(path("link"), LinkTarget.of("a.txt"))
+    root.createSymbolicLink(path("sublink"), LinkTarget.of("sub"))
     log.println("link: " + describeEntry(root.open(path("link"))))
     try {
         root.openForReading(path("link"))
@@ -162,6 +165,25 @@ fn symbolicLinks(borrow log: mut PrintStream, borrow root: mut Directory) {
     } catch e {
         log.println("a link as a directory: " + kindOf(e))
     }
+
+    // a target is stored as it is: it can point anywhere, and need not be UTF-8
+    root.createSymbolicLink(path("up"), LinkTarget.of("../outside"))
+    log.println("up: " + describeEntry(root.open(path("up"))))
+    notUtf8 = LinkTarget.ofBytes(NOT_UTF8)
+    root.createSymbolicLink(path("binary"), notUtf8)
+    binary = root.open(path("binary"))
+    if binary is SymbolicLink {
+        target = binary.target()
+        log.println("a target that isn't UTF-8: " + target.toDisplayString() + ", as a String: " + (target.toString() ?: "null") + ", read back unchanged: " + (target == notUtf8).toString())
+    }
+    try {
+        LinkTarget.of("")
+        log.println("BUG: an empty link target")
+    } catch e {
+        log.println("an empty link target: " + kindOf(e))
+    }
+    root.deleteFile(path("up"))
+    root.deleteFile(path("binary"))
     root.deleteFile(path("link"))
     root.deleteFile(path("sublink"))
     log.println("links deleted, a.txt is still " + root.readText(path("a.txt")))

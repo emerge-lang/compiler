@@ -23,6 +23,9 @@ link: a symbolic link to a.txt
 reading through a link: is a symbolic link
 a path through a link: is a symbolic link
 a link as a directory: is a symbolic link
+up: a symbolic link to ../outside
+a target that isn't UTF-8: f�, as a String: null, read back unchanged: true
+an empty link target: invalid name
 links deleted, a.txt is still short
 a.txt: a regular file
 sub: a directory
