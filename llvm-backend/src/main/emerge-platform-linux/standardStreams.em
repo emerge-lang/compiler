@@ -72,7 +72,7 @@ fn writeFully(fd: S32, data: read Array<S8>) {
             throw WriteFailedException(errno)
         }
 
-        set bufToWrite = bufToWrite.sliceOrPanic(writeResult.asUWord(), bufToWrite.size)
+        set bufToWrite = bufToWrite[writeResult.asUWord()..<$]
     }
 }
 
