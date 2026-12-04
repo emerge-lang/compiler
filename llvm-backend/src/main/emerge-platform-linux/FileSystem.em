@@ -6,24 +6,15 @@ import emerge.core.hash.HashState
 import emerge.ffi.c.addressOfFirst
 import emerge.linux.libc.*
 
-// The file system of the local OS: the authority over all files the process can reach. There is one, so there is
-// one instance of this class. Whoever takes it hands down the directories the rest of the program needs.
 export unique class FileSystem {
     export nothrow constructor {}
 
-    // [path] is a native path; a relative one is resolved against the working directory. Symbolic links in it are
-    // followed: whoever wrote it means what the OS makes of it.
-    // @throws FileSystemException NotADirectory if [path] names something other than a directory
     export fn directory(self: read _, path: String) -> read Directory = LinuxDirectory(openNativeDirectory(path))
-
-    // like [directory], as `mut`
     export fn directoryMut(self: mut _, path: String) -> own Directory = LinuxDirectory(openNativeDirectory(path))
 
     export fn workingDirectory(self: read _) -> read Directory = LinuxDirectory(openNativeDirectory("."))
-
     export fn workingDirectoryMut(self: mut _) -> own Directory = LinuxDirectory(openNativeDirectory("."))
 
-    // the native paths of the roots of the file system. Names, not facts, like Directory.entries
     export fn roots(self: read _) -> own Array<String> = Array.new::<String>(1, "/")
 }
 
@@ -553,12 +544,8 @@ private fn nativePathToC(path: String) -> own Array<S8> {
     return cString(path.utf8Data)
 }
 
-private fn isDotOrDotDot(borrow buffer: read Array<S8>, start: UWord, end: UWord) -> Bool {
-    if end == start + 1 {
-        return buffer[start] == 46
-    }
-    if end == start + 2 {
-        return buffer[start] == 46 and buffer[start + 1] == 46
-    }
-    return false
+private fn isDotOrDotDot(borrow buffer: read Array<S8>, start: UWord, end: UWord) -> Bool = when end - start {
+    1 -> buffer[start] == 46
+    2 -> buffer[start] == 46 and buffer[start + 1] == 46
+    else -> false
 }
