@@ -2,28 +2,40 @@ package emerge.std.fs
 
 import emerge.std.io.IOException
 
-// nothing has the name
+// resolving a name to a file or directly yielded no results
 export atom NotFound
-// something has the name already
+
+// a file or directly with the given name already exists
 export atom AlreadyExists
+
 export atom PermissionDenied
+
 // a directory was required, something else has the name
 export atom NotADirectory
+
 // something other than a directory was required, a directory has the name
 export atom IsADirectory
+
 // a regular file was required, something else has the name (a FIFO, a socket, a device)
 export atom NotARegularFile
+
 // a symbolic link has the name; Directory never follows one
 export atom IsASymbolicLink
+
 export atom DirectoryNotEmpty
+
 // the directory a handle refers to was deleted; nothing can be created in it
 export atom DirectoryRemoved
+
 // the operation would have to move something across file systems, or between implementations of Directory
 export atom CrossDevice
+
 // the name or path is not allowed, or not valid on this platform
 export atom InvalidName
+
 // the implementation of Directory cannot do the operation in one step, or not at all
 export atom Unsupported
+
 export atom Other
 
 export typealias FileSystemErrorKind = NotFound | AlreadyExists | PermissionDenied
