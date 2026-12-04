@@ -3,7 +3,7 @@ package emerge.platform
 import emerge.std.fs.*
 import emerge.std.collections.ArrayList
 import emerge.core.hash.HashState
-import emerge.ffi.c.addressOfFirst
+import emerge.ffi.c.{addressOfFirst, CString, EmbeddedNulException}
 import emerge.linux.libc.*
 
 export unique class FileSystem {
@@ -32,7 +32,7 @@ token class LinuxDirectory : Directory {
     override fn entries(self: read _) -> own Array<PathComponent> {
         // a description of its own, so that the position in the directory starts at the beginning, and doesn't
         // change that of other listings
-        listing = Descriptor(openNamed(self.fd, DOT_C, O_RDONLY | O_DIRECTORY | O_CLOEXEC, "."))
+        listing = Descriptor(openNamed(self.fd, CURRENT_DIRECTORY, O_RDONLY | O_DIRECTORY | O_CLOEXEC, "."))
         names: mut _ = ArrayList::<PathComponent>()
         buffer: mut _ = Array.new::<S8>(32768, 0 as S8)
         while true {
@@ -108,7 +108,7 @@ token class LinuxDirectory : Directory {
 
     override fn createDirectory(self: mut _, path: RelativePath) -> own Directory {
         parent = walkToParent(self.fd, path)
-        if mkdirat(parent.fd, parent.name.addressOfFirst(), NEW_DIRECTORY_MODE) != 0 {
+        if mkdirat(parent.fd, parent.name.pointer, NEW_DIRECTORY_MODE) != 0 {
             throw errorAt(getErrno(), parent, path)
         }
         return LinuxDirectory(openLast(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, NO_MODE, path))
@@ -116,22 +116,22 @@ token class LinuxDirectory : Directory {
 
     override fn createSymbolicLink(self: mut _, path: RelativePath, target: LinkTarget) {
         parent = walkToParent(self.fd, path)
-        cTarget = cString(target.bytes)
-        if symlinkat(cTarget.addressOfFirst(), parent.fd, parent.name.addressOfFirst()) != 0 {
+        cTarget = CString.of(target.bytes)
+        if symlinkat(cTarget.pointer, parent.fd, parent.name.pointer) != 0 {
             throw errorAt(getErrno(), parent, path)
         }
     }
 
     override fn deleteFile(self: mut _, path: RelativePath) {
         parent = walkToParent(self.fd, path)
-        if unlinkat(parent.fd, parent.name.addressOfFirst(), 0) != 0 {
+        if unlinkat(parent.fd, parent.name.pointer, 0) != 0 {
             throw errorAt(getErrno(), parent, path)
         }
     }
 
     override fn deleteDirectory(self: mut _, path: RelativePath) {
         parent = walkToParent(self.fd, path)
-        if unlinkat(parent.fd, parent.name.addressOfFirst(), AT_REMOVEDIR) != 0 {
+        if unlinkat(parent.fd, parent.name.pointer, AT_REMOVEDIR) != 0 {
             throw errorAt(getErrno(), parent, path)
         }
     }
@@ -261,7 +261,7 @@ token class LinuxSymbolicLink : SymbolicLink {
     // @return the number of bytes of the target written to [buffer], at most its size
     private fn readTargetInto(self: read _, borrow buffer: mut Array<S8>) -> UWord {
         // with an empty path, readlinkat reads the link the descriptor refers to
-        length = readlinkat(self.fd, EMPTY_C.addressOfFirst(), buffer.addressOfFirst(), buffer.size)
+        length = readlinkat(self.fd, EMPTY_PATH.pointer, buffer.addressOfFirst(), buffer.size)
         if length < 0 {
             throw fileSystemError(getErrno(), "")
         }
@@ -326,13 +326,12 @@ token class Descriptor {
     }
 }
 
-// the directory that holds the last component of a path, and that component as a C string
+// the directory that holds the last component of a path, and that component
 token class ParentDirectory {
     fd: S32 = init
     // whether this has to close [fd]
     owned: Bool = init
-    // NUL-terminated
-    name: Array<S8> = init
+    name: CString = init
 
     destructor {
         if self.owned {
@@ -344,15 +343,16 @@ token class ParentDirectory {
 private NO_MODE: U32 = 0
 private NEW_FILE_MODE: U32 = 438       // 0666, before the umask
 private NEW_DIRECTORY_MODE: U32 = 511  // 0777, before the umask
-private DOT_C: Array<S8> = [46, 0]
-private EMPTY_C: Array<S8> = [0]
+private CURRENT_DIRECTORY: CString = CString.of(".")
+// with it, a *at call acts on the descriptor itself
+private EMPTY_PATH: CString = CString.of("")
 
 // opens the directories along [path] below [directoryFd], one component at a time, without following symbolic links
 private fn walkToParent(directoryFd: S32, path: RelativePath) -> mut ParentDirectory {
-    var parent: mut ParentDirectory = ParentDirectory(directoryFd, false, cString(path.components[0].bytes))
+    var parent: mut ParentDirectory = ParentDirectory(directoryFd, false, CString.of(path.components[0].bytes))
     foreach index in 1..<path.components.size {
         next = openLast(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, NO_MODE, path)
-        set parent = ParentDirectory(next, true, cString(path.components[index].bytes))
+        set parent = ParentDirectory(next, true, CString.of(path.components[index].bytes))
     }
     return parent
 }
@@ -383,8 +383,8 @@ private fn openEntry(directoryFd: S32, path: RelativePath) -> EntryMut {
 // opens the object that the O_PATH descriptor [handle] refers to again, with [flags], through /proc/self/fd, which
 // does not look up the name again. Without /proc, it opens the name and checks that it found the same object.
 private fn reopen(borrow handle: read Descriptor, borrow status: read FileStatus, flags: S32, borrow parent: read ParentDirectory, path: RelativePath) -> S32 {
-    procPath = nativePathToC("/proc/self/fd/" + handle.fd.toString())
-    fd = openat(AT_FDCWD, procPath.addressOfFirst(), flags, 0)
+    procPath = CString.of("/proc/self/fd/" + handle.fd.toString())
+    fd = openat(AT_FDCWD, procPath.pointer, flags, 0)
     if fd >= 0 {
         return fd
     }
@@ -404,15 +404,15 @@ private fn reopen(borrow handle: read Descriptor, borrow status: read FileStatus
 
 // opens the last component of the path that [parent] was opened for
 private fn openLast(borrow parent: read ParentDirectory, flags: S32, mode: U32, path: RelativePath) -> S32 {
-    fd = openat(parent.fd, parent.name.addressOfFirst(), flags, mode)
+    fd = openat(parent.fd, parent.name.pointer, flags, mode)
     if fd < 0 {
         throw errorAt(getErrno(), parent, path)
     }
     return fd
 }
 
-private fn openNamed(directoryFd: S32, borrow cName: read Array<S8>, flags: S32, pathForMessages: String) -> S32 {
-    fd = openat(directoryFd, cName.addressOfFirst(), flags, 0)
+private fn openNamed(directoryFd: S32, name: CString, flags: S32, pathForMessages: String) -> S32 {
+    fd = openat(directoryFd, name.pointer, flags, 0)
     if fd < 0 {
         throw fileSystemError(getErrno(), pathForMessages)
     }
@@ -420,15 +420,14 @@ private fn openNamed(directoryFd: S32, borrow cName: read Array<S8>, flags: S32,
 }
 
 private fn openNativeDirectory(path: String) -> S32 {
-    cPath = nativePathToC(path)
-    return openNamed(AT_FDCWD, cPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC, path)
+    return openNamed(AT_FDCWD, nativePath(path), O_RDONLY | O_DIRECTORY | O_CLOEXEC, path)
 }
 
 private fn renameBetween(fromDirectoryFd: S32, from: RelativePath, toDirectoryFd: S32, to: RelativePath, mode: RenameMode) {
     fromParent = walkToParent(fromDirectoryFd, from)
     toParent = walkToParent(toDirectoryFd, to)
     flags: U32 = if mode is FailIfExists RENAME_NOREPLACE else 0
-    if renameat2(fromParent.fd, fromParent.name.addressOfFirst(), toParent.fd, toParent.name.addressOfFirst(), flags) != 0 {
+    if renameat2(fromParent.fd, fromParent.name.pointer, toParent.fd, toParent.name.pointer, flags) != 0 {
         errno = getErrno()
         if errno == ENOENT {
             throw errorAt(errno, fromParent, from)
@@ -488,7 +487,7 @@ private fn errorAt(errno: S32, borrow parent: read ParentDirectory, path: Relati
 // it can be wrong.
 private nothrow fn isSymbolicLinkAt(borrow parent: read ParentDirectory) -> Bool {
     buffer: mut _ = Array.new::<U64>(STAT_SIZE_IN_WORDS, 0 as U64)
-    if fstatat(parent.fd, parent.name.addressOfFirst(), buffer.addressOfFirst(), AT_SYMLINK_NOFOLLOW) != 0 {
+    if fstatat(parent.fd, parent.name.pointer, buffer.addressOfFirst(), AT_SYMLINK_NOFOLLOW) != 0 {
         return false
     }
     return buffer.getOrPanic(3) & S_IFMT == S_IFLNK
@@ -502,7 +501,7 @@ private nothrow fn isRemoved(fd: S32) -> Bool {
         return true
     }
 
-    listing = openat(fd, DOT_C.addressOfFirst(), O_RDONLY | O_DIRECTORY | O_CLOEXEC, NO_MODE)
+    listing = openat(fd, CURRENT_DIRECTORY.pointer, O_RDONLY | O_DIRECTORY | O_CLOEXEC, NO_MODE)
     if listing < 0 {
         return false
     }
@@ -531,21 +530,16 @@ private fn fileSystemError(errno: S32, path: String) -> own FileSystemException 
     return FileSystemException(kind, path, "errno " + errno.toString())
 }
 
-// [bytes] and a NUL
-private fn cString(borrow bytes: read Array<S8>) -> own Array<S8> {
-    result: own _ = Array.new::<S8>(bytes.size + 1, 0 as S8)
-    Array.copy(bytes, 0, result, 0, bytes.size)
-    return result
-}
-
 // @throws FileSystemException InvalidName if [path] contains NUL
-private fn nativePathToC(path: String) -> own Array<S8> {
-    foreach byte in path.utf8Data {
-        if byte == 0 {
+private fn nativePath(path: String) -> own CString {
+    try {
+        return CString.of(path)
+    } catch e {
+        if e is EmbeddedNulException {
             throw FileSystemException(InvalidName, path, "a path cannot contain NUL")
         }
+        throw e
     }
-    return cString(path.utf8Data)
 }
 
 private fn isDotOrDotDot(borrow buffer: read Array<S8>, start: UWord, end: UWord) -> Bool = when end - start {
