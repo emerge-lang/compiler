@@ -22,6 +22,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       adds async task orchestration, it will be either full-blown coroutines (all code is a coroutine, like in go)
       or futures. Futures is a major rewrite of emerge code anyhow, but changing blocking IO to coroutine IO is transparent
       to the emerge code.
+      * files: a first version is in, see [docs/file-io.md](docs/file-io.md)
 3. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 4. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
