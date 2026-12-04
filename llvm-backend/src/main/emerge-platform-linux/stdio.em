@@ -2,6 +2,7 @@ package emerge.platform
 
 import emerge.linux.libc.write
 import emerge.ffi.c.addressOfFirst
+import emerge.std.io.{ByteSource, PrintStream}
 
 FD_STDIN: S32 = 0
 FD_STDOUT: S32 = 1
