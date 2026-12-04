@@ -1,0 +1,54 @@
+line: hello
+line: world
+CreateNew on an existing file: already exists
+lines after Append: 3, the last is again
+after Truncate: short
+current size: 5
+reading after close: file system error
+read back 10000 bytes
+through a path: in sub
+through the handle: in sub
+entries: 2, a.txt: true, sub: true
+a missing file: not found
+below a missing directory: not found
+a directory for reading: is a directory
+a file as a directory: not a directory
+through a file: not a directory
+after a rename of the directory: followed the rename
+creating in a removed directory: the directory was removed
+'..': invalid name
+an absolute path: invalid name
+'a//./b/' is a/b
+link: a symbolic link to a.txt
+reading through a link: is a symbolic link
+a path through a link: is a symbolic link
+a link as a directory: is a symbolic link
+up: a symbolic link to ../outside
+a target that isn't UTF-8: f�, as a String: null, read back unchanged: true
+an empty link target: invalid name
+links deleted, a.txt is still short
+a.txt: a regular file
+sub: a directory
+/dev/null: a special file
+the same file twice: true
+two files: false
+a directory opened twice: true
+renamed: short
+FailIfExists onto a file: already exists
+replaced: d
+renaming a missing file: not found
+moved: d
+deleting a directory that isn't empty: directory not empty
+deleting a directory as a file: is a directory
+deleting a file as a directory: not a directory
+written atomically: second
+entries of sub: 3
+copied: second, the original is gone: true
+through a read directory: second
+a native path to a file: not a directory
+a missing native path: not found
+a native path with NUL: invalid name
+roots: /
+all descriptors closed: true
+after deleteTree: not found
+read 0 bytes from standard input

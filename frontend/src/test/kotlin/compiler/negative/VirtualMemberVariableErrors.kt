@@ -206,6 +206,44 @@ class VirtualMemberVariableErrors : FreeSpec({
                             it.accessor.name.value shouldBe "bla"
                         }
                 }
+
+                "explicitly declared const on a class that isn't const" {
+                    validateModule("""
+                        class C {
+                            get fn bla(self: const _) -> S32 = 1
+                        }
+                    """.trimIndent())
+                        .shouldFind<AccessorContractViolationDiagnostic> {
+                            it.accessor.name.value shouldBe "bla"
+                        }
+                }
+            }
+
+            "on a const class, self is const, and usable through any reference" - {
+                "declared const by itself" {
+                    validateModule("""
+                        class C : const Any {
+                            x: S32 = init
+                            get fn doubled(self) -> S32 = self.x * 2
+                            get fn tripled(self: read _) -> S32 = self.x * 3
+                        }
+                        fn useRead(c: read C) -> S32 = c.doubled + c.tripled
+                        fn useConst(c: const C) -> S32 = c.doubled
+                    """.trimIndent())
+                        .shouldHaveNoDiagnostics()
+                }
+
+                "const through a supertype" {
+                    validateModule("""
+                        interface Frozen : const Any {}
+                        class C : Frozen {
+                            x: S32 = init
+                            get fn doubled(self) -> S32 = self.x * 2
+                        }
+                        fn use(c: read C) -> S32 = c.doubled
+                    """.trimIndent())
+                        .shouldHaveNoDiagnostics()
+                }
             }
 
             "self argument must be borrowed" {

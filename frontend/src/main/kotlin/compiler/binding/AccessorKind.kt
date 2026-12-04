@@ -44,8 +44,9 @@ sealed interface AccessorKind {
                 }
 
                 parameters.declaredReceiver?.let { receiverParam ->
-                    receiverParam.typeAtDeclarationTime?.mutability?.let { receiverMutability ->
-                        if (receiverMutability != TypeMutability.READONLY) {
+                    receiverParam.typeAtDeclarationTime?.let { receiverType ->
+                        val receiverMutability = receiverType.mutability
+                        if (receiverMutability != TypeMutability.READONLY && !receiverType.isOfConstClass) {
                             diagnosis.accessorContractViolation(
                                 declaration,
                                 "Getters must act on ${TypeMutability.READONLY.keyword.text} objects, this one expects a ${receiverMutability.keyword.text} object",

@@ -18,3 +18,16 @@ export EPIPE = 32
 export external(C, "__errno_location") nothrow fn errnoLocation() -> CPointer<S32>
 
 export nothrow fn getErrno() -> S32 = errnoLocation().pointed
+
+export ENOENT: S32 = 2
+export ENXIO: S32 = 6
+export EACCES: S32 = 13
+export EEXIST: S32 = 17
+export EXDEV: S32 = 18
+export ENOTDIR: S32 = 20
+export EISDIR: S32 = 21
+export EROFS: S32 = 30
+export ENAMETOOLONG: S32 = 36
+export ENOTEMPTY: S32 = 39
+export ELOOP: S32 = 40
+export EOPNOTSUPP: S32 = 95
