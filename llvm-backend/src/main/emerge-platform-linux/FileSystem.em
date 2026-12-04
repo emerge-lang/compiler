@@ -114,9 +114,9 @@ token class LinuxDirectory : Directory {
         return LinuxDirectory(openLast(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, NO_MODE, path))
     }
 
-    override fn createSymbolicLink(self: mut _, path: RelativePath, target: String) {
+    override fn createSymbolicLink(self: mut _, path: RelativePath, target: LinkTarget) {
         parent = walkToParent(self.fd, path)
-        cTarget = nativePathToC(target)
+        cTarget = cString(target.bytes)
         if symlinkat(cTarget.addressOfFirst(), parent.fd, parent.name.addressOfFirst()) != 0 {
             throw errorAt(getErrno(), parent, path)
         }
@@ -245,23 +245,27 @@ token class LinuxSymbolicLink : SymbolicLink {
 
     override fn identity(self: read _) -> FileIdentity = statusOf(self.fd, "").identity()
 
-    override fn target(self: read _) -> String {
+    override fn target(self: read _) -> LinkTarget {
         var buffer: mut Array<S8> = Array.new::<S8>(256, 0 as S8)
-        while true {
-            // with an empty path, readlinkat reads the link the descriptor refers to
-            length = readlinkat(self.fd, EMPTY_C.addressOfFirst(), buffer.addressOfFirst(), buffer.size)
-            if length < 0 {
-                throw fileSystemError(getErrno(), "")
-            }
-            if length.asUWord() < buffer.size {
-                target: own _ = Array.new::<S8>(length.asUWord(), 0 as S8)
-                Array.copy(buffer, 0, target, 0, length.asUWord())
-                return String.fromUtf8(target)
-            }
-            // the target may have been cut off
+        var length = self.readTargetInto(buffer)
+        // a target that fills the buffer may have been cut off
+        while length == buffer.size {
             set buffer = Array.new::<S8>(buffer.size * 2, 0 as S8)
+            set length = self.readTargetInto(buffer)
         }
-        return ""
+        target: own _ = Array.new::<S8>(length, 0 as S8)
+        Array.copy(buffer, 0, target, 0, length)
+        return LinkTarget.ofBytes(target)
+    }
+
+    // @return the number of bytes of the target written to [buffer], at most its size
+    private fn readTargetInto(self: read _, borrow buffer: mut Array<S8>) -> UWord {
+        // with an empty path, readlinkat reads the link the descriptor refers to
+        length = readlinkat(self.fd, EMPTY_C.addressOfFirst(), buffer.addressOfFirst(), buffer.size)
+        if length < 0 {
+            throw fileSystemError(getErrno(), "")
+        }
+        return length.asUWord()
     }
 }
 

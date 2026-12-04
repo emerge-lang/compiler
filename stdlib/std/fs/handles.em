@@ -34,7 +34,7 @@ export typealias EntryMut = own FileReader | own Directory | own SymbolicLink | 
 //   with IsASymbolicLink.
 // * nothing answers a question about a name: facts come from handles.
 // * an operation is done in one step, or not at all: what an implementation cannot do in one step throws
-//   Unsupported, and is never emulated with several.
+//   Unsupported, and is never emulated.
 // Every operation throws a FileSystemException for what went wrong with the objects, and may throw other
 // IOExceptions for what went wrong on the way to them.
 export token interface Directory {
@@ -67,8 +67,8 @@ export token interface Directory {
     // @return a handle to it
     export fn createDirectory(self: mut _, path: RelativePath) -> own Directory
 
-    // creates a symbolic link at [path] that points to [target]
-    export fn createSymbolicLink(self: mut _, path: RelativePath, target: String)
+    // creates a symbolic link at [path] that points to [target]. The target is stored as it is, and not resolved.
+    export fn createSymbolicLink(self: mut _, path: RelativePath, target: LinkTarget)
 
     // removes the name [path] of a file, a symbolic link or a special file
     // @throws FileSystemException IsADirectory if [path] names a directory
@@ -85,7 +85,7 @@ export token interface Directory {
     // @throws FileSystemException CrossDevice if [target] is on another file system, or of another implementation
     export fn moveTo(self: mut _, from: RelativePath, borrow target: mut Directory, to: RelativePath, mode: RenameMode)
 
-    // makes the changes to this directory durable: creating, deleting and renaming names in it
+    // makes the changes to this directory durable. That is: creating, deleting and renaming names in it
     export fn sync(self: mut _)
 }
 
@@ -120,7 +120,7 @@ export token interface SymbolicLink {
     export fn identity(self: read _) -> FileIdentity
 
     // the path the link points to, read through the handle and not by name again
-    export fn target(self: read _) -> String
+    export fn target(self: read _) -> LinkTarget
 }
 
 // a FIFO, a socket or a device: it can be told apart, and nothing else

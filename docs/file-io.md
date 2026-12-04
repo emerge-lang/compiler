@@ -76,6 +76,16 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
     export get fn fileName(self) -> PathComponent       // the last component
     export fn toString(self) -> String                  // for messages
 }
+
+// what a symbolic link points to, as the platform stores it: any path, absolute or relative, ".." included
+export class LinkTarget : const NonToken & Equatable<LinkTarget> & Hashable {
+    export bytes: const Array<S8> = init
+
+    export fn of(target: String) -> own LinkTarget     // rejects "" and NUL
+    export fn ofBytes(bytes: const Array<S8>) -> own LinkTarget
+    export fn toString(self) -> String?                 // null if the target is not valid UTF-8
+    export fn toDisplayString(self) -> String
+}
 ```
 
 `parse` leaves out empty components and `.`: `"a//./b/"` is `a/b`. A path without any component is rejected with
@@ -83,6 +93,10 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
 
 `PathComponent` exists because a `String` is valid UTF-8 and a file name on Linux need not be. Listing a directory
 must not fail on a name that is no `String`, and the name has to be usable to open the file.
+
+`LinkTarget` exists for the same reason: reading a link must not fail on a target that is no `String`, and copying
+a link has to create the same target. It is no `RelativePath`, as a target can be absolute or lead upwards
+(`../shared/config`). Nothing in the API resolves a target, so it cannot lead out of a directory either.
 
 `..` is rejected instead of being resolved lexically: `a/..` is not the directory `a` is in if `a` is a symbolic link,
 and resolving it on the file system could leave the directory.
@@ -134,7 +148,7 @@ export token interface Directory {
     export fn subdirectoryMut(self: mut _, path: RelativePath) -> own Directory
     export fn openForWriting(self: mut _, path: RelativePath, mode: WriteMode) -> own FileWriter
     export fn createDirectory(self: mut _, path: RelativePath) -> own Directory
-    export fn createSymbolicLink(self: mut _, path: RelativePath, target: String)
+    export fn createSymbolicLink(self: mut _, path: RelativePath, target: LinkTarget)
     export fn deleteFile(self: mut _, path: RelativePath)       // also removes symbolic links and special files
     export fn deleteDirectory(self: mut _, path: RelativePath)  // only an empty one
     export fn rename(self: mut _, from: RelativePath, to: RelativePath, mode: RenameMode)
@@ -227,7 +241,7 @@ export token interface FileWriter : ByteSink {
 
 export token interface SymbolicLink {
     export fn identity(self: read _) -> FileIdentity
-    export fn target(self: read _) -> String         // read through the handle, not the name
+    export fn target(self: read _) -> LinkTarget     // read through the handle, not the name
 }
 
 // a FIFO, a socket or a device: it can be told apart, and nothing else
@@ -504,8 +518,6 @@ Accepted for the first version:
   explicitly might be worth it.
 * **`entries()` reads all names into memory**, see [directories](#directories).
 * **A `when` over an `Entry` needs an `else` branch**, see [directories](#directories).
-* **A symbolic link's target has to be valid UTF-8**: `target()` returns a `String`, and throws
-  `InvalidUtf8Exception` otherwise.
 * **`writeAtomically` leaves its temporary file behind if the process dies** before the rename. The next call picks
   another name.
 

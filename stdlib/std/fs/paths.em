@@ -26,16 +26,7 @@ export class PathComponent : const NonToken & Equatable<PathComponent> & Hashabl
     }
 
     // @return the name, or null if it isn't valid UTF-8
-    export fn toString(self) -> String? {
-        try {
-            return String.fromUtf8(self.bytes)
-        } catch e {
-            if e is InvalidUtf8Exception {
-                return null
-            }
-            throw e
-        }
-    }
+    export fn toString(self) -> String? = utf8OrNull(self.bytes)
 
     // @return the name, with every byte sequence that isn't valid UTF-8 replaced by U+FFFD; for messages
     export fn toDisplayString(self) -> String = displayBytes(self.bytes)
@@ -43,10 +34,46 @@ export class PathComponent : const NonToken & Equatable<PathComponent> & Hashabl
     export override operator fn equals(self, borrow other: read PathComponent) -> Bool = bytesEqual(self.bytes, other.bytes)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
-        foreach byte in self.bytes {
-            state.addRaw(byte.asU8().toUWord())
+        hashBytes(self.bytes, state)
+    }
+}
+
+// What a symbolic link points to, as the platform stores it: the raw bytes on Linux. It need not be valid UTF-8,
+// and can be any path, absolute or relative, ".." included: nothing in this package resolves it, so it cannot lead
+// out of a directory.
+export class LinkTarget : const NonToken & Equatable<LinkTarget> & Hashable {
+    // the target as the platform stores it; never empty, and never contains NUL
+    export bytes: const Array<S8> = init
+
+    private nothrow constructor {}
+
+    // @throws FileSystemException InvalidName for "" and targets that contain NUL
+    export fn of(target: String) -> own LinkTarget = LinkTarget.ofBytes(target.utf8Data)
+
+    // for implementations of Directory, which get targets from the platform
+    // @throws FileSystemException InvalidName, see [of]
+    export fn ofBytes(bytes: const Array<S8>) -> own LinkTarget {
+        if bytes.size == 0 {
+            throw FileSystemException(InvalidName, "", "a link target cannot be empty")
         }
-        state.addRaw(self.bytes.size)
+        foreach byte in bytes {
+            if byte == 0 {
+                throw FileSystemException(InvalidName, displayBytes(bytes), "a link target cannot contain NUL")
+            }
+        }
+        return LinkTarget(bytes)
+    }
+
+    // @return the target, or null if it isn't valid UTF-8
+    export fn toString(self) -> String? = utf8OrNull(self.bytes)
+
+    // @return the target, with every byte sequence that isn't valid UTF-8 replaced by U+FFFD; for messages
+    export fn toDisplayString(self) -> String = displayBytes(self.bytes)
+
+    export override operator fn equals(self, borrow other: read LinkTarget) -> Bool = bytesEqual(self.bytes, other.bytes)
+
+    export override fn hashInto(self, borrow state: mut HashState<*>) {
+        hashBytes(self.bytes, state)
     }
 }
 
@@ -187,6 +214,25 @@ private fn bytesEqual(borrow a: read Array<S8>, borrow b: read Array<S8>) -> Boo
         set index = index + 1
     }
     return true
+}
+
+// @return [bytes] as a String, or null if they aren't valid UTF-8
+private fn utf8OrNull(bytes: const Array<S8>) -> String? {
+    try {
+        return String.fromUtf8(bytes)
+    } catch e {
+        if e is InvalidUtf8Exception {
+            return null
+        }
+        throw e
+    }
+}
+
+private fn hashBytes(bytes: const Array<S8>, borrow state: mut HashState<*>) {
+    foreach byte in bytes {
+        state.addRaw(byte.asU8().toUWord())
+    }
+    state.addRaw(bytes.size)
 }
 
 // [bytes] as a String, with every byte sequence that isn't valid UTF-8 replaced by U+FFFD
