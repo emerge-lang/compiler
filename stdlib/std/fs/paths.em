@@ -71,7 +71,7 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
         var index: UWord = 0
         while index <= bytes.size {
             if index == bytes.size or bytes[index] == SLASH {
-                part = bytes.slice(start, index)
+                part = bytes[start..<index]
                 if part.size > 0 and not isSingleDot(part) {
                     if isDoubleDot(part) {
                         throw FileSystemException(InvalidName, str, "'..' can lead out of the directory")
@@ -108,14 +108,14 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
     export operator fn divideBy(self, other: String) -> own RelativePath = self.divideBy(RelativePath.parse(other))
 
     // @return the path without the last component, or null if this has only one
-    export fn parent(self) -> RelativePath? {
+    export get fn parent(self) -> RelativePath? {
         if self.components.size == 1 {
             return null
         }
-        return RelativePath(self.components.slice(0, self.components.size - 1))
+        return RelativePath(self.components[0..<$ - 1])
     }
 
-    export fn fileName(self) -> PathComponent = self.components[self.components.size - 1]
+    export get fn fileName(self) -> PathComponent = self.components[$ - 1]
 
     // the components joined with "/", see [PathComponent.toDisplayString]; for messages
     export fn toString(self) -> String {

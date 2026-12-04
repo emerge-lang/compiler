@@ -72,15 +72,14 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
     export fn of(name: PathComponent) -> own RelativePath
     export operator fn divideBy(self, other: String) -> own RelativePath        // base / "day1.txt"
     export operator fn divideBy(self, other: RelativePath) -> own RelativePath
-    export fn parent(self) -> RelativePath?             // null for a single component
-    export fn fileName(self) -> PathComponent           // the last component
+    export get fn parent(self) -> RelativePath?         // null for a single component
+    export get fn fileName(self) -> PathComponent       // the last component
     export fn toString(self) -> String                  // for messages
 }
 ```
 
 `parse` leaves out empty components and `.`: `"a//./b/"` is `a/b`. A path without any component is rejected with
-`InvalidName`, as is one that starts with `/` or contains `..` or NUL. `parent` and `fileName` are functions, not
-getters: the classes are always `const`, and a getter has to take its object as `read`.
+`InvalidName`, as is one that starts with `/` or contains `..` or NUL.
 
 `PathComponent` exists because a `String` is valid UTF-8 and a file name on Linux need not be. Listing a directory
 must not fail on a name that is no `String`, and the name has to be usable to open the file.

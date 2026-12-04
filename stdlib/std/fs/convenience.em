@@ -14,7 +14,7 @@ export fn readBytes(self: read Directory, path: RelativePath) -> own Array<S8> {
             Array.copy(buffer, 0, bigger, 0, length)
             set buffer = bigger
         }
-        nRead = reader.readInto(buffer.slice(length, buffer.size))
+        nRead = reader.readInto(buffer[length..<$])
         if nRead == 0 {
             break
         }
@@ -45,13 +45,13 @@ export fn readLines(self: read Directory, path: RelativePath) -> own Array<Strin
             if lineEnd > lineStart and bytes[lineEnd - 1] == CARRIAGE_RETURN {
                 set lineEnd = lineEnd - 1
             }
-            lines.append(String.fromUtf8(bytes.slice(lineStart, lineEnd)))
+            lines.append(String.fromUtf8(bytes[lineStart..<lineEnd]))
             set lineStart = index + 1
         }
         set index = index + 1
     }
     if lineStart < bytes.size {
-        lines.append(String.fromUtf8(bytes.slice(lineStart, bytes.size)))
+        lines.append(String.fromUtf8(bytes[lineStart..<$]))
     }
     return lines.copyToArray()
 }
@@ -72,11 +72,11 @@ export fn writeText(self: mut Directory, path: RelativePath, text: String, mode:
 // content or the new one, never a part. It writes to a new file next to it, makes that durable and renames it over
 // [path].
 export fn writeAtomically(self: mut Directory, path: RelativePath, data: read Array<S8>) {
-    parentPath = path.parent()
+    parentPath = path.parent
     if isNull(parentPath) {
-        writeAtomicallyIn(self, path.fileName(), data)
+        writeAtomicallyIn(self, path.fileName, data)
     } else {
-        writeAtomicallyIn(self.subdirectoryMut(parentPath), path.fileName(), data)
+        writeAtomicallyIn(self.subdirectoryMut(parentPath), path.fileName, data)
     }
 }
 
@@ -137,7 +137,7 @@ export fn moveByCopying(self: mut Directory, from: RelativePath, borrow target: 
         if nRead == 0 {
             break
         }
-        writer.write(buffer.slice(0, nRead))
+        writer.write(buffer[0..<nRead])
     }
     writer.sync()
     writer.close()
