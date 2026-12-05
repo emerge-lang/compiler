@@ -3,7 +3,7 @@ package emerge.platform
 import emerge.std.fs.*
 import emerge.std.collections.ArrayList
 import emerge.core.hash.HashState
-import emerge.ffi.c.{addressOfFirst, CString, EmbeddedNulException}
+import emerge.ffi.c.{addressOfFirst, CString, EmbeddedNullByteException}
 import emerge.linux.libc.*
 
 export unique class FileSystem {
@@ -535,7 +535,7 @@ private fn nativePath(path: String) -> own CString {
     try {
         return CString.of(path)
     } catch e {
-        if e is EmbeddedNulException {
+        if e is EmbeddedNullByteException {
             throw FileSystemException(InvalidName, path, "a path cannot contain NUL")
         }
         throw e
