@@ -76,12 +76,17 @@ fn getContinuationBits(borrow data: Array<S8>, codepointIndex: UWord, offset: UW
     return (byte & 0b00111111).asU8().toU32()
 }
 
-export fn rejectInvalidUtf8(borrow bytes: Array<S8>) {
+// @return the number of codepoints in [bytes]
+// @throws InvalidUtf8Exception if [bytes] is not valid UTF-8
+export fn countCodepoints(borrow bytes: Array<S8>) -> UWord {
+    var nCodepoints: UWord = 0
     var index = 0 as UWord
     while index < bytes.size {
         codepointAndNextIndex = getNextCodepointAt(bytes, index)
+        set nCodepoints = nCodepoints + 1
         set index = codepointAndNextIndex.second ?: break
     }
+    return nCodepoints
 }
 
 export class InvalidUtf8Exception : Throwable {

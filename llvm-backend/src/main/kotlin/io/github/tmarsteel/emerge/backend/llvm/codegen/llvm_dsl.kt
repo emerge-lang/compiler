@@ -16,7 +16,9 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeS8ArrayType
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeUWordType
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.buildConstantSliceOf
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.fieldOfMemberVariable
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.staticReifiedType
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.uWord
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmThreadLocalMode
 
@@ -28,8 +30,11 @@ internal fun EmergeLlvmContext.emergeStringLiteral(utf8Bytes: ByteArray): LlvmGl
         { s8(it) }
     )
     val byteArrayGlobal = addGlobal(byteArrayConstant, LlvmThreadLocalMode.NOT_THREAD_LOCAL)
+    // UTF-8 continuation bytes are 10xxxxxx, every other byte starts a codepoint
+    val nCodepoints = utf8Bytes.count { (it.toInt() and 0xC0) != 0x80 }
     val stringLiteralConstant = stringType.buildStaticConstant(mapOf(
-        stringType.irClass.fields.single() to buildConstantSliceOf(byteArrayGlobal, utf8Bytes.size.toLong())
+        stringType.irClass.fieldOfMemberVariable("utf8Data") to buildConstantSliceOf(byteArrayGlobal, utf8Bytes.size.toLong()),
+        stringType.irClass.fieldOfMemberVariable("size") to uWord(nCodepoints.toULong()),
     ))
     return addGlobal(stringLiteralConstant, LlvmThreadLocalMode.NOT_THREAD_LOCAL)
 }

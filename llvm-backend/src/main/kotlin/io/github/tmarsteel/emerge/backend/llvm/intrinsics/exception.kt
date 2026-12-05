@@ -71,10 +71,7 @@ private fun BasicBlockBuilder<EmergeLlvmContext, *>.printEmergeString(
     printer: (LlvmValue<LlvmPointerType<*>>, LlvmValue<EmergeUWordType>) -> Unit,
     stringPtr: LlvmValue<LlvmPointerType<out EmergeHeapAllocated>>,
 ) {
-    val utf8DataField = context.stringType.irClass.memberVariables
-        .single { it.name == "utf8Data" }
-        .let { it.readStrategy as IrClass.MemberVariable.AccessStrategy.BareField }
-        .let { readStrat -> context.stringType.irClass.fields.single { it.id == readStrat.fieldId } }
+    val utf8DataField = context.stringType.irClass.fieldOfMemberVariable("utf8Data")
 
     val messageDataSlice = getelementptr(stringPtr.reinterpretAs(pointerTo(context.stringType)))
         .member(utf8DataField)
