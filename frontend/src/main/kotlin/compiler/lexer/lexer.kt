@@ -237,6 +237,7 @@ private fun PositionTrackingCodePointTransactionalSequence.collectStringContent(
         if (peeked == STRING_ESCAPE_CHAR) {
             nextOrThrow()
             val escapeStart = currentPosition
+            start = start ?: escapeStart
             val next = try {
                 nextOrThrow() // consume
             } catch (ex: NoSuchElementException) {
@@ -286,6 +287,9 @@ private val ESCAPE_SEQUENCES: Map<CodePoint, CodePoint> = mapOf<Char, Char>(
     'n' to '\n',
     't' to '\t',
     'r' to '\r',
+    '"' to '"',
+    '\\' to '\\',
+    '0' to '\u0000',
 ).entries.associate {
     CodePoint(it.key.code) to CodePoint(it.value.code)
 }
