@@ -5,6 +5,8 @@
 # 4. update the download-url and checksum of the windows binary in the bazel module
 # 5. commit&push
 # 6. create the release, also setting the tag on the release/VERSION branch
+# 7. add the new rules_emerge version to emerge-lang/bazel-registry and open a PR there. This needs the
+#    BAZEL_REGISTRY_TOKEN secret: a token with Contents and Pull requests write access to emerge-lang/bazel-registry
 # GitHub actions cannot go further:
 # * workflows cannot push to protected branches, and main needs to be a protected branch
 # * workflows cannot create pull requests, even if you set permissions: pull-requests: write
@@ -249,3 +251,12 @@ jobs:
             ${{ steps.release-tarball.outputs.release_tarball_path }}
             ${{ github.workspace }}/${{ needs.deb-package.outputs.deb-filename }}
             ${{ github.workspace }}/${{ needs.stage2.outputs.windows-final-filename }}
+
+  add-to-bazel-registry:
+    needs:
+      - create-release
+    uses: emerge-lang/bazel-registry/.github/workflows/add-rules-emerge-version.yml@main
+    with:
+      version: "${{ inputs.version }}"
+    secrets:
+      REGISTRY_TOKEN: "${{ secrets.BAZEL_REGISTRY_TOKEN }}"
