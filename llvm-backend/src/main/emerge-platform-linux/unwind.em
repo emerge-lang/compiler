@@ -210,6 +210,7 @@ export token class StackTraceCollector {
     backtraceCursorBuffer: mut Array<S8> = Array.new::<S8>(unwind_cursor_size(), 0 as S8)
     procedureNameBuffer: mut Array<S8> = Array.new::<S8>(256, 0 as S8)
     relativeIpBuffer: mut Array<UWord> = Array.new::<UWord>(1, 0 as UWord)
+    demangler: mut NameDemangler = NameDemangler()
 
     private nothrow constructor {}
 
@@ -227,7 +228,11 @@ private fn writeProcedureName(borrow collector: mut StackTraceCollector, cursorP
             // TODO: use safe/modular math to enable nothrow
             set actualNameLength = actualNameLength + 1
         }
-        write(fd, collector.procedureNameBuffer.addressOfFirst(), actualNameLength)
+        if collector.demangler.demangle(collector.procedureNameBuffer, actualNameLength) {
+            write(fd, collector.demangler.output.addressOfFirst(), collector.demangler.outputLength)
+        } else {
+            write(fd, collector.procedureNameBuffer.addressOfFirst(), actualNameLength)
+        }
     } else {
         // TODO: use early return; currently not possible because just "return;" requires a reference to Unit
         replacement = "<unknown function>"
