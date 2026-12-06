@@ -1,7 +1,7 @@
 package emerge.core.range
 
-// the half-open range of the numbers from start up to, but excluding, endExclusive. Is empty if start >= endExclusive.
-// `a..<b` creates one through UWord.rangeToExclusive
+// the closed range of the numbers from start up to and including endInclusive. Is empty if start > endInclusive.
+// `a..=b` creates one through UWord.rangeToInclusive, `a..<b` through UWord.rangeToExclusive
 export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRange<UWord> & RandomAccessRange<UWord> & Copyable {
     export var start: UWord = init
     export var endInclusive: UWord = init
@@ -37,11 +37,25 @@ export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRan
             return
         }
 
+        if self.start == self.endInclusive {
+            // popping the last element; incrementing start would overflow if it is UWord.max()
+            set self.start = 1
+            set self.endInclusive = 0
+            return
+        }
+
         set self.start = self.start + 1
     }
 
     export override fn popBack(self: mut _) {
         if self.isEmpty {
+            return
+        }
+
+        if self.start == self.endInclusive {
+            // popping the last element; decrementing endInclusive would overflow if it is UWord.min()
+            set self.start = 1
+            set self.endInclusive = 0
             return
         }
 
@@ -53,6 +67,7 @@ export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRan
             throw EmptyRangeException()
         }
 
+        // index < size, so this stays within start..=endInclusive
         return self.start + index
     }
 

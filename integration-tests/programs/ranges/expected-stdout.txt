@@ -1,0 +1,10 @@
+S8 ok
+U8 ok
+S16 ok
+U16 ok
+S32 ok
+U32 ok
+S64 ok
+U64 ok
+SWord ok
+UWord ok
