@@ -211,6 +211,7 @@ export token class StackTraceCollector {
     procedureNameBuffer: mut Array<S8> = Array.new::<S8>(256, 0 as S8)
     relativeIpBuffer: mut Array<UWord> = Array.new::<UWord>(1, 0 as UWord)
     demangler: mut NameDemangler = NameDemangler()
+    sourceLocationResolver: mut SourceLocationResolver = SourceLocationResolver()
 
     private nothrow constructor {}
 
@@ -271,7 +272,9 @@ fn printStackTraceToStandardError(borrow collector: mut StackTraceCollector) -> 
         printError("  at ")
         writeProcedureName(collector, collector.backtraceCursorBuffer.addressOfFirst(), FD_STDERR)
         printError(" (")
-        writeMemoryAddress(ip, FD_STDERR)
+        if not collector.sourceLocationResolver.writeSourceLocation(ip, FD_STDERR) {
+            writeMemoryAddress(ip, FD_STDERR)
+        }
         printError(")\n")
         
         hasNext = unwindCursorTryStepUp(collector.backtraceCursorBuffer.addressOfFirst())

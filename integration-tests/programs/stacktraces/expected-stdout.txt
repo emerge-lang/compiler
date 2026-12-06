@@ -1,0 +1,6 @@
+0x0000000000000000
+0xffffffffffffffff
+stacktraces.Oops: oops
+  at stacktraces.Thrower::throwFrom(read stacktraces.Thrower, const S32) (main.em:17)
+  at stacktraces.callThrower(const S32) (main.em:22)
+  at stacktraces.main(mut emerge.platform.World) (main.em:36)

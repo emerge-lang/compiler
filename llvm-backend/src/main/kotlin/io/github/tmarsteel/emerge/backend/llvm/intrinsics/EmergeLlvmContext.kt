@@ -896,6 +896,13 @@ class EmergeLlvmContext(
             "Debug Info Version",
             this.s32(Llvm.LLVMDebugMetadataVersion()).toMetadata(),
         )
+        // the linux platform reads the line tables at runtime to print source locations in stack traces
+        // (emerge-platform-linux/sourcelocations.em). It reads exactly this version.
+        addModuleFlag(
+            LlvmModuleFlagBehavior.ERROR,
+            "Dwarf Version",
+            this.s32(4).toMetadata(),
+        )
 
         diBuilderCache.values.forEach { it.diFinalize() }
     }
