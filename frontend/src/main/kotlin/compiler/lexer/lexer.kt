@@ -275,6 +275,10 @@ private fun PositionTrackingCodePointTransactionalSequence.collectEscapeSequence
     if (kind == UNICODE_ESCAPE_CHAR) {
         return collectUnicodeEscapeSequence(::illegal)
     }
+    if (kind == STRING_INTERPOLATION_OPEN) {
+        // reserved, see docs/string-literals.md
+        return illegal("string interpolation \\{…} is not supported yet; to write a backslash followed by {, use \\\\{")
+    }
 
     return ESCAPE_SEQUENCES[kind]
         ?: illegal("unknown escape sequence; supported are ${ESCAPE_SEQUENCES.keys.joinToString { "\\" + Character.toString(it.value) }} and \\u{…}")
@@ -357,6 +361,7 @@ private val ESCAPE_SEQUENCES: Map<CodePoint, CodePoint> = mapOf<Char, Char>(
     CodePoint(it.key.code) to CodePoint(it.value.code)
 }
 
+private val STRING_INTERPOLATION_OPEN = CodePoint('{'.code)
 private val UNICODE_ESCAPE_CHAR = CodePoint('u'.code)
 private val UNICODE_ESCAPE_OPEN = CodePoint('{'.code)
 private val UNICODE_ESCAPE_CLOSE = CodePoint('}'.code)
