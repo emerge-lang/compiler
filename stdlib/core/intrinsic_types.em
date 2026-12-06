@@ -6,6 +6,7 @@ import emerge.std.collections.ArrayList
 import emerge.core.range.{ArrayRange, Iterable, UWordRange}
 import emerge.core.hash.{Hashable, HashState}
 import emerge.core.safemath.{plusModulo, minusModulo}
+import emerge.core.utf8.codepoints
 
 export atom Unit
 
@@ -465,6 +466,51 @@ export class U64 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> U64 = 0
     export nothrow fn max() -> U64 = 18446744073709551615
+
+    export fn fromString(borrow string: String) = U64.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> U64 {
+        if not (base in 2..<17) {
+            throw ContractViolationError("base must be in 2..16")
+        }
+        if string.size == 0 {
+            throw NumberFormatException("Cannot parse an empty string")
+        }
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, U64 cannot represent it")
+        }
+        var skipSign = string.startsWith("+")
+        if skipSign and string.size == 1 {
+            throw NumberFormatException("Got only a + and no digits as input")
+        }
+
+        // the largest value that can be multiplied by base without overflowing
+        baseU64 = base.asU64()
+        limitBeforeShift = U64.max() / baseU64
+        var value = 0 as U64
+        foreach codepoint in string.codepoints() {
+            if skipSign {
+                set skipSign = false
+                continue
+            }
+            digitValue = codepointDigitValue(codepoint, base).toU64()
+            if digitValue >= baseU64 {
+                throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
+            }
+
+            // Horner's method: value = value * baseU64 + digitValue, checking for overflow before each step
+            if value > limitBeforeShift {
+                throw NumberFormatException(string + " is out of range for U64")
+            }
+            set value = value * baseU64
+            if digitValue > U64.max() - value {
+                throw NumberFormatException(string + " is out of range for U64")
+            }
+            set value = value + digitValue
+        }
+
+        return value
+    }
 }
 
 export class SWord : const Any & Printable & Hashable & Copyable {
@@ -657,6 +703,29 @@ export class ArrayIndexOutOfBoundsError : Error {
     }
 }
 
+export class NumberFormatException : Throwable {
+    private _msg: String = init
+
+    export nothrow constructor {
+        mixin ThrowableTrait(self._msg)
+    }
+}
+
 private SPACE_CODEPOINT: S8 = 32
 private MINUS_SIGN_CODEPOINT: S8 = 45
 private DIGIT_CODEPOINTS_FOR_TO_STRING: Array<S8> = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+private fn codepointDigitValue(codepoint: U32, base: UWord) -> U32 {
+    if codepoint >= 48 and codepoint <= 57 {
+        return codepoint - 48
+    }
+    // uppercase A-F
+    if codepoint >= 65 and codepoint <= 70 {
+        return codepoint - 65 + 10
+    }
+    // lowercase a-f
+    if codepoint >= 97 and codepoint <= 102 {
+        return codepoint - 97 + 10
+    }
+
+    throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
+}
