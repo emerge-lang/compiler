@@ -1,6 +1,6 @@
 package strings
 
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 import emerge.platform.World
 
 fn show(index: UWord?) -> String = index?.toString() ?: "null"

@@ -1,6 +1,6 @@
 package demangling
 
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 import emerge.platform.StackTraceCollector
 import emerge.platform.World
 import emerge.platform.putDemangledNameTo
