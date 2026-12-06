@@ -56,7 +56,8 @@ class SourceSet(
     companion object {
         /**
          * @param diagnosis receives a [MalformedSourceEncodingDiagnostic] for each byte sequence in the source files
-         * that isn't valid in their encoding (UTF-8 unless they start with a BOM)
+         * that isn't valid UTF-8. A leading UTF-8 byte order mark is skipped; the [BOMInputStream] only detects that
+         * one, so sources are always read as UTF-8.
          */
         fun load(sourceSetPath: Path, moduleName: CanonicalElementName.Package, diagnosis: Diagnosis): Collection<LexerSourceFile> {
             val sourceSet = SourceSet(sourceSetPath, moduleName)
