@@ -1,9 +1,38 @@
 package io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib
 
 import io.github.tmarsteel.emerge.backend.llvm.codegen.emergeStringLiteral
-import io.github.tmarsteel.emerge.backend.llvm.dsl.*
-import io.github.tmarsteel.emerge.backend.llvm.intrinsics.*
+import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder
+import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmBooleanType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFixedIntegerType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionAttribute
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmInlineStructType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmIntegerType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmIntrinsic
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS16Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS32Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS64Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS8Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU16Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU32Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU64Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmU8Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmValue
+import io.github.tmarsteel.emerge.backend.llvm.dsl.SignedMin
+import io.github.tmarsteel.emerge.backend.llvm.dsl.s16
+import io.github.tmarsteel.emerge.backend.llvm.dsl.s32
+import io.github.tmarsteel.emerge.backend.llvm.dsl.s64
+import io.github.tmarsteel.emerge.backend.llvm.dsl.s8
+import io.github.tmarsteel.emerge.backend.llvm.dsl.u8
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult.Companion.fallibleSuccess
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeSWordType
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeUWordType
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.inlineThrow
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.sWord
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.uWord
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
 import java.math.BigInteger
 
@@ -142,6 +171,9 @@ internal val intrinsicNumberOperations: List<KotlinLlvmFunction<EmergeLlvmContex
         convert_s64_to_sWord_lossy,
         convert_u64_to_uWord_lossy,
         convert_uWord_to_u64_lossy,
+        convert_uWord_to_u32_lossy,
+        convert_u32_to_u8_lossy,
+        convert_u32_to_u16_lossy,
         convert_uWord_to_s64_lossy,
         convert_sWord_to_u64_lossy,
         convert_sWord_to_s64_lossy,
@@ -688,6 +720,9 @@ private fun <From : LlvmIntegerType, To : LlvmIntegerType> buildLossyConversionF
 private val convert_s64_to_sWord_lossy = buildLossyConversionFn("emerge.core.S64::asSWord", LlvmS64Type, EmergeSWordType)
 private val convert_u64_to_uWord_lossy = buildLossyConversionFn("emerge.core.U64::asUWord", LlvmU64Type, EmergeUWordType)
 private val convert_uWord_to_u64_lossy = buildLossyConversionFn("emerge.core.UWord::asU64", EmergeUWordType, LlvmU64Type)
+private val convert_uWord_to_u32_lossy = buildLossyConversionFn("emerge.core.UWord::asU32", EmergeUWordType, LlvmU32Type)
+private val convert_u32_to_u8_lossy = buildLossyConversionFn("emerge.core.U32::asU8", LlvmU32Type, LlvmU8Type)
+private val convert_u32_to_u16_lossy = buildLossyConversionFn("emerge.core.U32::asU16", LlvmU32Type, LlvmU16Type)
 private val convert_uWord_to_s64_lossy = buildLossyConversionFn("emerge.core.UWord::asS64", EmergeUWordType, LlvmU64Type)
 private val convert_sWord_to_u64_lossy = buildLossyConversionFn("emerge.core.SWord::asU64", EmergeSWordType, LlvmS64Type)
 private val convert_sWord_to_s64_lossy = buildLossyConversionFn("emerge.core.SWord::asS64", EmergeSWordType, LlvmS64Type)

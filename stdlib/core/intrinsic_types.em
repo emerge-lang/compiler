@@ -6,6 +6,7 @@ import emerge.std.collections.ArrayList
 import emerge.core.range.{ArrayRange, Iterable, UWordRange}
 import emerge.core.hash.{Hashable, HashState}
 import emerge.core.safemath.{plusModulo, minusModulo}
+import emerge.core.utf8.codepoints
 
 export atom Unit
 
@@ -80,6 +81,25 @@ export class S8 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S8 = -128
     export nothrow fn max() -> S8 = 127
+
+    export fn fromString(borrow string: String) = S8.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> S8 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S8.min() has no positive counterpart: a negative number can have a magnitude one larger than S8.max()
+        // 32-bit arithmetic is native on all targets, and no slower than 8-bit arithmetic
+        maxPositive = S8.max().asU8().toU32()
+        maxMagnitude = if isNegative maxPositive + 1 else maxPositive
+        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S8")
+        if not isNegative {
+            return magnitude.asU8().asS8()
+        }
+        if magnitude > maxPositive {
+            return S8.min()
+        }
+        return -(magnitude.asU8().asS8())
+    }
 }
 
 export class U8 : const Any & Printable & Hashable & Copyable {
@@ -129,6 +149,17 @@ export class U8 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> U8 = 0
     export nothrow fn max() -> U8 = 255
+
+    export fn fromString(borrow string: String) = U8.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> U8 {
+        requireValidBase(base)
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, U8 cannot represent it")
+        }
+        // 32-bit arithmetic is native on all targets, and no slower than 8-bit arithmetic
+        return parseDigitsU32(string, base, string.startsWith("+"), U8.max().toU32(), "U8").asU8()
+    }
 }
 
 export class S16 : const Any & Printable & Hashable & Copyable {
@@ -181,6 +212,25 @@ export class S16 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S16 = -32768
     export nothrow fn max() -> S16 = 32767
+
+    export fn fromString(borrow string: String) = S16.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> S16 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S16.min() has no positive counterpart: a negative number can have a magnitude one larger than S16.max()
+        // 32-bit arithmetic is native on all targets, and no slower than 16-bit arithmetic
+        maxPositive = S16.max().asU16().toU32()
+        maxMagnitude = if isNegative maxPositive + 1 else maxPositive
+        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S16")
+        if not isNegative {
+            return magnitude.asU16().asS16()
+        }
+        if magnitude > maxPositive {
+            return S16.min()
+        }
+        return -(magnitude.asU16().asS16())
+    }
 }
 
 export class U16 : const Any & Printable & Hashable & Copyable {
@@ -229,6 +279,17 @@ export class U16 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> U16 = 0
     export nothrow fn max() -> U16 = 65535
+
+    export fn fromString(borrow string: String) = U16.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> U16 {
+        requireValidBase(base)
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, U16 cannot represent it")
+        }
+        // 32-bit arithmetic is native on all targets, and no slower than 16-bit arithmetic
+        return parseDigitsU32(string, base, string.startsWith("+"), U16.max().toU32(), "U16").asU16()
+    }
 }
 
 export class S32 : const Any & Printable & Hashable & Copyable {
@@ -280,6 +341,25 @@ export class S32 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S32 = -2147483648
     export nothrow fn max() -> S32 = 2147483647
+
+    export fn fromString(borrow string: String) = S32.fromString(string, 10, "S32")
+    export fn fromString(borrow string: String, base: UWord) = S32.fromString(string, base, "S32")
+    // @param typeName the type being parsed, for error messages; also used by SWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> S32 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S32.min() has no positive counterpart: a negative number can have a magnitude one larger than S32.max()
+        maxMagnitude = if isNegative S32.max().asU32() + 1 else S32.max().asU32()
+        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, typeName)
+        if not isNegative {
+            return magnitude.asS32()
+        }
+        if magnitude > S32.max().asU32() {
+            return S32.min()
+        }
+        return -(magnitude.asS32())
+    }
 }
 
 export class U32 : const Any & Printable & Hashable & Copyable {
@@ -314,6 +394,12 @@ export class U32 : const Any & Printable & Hashable & Copyable {
     export intrinsic nothrow fn toU64(self) -> U64
     export intrinsic nothrow fn toUWord(self) -> UWord
 
+    // converts this number to a U8, keeping only the lowest 8 bits
+    export intrinsic nothrow fn asU8(self) -> U8
+
+    // converts this number to a U16, keeping only the lowest 16 bits
+    export intrinsic nothrow fn asU16(self) -> U16
+
     export fn toString(self) = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
@@ -325,8 +411,20 @@ export class U32 : const Any & Printable & Hashable & Copyable {
 
     export override nothrow intrinsic fn copy(self) -> U32
 
-    export nothrow fn min() -> S32 = -2147483648
-    export nothrow fn max() -> S32 = 2147483647
+    export nothrow fn min() -> U32 = 0
+    export nothrow fn max() -> U32 = 4294967295
+
+    export fn fromString(borrow string: String) = U32.fromString(string, 10, "U32")
+    export fn fromString(borrow string: String, base: UWord) = U32.fromString(string, base, "U32")
+    // @param typeName the type being parsed, for error messages; also used by UWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> U32 {
+        requireValidBase(base)
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, " + typeName + " cannot represent it")
+        }
+        return parseDigitsU32(string, base, string.startsWith("+"), U32.max(), typeName)
+    }
 }
 
 export class S64 : const Any & Printable & Hashable & Copyable {
@@ -382,6 +480,25 @@ export class S64 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S64 = -9223372036854775808
     export nothrow fn max() -> S64 = 9223372036854775807
+
+    export fn fromString(borrow string: String) = S64.fromString(string, 10, "S64")
+    export fn fromString(borrow string: String, base: UWord) = S64.fromString(string, base, "S64")
+    // @param typeName the type being parsed, for error messages; also used by SWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> S64 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S64.min() has no positive counterpart: a negative number can have a magnitude one larger than S64.max()
+        maxMagnitude = if isNegative S64.max().asU64() + 1 else S64.max().asU64()
+        magnitude = parseDigitsU64(string, base, hasSign, maxMagnitude, typeName)
+        if not isNegative {
+            return magnitude.asS64()
+        }
+        if magnitude > S64.max().asU64() {
+            return S64.min()
+        }
+        return -(magnitude.asS64())
+    }
 }
 
 export class U64 : const Any & Printable & Hashable & Copyable {
@@ -465,6 +582,18 @@ export class U64 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> U64 = 0
     export nothrow fn max() -> U64 = 18446744073709551615
+
+    export fn fromString(borrow string: String) = U64.fromString(string, 10, "U64")
+    export fn fromString(borrow string: String, base: UWord) = U64.fromString(string, base, "U64")
+    // @param typeName the type being parsed, for error messages; also used by UWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> U64 {
+        requireValidBase(base)
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, " + typeName + " cannot represent it")
+        }
+        return parseDigitsU64(string, base, string.startsWith("+"), U64.max(), typeName)
+    }
 }
 
 export class SWord : const Any & Printable & Hashable & Copyable {
@@ -516,6 +645,11 @@ export class SWord : const Any & Printable & Hashable & Copyable {
 
     export intrinsic nothrow fn min() -> SWord
     export intrinsic nothrow fn max() -> SWord
+
+    export fn fromString(borrow string: String) = SWord.fromString(string, 10)
+    // the backend implements this with the private S32.fromString or S64.fromString, whichever is as wide as SWord on the
+    // target, passing "SWord" as the typeName
+    export intrinsic fn fromString(borrow string: String, base: UWord) -> SWord
 }
 
 export class UWord : const Any & Printable & Hashable & Copyable {
@@ -550,6 +684,9 @@ export class UWord : const Any & Printable & Hashable & Copyable {
     export intrinsic nothrow fn asS64(self) -> S64
     export intrinsic nothrow fn asU64(self) -> U64
 
+    // converts this number to a U32, loosing information if UWord is larger than U32 on the target platform
+    export intrinsic nothrow fn asU32(self) -> U32
+
     export operator fn rangeToExclusive(capture self, endExclusive: UWord) -> own UWordRange = UWordRange(self, endExclusive)
 
     export fn toString(self) = self.asU64().toString()
@@ -565,6 +702,11 @@ export class UWord : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> UWord = 0
     export nothrow intrinsic fn max() -> UWord
+
+    export fn fromString(borrow string: String) = UWord.fromString(string, 10)
+    // the backend implements this with the private U32.fromString or U64.fromString, whichever is as wide as UWord on the
+    // target, passing "UWord" as the typeName
+    export intrinsic fn fromString(borrow string: String, base: UWord) -> UWord
 }
 
 export class Bool : const Any & Printable & Hashable & Copyable {
@@ -657,6 +799,116 @@ export class ArrayIndexOutOfBoundsError : Error {
     }
 }
 
+export class NumberFormatException : Throwable {
+    private _msg: String = init
+
+    export nothrow constructor {
+        mixin ThrowableTrait(self._msg)
+    }
+}
+
 private SPACE_CODEPOINT: S8 = 32
 private MINUS_SIGN_CODEPOINT: S8 = 45
 private DIGIT_CODEPOINTS_FOR_TO_STRING: Array<S8> = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+
+private fn requireValidBase(base: UWord) {
+    if not (base in 2..<17) {
+        throw ContractViolationError("base must be in 2..16")
+    }
+}
+
+// @param hasSign whether [string] starts with a + or -
+private fn requireDigits(borrow string: String, hasSign: Bool) {
+    if string.size == 0 {
+        throw NumberFormatException("Cannot parse an empty string")
+    }
+    if hasSign and string.size == 1 {
+        throw NumberFormatException("Got only a " + string + " and no digits as input")
+    }
+}
+
+// Parses the digits of [string] in [base] with Horner's method, checking for overflow before each step.
+// @param base must be in 2..16, see [requireValidBase]
+// @param skipSign whether [string] starts with a + or -, which is then not parsed as a digit
+// @param maxValue the largest value the result may have
+// @param typeName the type being parsed, for error messages
+private fn parseDigitsU64(borrow string: String, base: UWord, skipSign: Bool, maxValue: U64, typeName: String) -> U64 {
+    requireDigits(string, skipSign)
+
+    baseU64 = base.asU64()
+    // the largest value that can be multiplied by base without exceeding maxValue
+    limitBeforeShift = maxValue / baseU64
+    var value = 0 as U64
+    var isAtSign = skipSign
+    foreach codepoint in string.codepoints() {
+        if isAtSign {
+            set isAtSign = false
+            continue
+        }
+        digitValue = codepointDigitValue(codepoint, base).toU64()
+        if digitValue >= baseU64 {
+            throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
+        }
+
+        // value = value * baseU64 + digitValue
+        if value > limitBeforeShift {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value * baseU64
+        if digitValue > maxValue - value {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value + digitValue
+    }
+
+    return value
+}
+
+// Same as [parseDigitsU64], but with 32-bit arithmetic only, which is cheaper on 32-bit targets
+private fn parseDigitsU32(borrow string: String, base: UWord, skipSign: Bool, maxValue: U32, typeName: String) -> U32 {
+    requireDigits(string, skipSign)
+
+    baseU32 = base.asU32()
+    // the largest value that can be multiplied by base without exceeding maxValue
+    limitBeforeShift = maxValue / baseU32
+    var value = 0 as U32
+    var isAtSign = skipSign
+    foreach codepoint in string.codepoints() {
+        if isAtSign {
+            set isAtSign = false
+            continue
+        }
+        digitValue = codepointDigitValue(codepoint, base)
+        if digitValue >= baseU32 {
+            throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
+        }
+
+        // value = value * baseU32 + digitValue
+        if value > limitBeforeShift {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value * baseU32
+        if digitValue > maxValue - value {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value + digitValue
+    }
+
+    return value
+}
+
+private fn codepointDigitValue(codepoint: U32, base: UWord) -> U32 {
+    if codepoint >= 48 and codepoint <= 57 {
+        return codepoint - 48
+    }
+    // uppercase A-F
+    if codepoint >= 65 and codepoint <= 70 {
+        return codepoint - 65 + 10
+    }
+    // lowercase a-f
+    if codepoint >= 97 and codepoint <= 102 {
+        return codepoint - 97 + 10
+    }
+
+    throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
+}
