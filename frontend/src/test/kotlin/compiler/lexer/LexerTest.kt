@@ -237,6 +237,11 @@ class LexerTest : FreeSpec() {init {
         tokens[4].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe "\n\t\r\u0000"
     }
 
+    "escaped backslash before a brace is not an interpolation" {
+        val tokens = lexCode(""" "\\{x}" """, false)
+        tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe "\\{x}"
+    }
+
     "unicode escape sequences" {
         val tokens = lexCode(""" "\u{41}\u{e9}\u{1F600}\u{0}\u{10FFFF}\u{000041}" """, false)
         tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe
@@ -258,6 +263,7 @@ class LexerTest : FreeSpec() {init {
             """\u{D800}""" to "U+D800 is a surrogate",
             """\u{DFFF}""" to "U+DFFF is a surrogate",
             "\\u{\uFF11}" to "followed by a closing }", // fullwidth digit one
+            """\{x}""" to "string interpolation",
         ).forEach { (escape, expectedReason) ->
             escape {
                 val diagnosis = CollectingDiagnosis()
