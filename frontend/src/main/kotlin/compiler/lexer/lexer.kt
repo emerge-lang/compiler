@@ -18,11 +18,16 @@
 
 package compiler.lexer
 
+import compiler.diagnostic.Diagnosis
+import compiler.diagnostic.IllegalEscapeSequenceDiagnostic
+
 /**
+ * @param diagnosis receives errors in the source code, e.g. an [IllegalEscapeSequenceDiagnostic]. Lexing continues
+ * after such an error, so that further errors can be found.
  * @param addTrailingNewline if true, this function will make sure there is a trailing newline token in
  * the result and that the very last token is an [EndOfInputToken].
  */
-fun lex(sourceFile: LexerSourceFile, addTrailingNewline: Boolean = true): Array<Token> {
+fun lex(sourceFile: LexerSourceFile, diagnosis: Diagnosis, addTrailingNewline: Boolean = true): Array<Token> {
     val iterator = PositionTrackingCodePointTransactionalSequence(sourceFile.content.codePoints().toArray())
     val tokens = ArrayList<Token>()
 
@@ -49,7 +54,7 @@ fun lex(sourceFile: LexerSourceFile, addTrailingNewline: Boolean = true): Array<
 
             when (operatorToken.operator) {
                 Operator.STRING_DELIMITER -> {
-                    val (content, contentLocation) = iterator.collectStringContent(sourceFile)
+                    val (content, contentLocation) = iterator.collectStringContent(sourceFile, diagnosis)
                     tokens.add(StringLiteralContentToken(contentLocation, content))
                     if (!iterator.hasNext) {
                         break@tokenLoop
@@ -228,28 +233,11 @@ private fun PositionTrackingCodePointTransactionalSequence.tryMatchNumericLitera
     )
 }
 
-private fun PositionTrackingCodePointTransactionalSequence.collectStringContent(sourceFile: LexerSourceFile): Pair<String, Span> {
+private fun PositionTrackingCodePointTransactionalSequence.collectStringContent(sourceFile: LexerSourceFile, diagnosis: Diagnosis): Pair<String, Span> {
     val data = StringBuilder()
     var start: SourceSpot? = null
     while (true) {
         val peeked = peek() ?: break
-
-        if (peeked == STRING_ESCAPE_CHAR) {
-            nextOrThrow()
-            val escapeStart = currentPosition
-            start = start ?: escapeStart
-            val next = try {
-                nextOrThrow() // consume
-            } catch (ex: NoSuchElementException) {
-                throw IllegalEscapeSequenceException(Span(sourceFile, escapeStart, currentPosition), "Unexpected EOF in escape sequence", ex)
-            }
-
-            val actualChar = ESCAPE_SEQUENCES[next]
-                ?: throw IllegalEscapeSequenceException(Span(sourceFile, escapeStart, currentPosition), "Illegal escape sequence")
-
-            data.appendCodePoint(actualChar.value)
-            continue
-        }
 
         if (peeked == STRING_DELIMITER) {
             // ending delimiter will be processed by the caller
@@ -258,10 +246,85 @@ private fun PositionTrackingCodePointTransactionalSequence.collectStringContent(
 
         nextOrThrow() // consume
         start = start ?: currentPosition
-        data.appendCodePoint(peeked.value)
+        if (peeked == STRING_ESCAPE_CHAR) {
+            collectEscapeSequence(sourceFile, diagnosis)?.let { data.appendCodePoint(it.value) }
+        } else {
+            data.appendCodePoint(peeked.value)
+        }
     }
 
     return Pair(data.toString(), Span(sourceFile, start ?: currentPosition, currentPosition))
+}
+
+/**
+ * To be called right after consuming the [STRING_ESCAPE_CHAR]; consumes the rest of the escape sequence.
+ * @return the code point the escape sequence stands for, or `null` if it is illegal. In that case, an
+ * [IllegalEscapeSequenceDiagnostic] has been added to [diagnosis].
+ */
+private fun PositionTrackingCodePointTransactionalSequence.collectEscapeSequence(sourceFile: LexerSourceFile, diagnosis: Diagnosis): CodePoint? {
+    val escapeStart = currentPosition
+    fun illegal(reason: String): CodePoint? {
+        diagnosis.add(IllegalEscapeSequenceDiagnostic(reason, Span(sourceFile, escapeStart, currentPosition)))
+        return null
+    }
+
+    if (!hasNext) {
+        return illegal("the source file ends in the middle of the escape sequence")
+    }
+    val kind = nextOrThrow()
+    if (kind == UNICODE_ESCAPE_CHAR) {
+        return collectUnicodeEscapeSequence(::illegal)
+    }
+
+    return ESCAPE_SEQUENCES[kind]
+        ?: illegal("unknown escape sequence; supported are ${ESCAPE_SEQUENCES.keys.joinToString { "\\" + Character.toString(it.value) }} and \\u{…}")
+}
+
+/**
+ * Parses the part after `\u` of a unicode escape sequence like `\u{1F600}`. Only allows unicode scalar values,
+ * so that every string literal can be encoded as valid UTF-8.
+ */
+private fun PositionTrackingCodePointTransactionalSequence.collectUnicodeEscapeSequence(illegal: (String) -> CodePoint?): CodePoint? {
+    if (peek() != UNICODE_ESCAPE_OPEN) {
+        return illegal("expected the code point in braces, e.g. \\u{1F600}")
+    }
+    nextOrThrow()
+
+    var value = 0
+    var nDigits = 0
+    while (true) {
+        val digitValue = peek()?.hexDigitValue ?: break
+        nextOrThrow()
+        nDigits++
+        if (nDigits <= UNICODE_ESCAPE_MAX_DIGITS) {
+            value = value * 16 + digitValue
+        }
+    }
+
+    // anything else, most importantly the end of the string literal, is left for the caller to process
+    if (peek() != UNICODE_ESCAPE_CLOSE) {
+        return illegal("expected hexadecimal digits followed by a closing }")
+    }
+    nextOrThrow()
+
+    return when {
+        nDigits == 0 -> illegal("the braces must contain the code point in hexadecimal, e.g. \\u{1F600}")
+        nDigits > UNICODE_ESCAPE_MAX_DIGITS -> illegal("the code point must have at most $UNICODE_ESCAPE_MAX_DIGITS hexadecimal digits")
+        value > Character.MAX_CODE_POINT -> illegal("U+%X is not a unicode code point, the highest one is U+%X".format(value, Character.MAX_CODE_POINT))
+        value in Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code -> illegal("U+%X is a surrogate; surrogates cannot be encoded in UTF-8".format(value))
+        else -> CodePoint(value)
+    }
+}
+
+/**
+ * The value of this code point as an ASCII hexadecimal digit, or `null` if it isn't one. Unlike [Character.digit],
+ * doesn't accept non-ASCII digits.
+ */
+private val CodePoint.hexDigitValue: Int? get() = when (value) {
+    in '0'.code..'9'.code -> value - '0'.code
+    in 'a'.code..'f'.code -> value - 'a'.code + 10
+    in 'A'.code..'F'.code -> value - 'A'.code + 10
+    else -> null
 }
 
 private fun PositionTrackingCodePointTransactionalSequence.collectDelimitedIdentifierContent(sourceFile: LexerSourceFile): Pair<String, Span> {
@@ -293,3 +356,8 @@ private val ESCAPE_SEQUENCES: Map<CodePoint, CodePoint> = mapOf<Char, Char>(
 ).entries.associate {
     CodePoint(it.key.code) to CodePoint(it.value.code)
 }
+
+private val UNICODE_ESCAPE_CHAR = CodePoint('u'.code)
+private val UNICODE_ESCAPE_OPEN = CodePoint('{'.code)
+private val UNICODE_ESCAPE_CLOSE = CodePoint('}'.code)
+private const val UNICODE_ESCAPE_MAX_DIGITS = 6

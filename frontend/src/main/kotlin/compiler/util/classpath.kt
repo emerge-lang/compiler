@@ -2,6 +2,7 @@ package compiler.util
 
 import compiler.InternalCompilerError
 import compiler.ast.ASTSourceFile
+import compiler.diagnostic.Diagnosis
 import compiler.lexer.ClasspathLexerSourceFile
 import compiler.lexer.lex
 import compiler.parser.SourceFileRule
@@ -20,7 +21,7 @@ fun parseFromClasspath(path: Path, packageName: CanonicalElementName.Package): A
         ClassLoader.getSystemResource(path.toString())!!.readText(),
     )
 
-    val matchResult = SourceFileRule.match(lex(sourceFile), sourceFile)
+    val matchResult = SourceFileRule.match(lex(sourceFile, Diagnosis.failOnError()), sourceFile)
     when (matchResult) {
         is MatchingResult.Success -> return matchResult.item
         is MatchingResult.Error -> {

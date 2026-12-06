@@ -1,6 +1,8 @@
 package compiler.compiler.negative
 
+import compiler.diagnostic.IllegalEscapeSequenceDiagnostic
 import compiler.diagnostic.IntegerLiteralOutOfRangeDiagnostic
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
 
@@ -79,6 +81,27 @@ class LiteralErrors : FreeSpec({
                 .shouldFind<IntegerLiteralOutOfRangeDiagnostic> {
                     it.expectedType shouldBe s8
                 }
+        }
+    }
+
+    "strings" - {
+        "illegal escape sequences are reported and the code after them is still checked" {
+            validateModule("""
+                a = "\q"
+                b = "\u{D800}"
+                c: S8 = 200
+            """.trimIndent())
+                .also { (_, diagnostics) ->
+                    diagnostics.filterIsInstance<IllegalEscapeSequenceDiagnostic>().shouldHaveSize(2)
+                }
+                .shouldFind<IntegerLiteralOutOfRangeDiagnostic>()
+        }
+
+        "unicode escape sequences" {
+            validateModule("""
+                a = "\u{1F600} \u{0} \u{10FFFF}"
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
         }
     }
 })
