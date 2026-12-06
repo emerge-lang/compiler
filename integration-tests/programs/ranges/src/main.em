@@ -79,6 +79,12 @@ fn testS8(stdout: mut PrintStream) {
     assert(aroundZero.getAtIndex(1) == 0, "S8: getAtIndex around zero")
     assert(count(minusOne..<one) == 2, "S8: exclusive count around zero")
 
+    // a range of literals takes the type of the needle
+    assert(minusOne in -5..=5, "S8: in literal range around zero")
+    assert(not (one in -5..<1), "S8: not in exclusive literal range")
+    assert(not (lo in -5..=5), "S8: min not in literal range")
+    assert(hi in 0..=127, "S8: max in literal range")
+
     stdout.println("S8 ok")
 }
 
@@ -193,6 +199,12 @@ fn testS16(stdout: mut PrintStream) {
     assert(aroundZero.size == 3, "S16: size around zero")
     assert(aroundZero.getAtIndex(1) == 0, "S16: getAtIndex around zero")
     assert(count(minusOne..<one) == 2, "S16: exclusive count around zero")
+
+    // a range of literals takes the type of the needle
+    assert(minusOne in -5..=5, "S16: in literal range around zero")
+    assert(not (one in -5..<1), "S16: not in exclusive literal range")
+    assert(not (lo in -5..=5), "S16: min not in literal range")
+    assert(hi in 0..=32767, "S16: max in literal range")
 
     stdout.println("S16 ok")
 }

@@ -472,6 +472,12 @@ class BoundBaseType(
         )
 
     /**
+     * True iff this is one of the core integer types of the language, the [isCoreNumericType]s except the floats.
+     */
+    val isCoreIntegerType: Boolean
+        get() = isCoreNumericType && this != context.swCtx.f32 && this != context.swCtx.f64
+
+    /**
      * True iff this is one of the core scalar types of the language:
      * * all the numeric types, ints and floats
      * * bool

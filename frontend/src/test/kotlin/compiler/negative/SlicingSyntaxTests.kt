@@ -1,6 +1,7 @@
 package compiler.compiler.negative
 
 import compiler.diagnostic.IndexedLengthOutsideIndexDiagnostic
+import compiler.diagnostic.IntegerLiteralOutOfRangeDiagnostic
 import compiler.diagnostic.OperatorNotDeclaredDiagnostic
 import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
@@ -236,6 +237,88 @@ class SlicingSyntaxTests : FreeSpec({
                 fn test(a: Bool, b: Bool) {
                     r = a..<b
                 }
+            """.trimIndent())
+                .shouldFind<OperatorNotDeclaredDiagnostic>()
+        }
+    }
+
+    "in with a range of literals takes the type of the needle" - {
+        "inclusive" {
+            validateModule("""
+                fn test(x: S8) -> Bool = x in 0..=20
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "negative start" {
+            // as a UWordRange, -5 would be out of range
+            validateModule("""
+                fn test(x: S8) -> Bool = x in -5..=5
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "exclusive" {
+            validateModule("""
+                fn test(x: S8) -> Bool = x in -5..<5
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "parenthesised" {
+            validateModule("""
+                fn test(x: S8) -> Bool = x in (-5..=5)
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "S16" {
+            validateModule("""
+                fn test(x: S16) -> Bool = x in -1000..=1000
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "U32" {
+            validateModule("""
+                fn test(x: U32) -> Bool = x in 0..<4000000000
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "cast needle" {
+            validateModule("""
+                fn test(x: Any) -> Bool = (x as S8) in -5..=5
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "bounds out of range for the type of the needle" {
+            validateModule("""
+                fn test(x: S8) -> Bool = x in 0..=200
+            """.trimIndent())
+                .shouldFind<IntegerLiteralOutOfRangeDiagnostic> {
+                    it.expectedType shouldBe s8
+                }
+        }
+
+        "a non-literal end still decides the type" {
+            validateModule("""
+                fn test(x: S8, n: UWord) -> Bool = x in 0..<n
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "a literal needle keeps the UWord default" {
+            validateModule("""
+                fn test() -> Bool = 3 in 0..<10
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "a float needle doesn't change the range" {
+            validateModule("""
+                fn test(x: F32) -> Bool = x in 0..<10
             """.trimIndent())
                 .shouldFind<OperatorNotDeclaredDiagnostic>()
         }

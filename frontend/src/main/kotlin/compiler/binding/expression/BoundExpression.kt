@@ -52,6 +52,14 @@ interface BoundExpression<out AstNode : Expression> : BoundStatement<AstNode> {
     fun setExpectedEvaluationResultType(type: BoundTypeReference, diagnosis: Diagnosis)
 
     /**
+     * To be called before [BoundExecutable.semanticAnalysisPhase2], on the collection of an `in` check
+     * (`needle in collection`) whose needle has type [elementType]. If the type of the elements of this expression
+     * depends on the context, as it does for a range of literals, it should adopt [elementType]. E.g. in
+     * `x in -5..=5` with `x: S8`, the range becomes an `S8Range`.
+     */
+    fun setExpectedElementType(elementType: BoundTypeReference, diagnosis: Diagnosis) = Unit
+
+    /**
      * Must be called after [BoundExecutable.semanticAnalysisPhase1] and before [BoundExecutable.semanticAnalysisPhase2]
      * by the enclosing code running this expression. If this method is called, [setEvaluationResultUsage] must be called
      * later.
