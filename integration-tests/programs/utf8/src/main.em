@@ -1,6 +1,6 @@
 package utf8
 
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 import emerge.platform.World
 import emerge.core.utf8.codepoints
 import emerge.std.io.PrintStream

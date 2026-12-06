@@ -9,7 +9,7 @@ thoughts and challenges, until the solution _emerges_ eventually.
 package compilerdemo
 
 import emerge.platform.World
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 
 fn main(world: mut World) {
    out = StandardOut.take(world)!!

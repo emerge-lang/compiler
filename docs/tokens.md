@@ -200,9 +200,12 @@ export fn openUsb(world: mut World) -> own LibUsb? = LibUsb.take(world)
 * `take` needs the root as `mut` because whether it succeeds depends on what happened in the process before, and
   because it takes the instance away from everybody else.
 
-The platform declares its tokens this way: `emerge.platform.StandardOut` and `StandardError` are unique classes
-that implement `PrintStream`. Tokens of one platform live in the package of that platform; using one a platform
-does not have is a compile error.
+The tokens every platform provides are declared this way in the standard library, next to the rest of their API:
+`emerge.std.io.StandardOut` and `StandardError` are unique classes that implement `PrintStream`, `StandardIn` is one
+that implements `ByteSource`, and `emerge.std.fs.FileSystem` is the root of the authority over files (see
+[file-io.md](file-io.md)). Their methods forward to functions of the platform, in `emerge.platform.io` and
+`emerge.platform.fs`, which take the token as a parameter: any code can call into `emerge.platform`, and without the
+token those functions would grant the authority to whoever calls them.
 
 **Factories** hand out authority that is harmless to duplicate. They are static functions on the token class
 and take the root as `read`:

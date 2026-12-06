@@ -421,7 +421,7 @@ the mutability of a parameter says which of the two:
 State outside of the program (standard output, the clock, where objects are in memory) is reached through _tokens_:
 objects of a `token class`. A token cannot be made `const` and cannot be forgotten in a type that is no token, so a
 signature without a token parameter says that the function has no effect on the outside. The platform hands the
-root token `emerge.platform.World` to `main`; a `unique class` such as `StandardOut` hands out its one instance
+root token `emerge.platform.World` to `main`; a `unique class` such as `emerge.std.io.StandardOut` hands out its one instance
 through `take(world)`. See [docs/tokens.md](docs/tokens.md) for the rules.
 
     fn main(world: mut World) {
