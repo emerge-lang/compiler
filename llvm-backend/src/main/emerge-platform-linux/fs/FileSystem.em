@@ -1,22 +1,24 @@
-package emerge.platform
+package emerge.platform.fs
 
 import emerge.std.fs.*
 import emerge.std.collections.ArrayList
 import emerge.core.hash.HashState
 import emerge.ffi.c.{addressOfFirst, CString, EmbeddedNullByteException}
 import emerge.linux.libc.*
+import emerge.platform.{writeFully, readOnce}
 
-export unique class FileSystem {
-    export nothrow constructor {}
+// The implementation of emerge.std.fs.FileSystem. Every function takes the token: anybody can call into
+// emerge.platform, and without it these functions would grant authority over all files to whoever calls them.
 
-    export fn directory(self: read _, path: String) -> read Directory = LinuxDirectory(openNativeDirectory(path))
-    export fn directoryMut(self: mut _, path: String) -> own Directory = LinuxDirectory(openNativeDirectory(path))
+export fn openDirectory(borrow fs: read FileSystem, path: String) -> read Directory = LinuxDirectory(openNativeDirectory(path))
 
-    export fn workingDirectory(self: read _) -> read Directory = LinuxDirectory(openNativeDirectory("."))
-    export fn workingDirectoryMut(self: mut _) -> own Directory = LinuxDirectory(openNativeDirectory("."))
+export fn openDirectoryMut(borrow fs: mut FileSystem, path: String) -> own Directory = LinuxDirectory(openNativeDirectory(path))
 
-    export fn roots(self: read _) -> own Array<String> = Array.new::<String>(1, "/")
-}
+export fn openWorkingDirectory(borrow fs: read FileSystem) -> read Directory = LinuxDirectory(openNativeDirectory("."))
+
+export fn openWorkingDirectoryMut(borrow fs: mut FileSystem) -> own Directory = LinuxDirectory(openNativeDirectory("."))
+
+export fn rootPaths(borrow fs: read FileSystem) -> own Array<String> = Array.new::<String>(1, "/")
 
 // A directory file descriptor. Every operation on it is a *at system call on that descriptor; paths are resolved
 // one component at a time, and with O_NOFOLLOW, so no symbolic link is followed.

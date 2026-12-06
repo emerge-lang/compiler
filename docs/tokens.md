@@ -201,8 +201,13 @@ export fn openUsb(world: mut World) -> own LibUsb? = LibUsb.take(world)
   because it takes the instance away from everybody else.
 
 The platform declares its tokens this way: `emerge.platform.StandardOut` and `StandardError` are unique classes
-that implement `PrintStream`. `StandardIn` is one that implements `ByteSource`, and `FileSystem` is the root of the
-authority over files (see [file-io.md](file-io.md)). Tokens of one platform live in the package of that platform.
+that implement `PrintStream`. `StandardIn` is one that implements `ByteSource`. Tokens of one platform live in the
+package of that platform.
+
+A token that every platform has can be declared in the standard library instead, so that programs import it with the
+rest of its API: `emerge.std.fs.FileSystem`, the root of the authority over files (see [file-io.md](file-io.md)). Its
+methods forward to functions of the platform that take the token as a parameter, as anybody can call into
+`emerge.platform`.
 
 **Factories** hand out authority that is harmless to duplicate. They are static functions on the token class
 and take the root as `read`:

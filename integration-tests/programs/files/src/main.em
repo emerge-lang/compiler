@@ -1,6 +1,6 @@
 package files
 
-import emerge.platform.{StandardOut, StandardIn, World, FileSystem}
+import emerge.platform.{StandardOut, StandardIn, World}
 import emerge.std.io.PrintStream
 import emerge.std.fs.*
 

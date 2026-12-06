@@ -23,7 +23,7 @@ fn writeReport(borrow out: mut Directory, report: String) {   // can write below
 }
 ```
 
-Authority over the whole file system comes from the root, through the `unique` class `emerge.platform.FileSystem`.
+Authority over the whole file system comes from the root, through the `unique` class `emerge.std.fs.FileSystem`.
 `main` takes it and hands down the directories the rest of the program needs.
 
 `Directory` is a `token interface`. The file system of the local OS is one implementation of it; an S3 bucket, an
@@ -108,7 +108,7 @@ see `OsString` in [left for later](#left-for-later).
 ## The root token
 
 ```
-package emerge.platform
+package emerge.std.fs
 
 export unique class FileSystem {
     // [path] is a native path; a relative one is resolved against the working directory.
@@ -125,6 +125,11 @@ export unique class FileSystem {
 
 It is a `unique` class and not a factory on `World`: it grants authority over everything, so whoever takes it decides
 who gets which part of it.
+
+It is declared in the standard library, so that `import emerge.std.fs.*` is all a program needs; each method forwards
+to a function of the platform in `emerge.platform.fs`, such as `openDirectoryMut(borrow fs: mut FileSystem, path)`.
+Those functions take the token as a parameter: any code can call into `emerge.platform`, and without the token they
+would grant authority over all files to whoever calls them.
 
 ## Directories
 
@@ -442,15 +447,15 @@ fn main(world: mut World) {
 fn solve(input: String) -> S32 { ... }                       // no token in the signature: no effects
 ```
 
-The convenience functions have to be imported, e.g. `import emerge.std.fs.*`. `S3Client`, `S3Credentials` and `S3Directory` would be a library, not part of the standard library.
+`FileSystem` and the convenience functions are imported with `import emerge.std.fs.*`. `S3Client`, `S3Credentials` and `S3Directory` would be a library, not part of the standard library.
 
 ## The Linux platform
 
-In `emerge.platform` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.linux.libc`.
+In `emerge.platform.fs` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.linux.libc`.
 
 * A `Directory` holds a file descriptor opened with `O_RDONLY | O_DIRECTORY | O_CLOEXEC`. Every operation on it is a
   `*at` system call on that descriptor.
-* `FileSystem.directory(path)` is one `open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)`. Whether the name is a
+* `FileSystem.directory(path)`, through `openDirectory`, is one `open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)`. Whether the name is a
   directory is checked by the same call that opens it (`ENOTDIR`), not before.
 * Resolving a `RelativePath` walks the components: each but the last is opened with
   `openat(..., O_RDONLY | O_DIRECTORY | O_NOFOLLOW)` relative to the one before, and the operation acts on the last
@@ -498,11 +503,12 @@ In `emerge.platform` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.li
 |------------------------------------------------------------|-----------------------------------------------------------------------|
 | `ByteSource`, `ByteSink`, `Utf8PrintStream`                | `stdlib/std/io/bytes.em`                                              |
 | paths, errors, handle interfaces, convenience functions    | `stdlib/std/fs`                                                       |
-| `FileSystem` and the Linux implementations                 | `../llvm-backend/src/main/emerge-platform-linux/FileSystem.em`          |
+| `FileSystem`                                               | `stdlib/std/fs/FileSystem.em`                                         |
+| the Linux implementations                                  | `../llvm-backend/src/main/emerge-platform-linux/fs/FileSystem.em`     |
 | the standard streams                                       | `../llvm-backend/src/main/emerge-platform-linux/fd_streams.em`      |
 | the libc bindings                                          | `llvm-backend/src/main/emerge-linux-libc/files.em`, `errno.em`        |
 | `CString`                                                  | `llvm-backend/src/main/emerge-ffi-c/strings.em`                       |
-| declarations for the frontend                              | `backend-api/src/main/emerge/noop-backend-platform/FileSystem.em`     |
+| declarations for the frontend                              | `backend-api/src/main/emerge/noop-backend-platform/fs/FileSystem.em`  |
 
 The integration test program `integration-tests/programs/files` works below a directory it creates in its working
 directory, prints what it observes, and removes the directory with `deleteTree`. It also checks that every
