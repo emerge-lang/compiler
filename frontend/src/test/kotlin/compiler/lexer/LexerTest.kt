@@ -20,6 +20,7 @@ package compiler.compiler.lexer
 
 import compiler.compiler.negative.lexCode
 import compiler.lexer.*
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.comparables.beGreaterThan
 import io.kotest.matchers.comparables.beGreaterThanOrEqualTo
@@ -213,6 +214,31 @@ class LexerTest : FreeSpec() {init {
         tokens[12].shouldBeInstanceOf<OperatorToken>().operator shouldBe Operator.STRING_DELIMITER
 
         tokens[13] should beInstanceOf<EndOfInputToken>()
+    }
+
+    "string literal escape sequences" {
+        val code = """
+            "\"a\\b\"" "\n\t\r\0"
+        """.trimIndent()
+        val tokens = lexCode(code, false)
+
+        tokens.size shouldBe 7
+        tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().let {
+            it.content shouldBe "\"a\\b\""
+            it.span.fromColumnNumber shouldBe 2u
+            it.span.toColumnNumber shouldBe 9u
+        }
+        tokens[2].shouldBeInstanceOf<OperatorToken>().let {
+            it.operator shouldBe Operator.STRING_DELIMITER
+            it.span.fromColumnNumber shouldBe 10u
+        }
+        tokens[4].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe "\n\t\r\u0000"
+    }
+
+    "illegal escape sequence" {
+        shouldThrow<IllegalEscapeSequenceException> {
+            lexCode(""" "\q" """, false)
+        }
     }
 
     "combo test with code" {
