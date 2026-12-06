@@ -80,7 +80,7 @@ object CompileCommand : CliktCommand() {
                         echo(ModuleWithoutSourcesDiagnostic(moduleRef.name, moduleRef.sourceDirectory))
                     }
                 }
-                .map { SourceFileRule.match(lex(it), it) }
+                .map { SourceFileRule.match(lex(it, loadingDiagnosis), it) }
                 .forEach { fileResult ->
                     when (fileResult) {
                         is MatchingResult.Success -> try {

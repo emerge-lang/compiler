@@ -16,6 +16,8 @@ import com.fasterxml.jackson.module.kotlin.MissingKotlinParameterException
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.github.ajalt.mordant.rendering.Whitespace
 import com.github.ajalt.mordant.terminal.Terminal
+import compiler.diagnostic.CollectingDiagnosis
+import compiler.diagnostic.Diagnostic
 import compiler.diagnostic.ReportingException
 import compiler.lexer.DiskLexerSourceFile
 import compiler.lexer.MemoryLexerSourceFile
@@ -58,7 +60,12 @@ private object ConfigModule : SimpleModule("EmergeToolchainConfigs") {
                 val location = p.currentTokenLocation()
                 val asString = StringDeserializer.instance.deserialize(p, ctxt)
                 val sourceFile = MemoryLexerSourceFile("json input", CanonicalElementName.Package(listOf("cli")), asString)
-                val parseResult = matchAgainst(lex(sourceFile), ModuleOrPackageName)
+                val lexDiagnosis = CollectingDiagnosis()
+                val tokens = lex(sourceFile, lexDiagnosis)
+                lexDiagnosis.findings.firstOrNull { it.severity >= Diagnostic.Severity.ERROR }?.let { lexError ->
+                    throw JsonParseException(p, lexError.message, location, ReportingException(lexError))
+                }
+                val parseResult = matchAgainst(tokens, ModuleOrPackageName)
                 when (parseResult) {
                     is MatchingResult.Error -> throw JsonParseException(
                         p,

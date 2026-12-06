@@ -31,6 +31,7 @@ fun lexCode(
     code: String,
     addPackageDeclaration: Boolean = true,
     invokedFrom: StackTraceElement = Thread.currentThread().stackTrace[2],
+    diagnosis: Diagnosis = FailOnErrorDiagnosis,
 ): Array<Token> {
     val moduleCode = if (addPackageDeclaration) {
         require(invokedFrom.lineNumber > 1) {
@@ -42,7 +43,7 @@ fun lexCode(
     }
 
     val sourceFile = MemoryLexerSourceFile(invokedFrom.fileName!!, CanonicalElementName.Package(listOf("testmodule")), moduleCode)
-    return lex(sourceFile, addTrailingNewline = addPackageDeclaration)
+    return lex(sourceFile, diagnosis, addTrailingNewline = addPackageDeclaration)
 }
 
 private val noopBackendConfig = NoopBackend.Config(
@@ -56,7 +57,7 @@ private val defaultModulesParsed: List<Pair<ConfigModuleDefinition, List<ASTSour
         .map { module ->
             val sourceFiles = SourceSet.load(module.sourceDirectory, module.name, Diagnosis.failOnError())
                 .map {
-                    val tokens = lex(it)
+                    val tokens = lex(it, Diagnosis.failOnError())
                     SourceFileRule.match(tokens, tokens.first().span.sourceFile)
                 }
                 .partition { it is MatchingResult.Error }
@@ -75,6 +76,8 @@ class IntegrationTestModule(
     val moduleName: CanonicalElementName.Package,
     val dependsOnModules: Set<CanonicalElementName.Package>,
     val tokens: Array<Token>,
+    /** found by the lexer when producing [tokens] */
+    val lexerDiagnostics: Collection<Diagnostic> = emptyList(),
 ) {
     companion object {
         /**
@@ -94,8 +97,9 @@ class IntegrationTestModule(
         ): IntegrationTestModule {
             val moduleDotName = CanonicalElementName.Package(moduleName.split('.'))
             val sourceFile = MemoryLexerSourceFile(definedAt.fileName!!, moduleDotName, code.assureEndsWith('\n'))
-            val tokens = lex(sourceFile)
-            return IntegrationTestModule(moduleDotName, uses, tokens)
+            val lexerDiagnosis = CollectingDiagnosis()
+            val tokens = lex(sourceFile, lexerDiagnosis)
+            return IntegrationTestModule(moduleDotName, uses, tokens, lexerDiagnosis.findings.toList())
         }
     }
 }
@@ -149,6 +153,7 @@ fun validateModules(vararg modules: IntegrationTestModule, noStd: Boolean = fals
     }
 
     val diagnosis = CollectingDiagnosis()
+    modules.forEach { it.lexerDiagnostics.forEach(diagnosis::add) }
     swCtxt.doSemanticAnalysis(diagnosis)
     return Pair(
         swCtxt,
@@ -170,7 +175,9 @@ fun validateModule(
     noStd: Boolean = false,
     invokedFrom: StackTraceElement = Thread.currentThread().stackTrace[2],
 ): Pair<SoftwareContext, Collection<Diagnostic>> {
-    val module = IntegrationTestModule(CanonicalElementName.Package(listOf("testmodule")), emptySet(), lexCode(code.assureEndsWith('\n'), true, invokedFrom))
+    val lexerDiagnosis = CollectingDiagnosis()
+    val tokens = lexCode(code.assureEndsWith('\n'), true, invokedFrom, lexerDiagnosis)
+    val module = IntegrationTestModule(CanonicalElementName.Package(listOf("testmodule")), emptySet(), tokens, lexerDiagnosis.findings.toList())
     return validateModules(module, noStd = noStd)
 }
 
