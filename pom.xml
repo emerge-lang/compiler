@@ -112,7 +112,18 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.1.2</version>
                     <configuration>
-                        <argLine>-XX:+EnableDynamicAgentLoading -Dkotest.framework.classpath.scanning.autoscan.disable=true</argLine>
+                        <argLine>-XX:+EnableDynamicAgentLoading</argLine>
+                        <!--
+                        surefire runs kotest discovery once for every test class; with classpath scanning enabled,
+                        each of those does two full scans of the classpath. Modules that have a kotest project config
+                        must name it with the system property kotest.framework.config.fqn.
+                        These are systemPropertyVariables rather than in the argLine, so they survive when a module
+                        overrides the argLine.
+                        -->
+                        <systemPropertyVariables>
+                            <kotest.framework.classpath.scanning.autoscan.disable>true</kotest.framework.classpath.scanning.autoscan.disable>
+                            <kotest.framework.classpath.scanning.config.disable>true</kotest.framework.classpath.scanning.config.disable>
+                        </systemPropertyVariables>
                     </configuration>
                 </plugin>
             </plugins>
