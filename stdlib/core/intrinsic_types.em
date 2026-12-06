@@ -3,7 +3,7 @@ package emerge.core
 import emerge.platform.panic
 import emerge.std.io.PrintStream
 import emerge.std.collections.ArrayList
-import emerge.core.range.{ArrayRange, Iterable, UWordRange}
+import emerge.core.range.{ArrayRange, Iterable, S8Range, U8Range, S16Range, U16Range, S32Range, U32Range, S64Range, U64Range, SWordRange, UWordRange}
 import emerge.core.hash.{Hashable, HashState}
 import emerge.core.safemath.{plusModulo, minusModulo}
 import emerge.core.utf8.codepoints
@@ -77,6 +77,16 @@ export class S8 : const Any & Printable & Hashable & Copyable {
         self.toSWord().hashInto(state)
     }
 
+    export operator fn rangeToExclusive(capture self, endExclusive: S8) -> own S8Range {
+        if endExclusive == S8.min() {
+            // effectively empty, this range also is
+            return S8Range(0, -1)
+        }
+
+        return S8Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: S8) -> own S8Range = S8Range(self, endInclusive)
+
     export override nothrow intrinsic fn copy(self) -> S8
 
     export nothrow fn min() -> S8 = -128
@@ -145,6 +155,16 @@ export class U8 : const Any & Printable & Hashable & Copyable {
         self.toUWord().hashInto(state)
     }
 
+    export operator fn rangeToExclusive(capture self, endExclusive: U8) -> own U8Range {
+        if endExclusive == U8.min() {
+            // effectively empty, this range also is
+            return U8Range(1, 0)
+        }
+
+        return U8Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: U8) -> own U8Range = U8Range(self, endInclusive)
+
     export override nothrow intrinsic fn copy(self) -> U8
 
     export nothrow fn min() -> U8 = 0
@@ -207,6 +227,16 @@ export class S16 : const Any & Printable & Hashable & Copyable {
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.toSWord().hashInto(state)
     }
+
+    export operator fn rangeToExclusive(capture self, endExclusive: S16) -> own S16Range {
+        if endExclusive == S16.min() {
+            // effectively empty, this range also is
+            return S16Range(0, -1)
+        }
+
+        return S16Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: S16) -> own S16Range = S16Range(self, endInclusive)
 
     export override nothrow intrinsic fn copy(self) -> S16
 
@@ -275,6 +305,16 @@ export class U16 : const Any & Printable & Hashable & Copyable {
         self.toUWord().hashInto(state)
     }
 
+    export operator fn rangeToExclusive(capture self, endExclusive: U16) -> own U16Range {
+        if endExclusive == U16.min() {
+            // effectively empty, this range also is
+            return U16Range(1, 0)
+        }
+
+        return U16Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: U16) -> own U16Range = U16Range(self, endInclusive)
+
     export override nothrow intrinsic fn copy(self) -> U16
 
     export nothrow fn min() -> U16 = 0
@@ -336,6 +376,16 @@ export class S32 : const Any & Printable & Hashable & Copyable {
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.toSWord().hashInto(state)
     }
+
+    export operator fn rangeToExclusive(capture self, endExclusive: S32) -> own S32Range {
+        if endExclusive == S32.min() {
+            // effectively empty, this range also is
+            return S32Range(0, -1)
+        }
+
+        return S32Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: S32) -> own S32Range = S32Range(self, endInclusive)
 
     export override nothrow intrinsic fn copy(self) -> S32
 
@@ -409,6 +459,16 @@ export class U32 : const Any & Printable & Hashable & Copyable {
         self.toUWord().hashInto(state)
     }
 
+    export operator fn rangeToExclusive(capture self, endExclusive: U32) -> own U32Range {
+        if endExclusive == U32.min() {
+            // effectively empty, this range also is
+            return U32Range(1, 0)
+        }
+
+        return U32Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: U32) -> own U32Range = U32Range(self, endInclusive)
+
     export override nothrow intrinsic fn copy(self) -> U32
 
     export nothrow fn min() -> U32 = 0
@@ -475,6 +535,16 @@ export class S64 : const Any & Printable & Hashable & Copyable {
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.asU64().hashInto(state)
     }
+
+    export operator fn rangeToExclusive(capture self, endExclusive: S64) -> own S64Range {
+        if endExclusive == S64.min() {
+            // effectively empty, this range also is
+            return S64Range(0, -1)
+        }
+
+        return S64Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: S64) -> own S64Range = S64Range(self, endInclusive)
 
     export override nothrow intrinsic fn copy(self) -> S64
 
@@ -578,6 +648,16 @@ export class U64 : const Any & Printable & Hashable & Copyable {
         }
     }
 
+    export operator fn rangeToExclusive(capture self, endExclusive: U64) -> own U64Range {
+        if endExclusive == U64.min() {
+            // effectively empty, this range also is
+            return U64Range(1, 0)
+        }
+
+        return U64Range(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: U64) -> own U64Range = U64Range(self, endInclusive)
+
     export override nothrow intrinsic fn copy(self) -> U64
 
     export nothrow fn min() -> U64 = 0
@@ -641,6 +721,16 @@ export class SWord : const Any & Printable & Hashable & Copyable {
         state.addRaw(self.asUWord())
     }
 
+    export operator fn rangeToExclusive(capture self, endExclusive: SWord) -> own SWordRange {
+        if endExclusive == SWord.min() {
+            // effectively empty, this range also is
+            return SWordRange(0, -1)
+        }
+
+        return SWordRange(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: SWord) -> own SWordRange = SWordRange(self, endInclusive)
+
     export override nothrow intrinsic fn copy(self) -> SWord
 
     export intrinsic nothrow fn min() -> SWord
@@ -687,7 +777,15 @@ export class UWord : const Any & Printable & Hashable & Copyable {
     // converts this number to a U32, loosing information if UWord is larger than U32 on the target platform
     export intrinsic nothrow fn asU32(self) -> U32
 
-    export operator fn rangeToExclusive(capture self, endExclusive: UWord) -> own UWordRange = UWordRange(self, endExclusive)
+    export operator fn rangeToExclusive(capture self, endExclusive: UWord) -> own UWordRange {
+        if endExclusive == 0 {
+            // effectively empty, this range also is
+            return UWordRange(1, 0)
+        }
+
+        return UWordRange(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: UWord) -> own UWordRange = UWordRange(self, endInclusive)
 
     export fn toString(self) = self.asU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -739,7 +837,7 @@ export class Array<Element> : Iterable<Element> {
 
     export operator intrinsic fn getAtIndex(self: read _<out Element>, borrow index: UWord) -> Element
     export operator intrinsic fn setAtIndex(self: mut _<in Element>, borrow index: UWord, value: Element) -> Unit
-    export operator fn getAtIndex<A : read Array<out Any?>>(capture self: A, borrow range: read UWordRange) -> A = self.slice(range.start, range.endExclusive)
+    export operator fn getAtIndex<A : read Array<out Any?>>(capture self: A, borrow range: read UWordRange) -> A = self.slice(range.start, range.endInclusive + 1)
     
     export nothrow intrinsic fn getOrPanic(self: read _<out Element>, borrow index: UWord) -> Element
     export nothrow intrinsic fn setOrPanic(self: mut _<in Element>, borrow index: UWord, value: Element) -> Unit

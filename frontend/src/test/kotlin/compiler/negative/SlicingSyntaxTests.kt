@@ -231,9 +231,9 @@ class SlicingSyntaxTests : FreeSpec({
                 .shouldHaveNoDiagnostics()
         }
 
-        "not declared for S32" {
+        "not declared for Bool" {
             validateModule("""
-                fn test(a: S32, b: S32) {
+                fn test(a: Bool, b: Bool) {
                     r = a..<b
                 }
             """.trimIndent())

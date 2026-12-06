@@ -104,7 +104,7 @@ private fun parseExpression(code: String): Expression {
 
 private fun render(expr: Expression): String = when (expr) {
     is BinaryExpression -> "(${render(expr.leftHandSide)} ${expr.operator.name.lowercase()} ${render(expr.rightHandSide)})"
-    is AstRangeExpression -> "(${render(expr.start)} ${expr.operator.name} ${render(expr.endExclusive)})"
+    is AstRangeExpression -> "(${render(expr.start)} ${expr.operator.name} ${render(expr.end)})"
     is UnaryExpression -> "(${expr.operator.name.lowercase()} ${render(expr.valueExpression)})"
     is NumericLiteralExpression -> (if (expr.minusToken != null) "-" else "") + expr.literalToken.stringContent
     is IdentifierExpression -> expr.identifier.value

@@ -80,7 +80,7 @@ export class String : const NonToken & Hashable & Equatable<String> {
     export operator fn slice(self, fromIndex: UWord, toIndexExclusive: UWord) -> own String = self.substring(fromIndex, toIndexExclusive)
 
     // `string[range]` with a range value, same as [substring]
-    export operator fn getAtIndex(self, borrow range: read UWordRange) -> own String = self.substring(range.start, range.endExclusive)
+    export operator fn getAtIndex(self, borrow range: read UWordRange) -> own String = self.substring(range.start, range.endInclusive + 1)
 
     export nothrow fn startsWith(self, borrow prefix: read String) -> Bool = self.hasBytesAt(0, prefix)
 
