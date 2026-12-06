@@ -81,6 +81,25 @@ export class S8 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S8 = -128
     export nothrow fn max() -> S8 = 127
+
+    export fn fromString(borrow string: String) = S8.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> S8 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S8.min() has no positive counterpart: a negative number can have a magnitude one larger than S8.max()
+        // 32-bit arithmetic is native on all targets, and no slower than 8-bit arithmetic
+        maxPositive = S8.max().asU8().toU32()
+        maxMagnitude = if isNegative maxPositive + 1 else maxPositive
+        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S8")
+        if not isNegative {
+            return magnitude.asU8().asS8()
+        }
+        if magnitude > maxPositive {
+            return S8.min()
+        }
+        return -(magnitude.asU8().asS8())
+    }
 }
 
 export class U8 : const Any & Printable & Hashable & Copyable {
@@ -130,6 +149,17 @@ export class U8 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> U8 = 0
     export nothrow fn max() -> U8 = 255
+
+    export fn fromString(borrow string: String) = U8.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> U8 {
+        requireValidBase(base)
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, U8 cannot represent it")
+        }
+        // 32-bit arithmetic is native on all targets, and no slower than 8-bit arithmetic
+        return parseDigitsU32(string, base, string.startsWith("+"), U8.max().toU32(), "U8").asU8()
+    }
 }
 
 export class S16 : const Any & Printable & Hashable & Copyable {
@@ -182,6 +212,25 @@ export class S16 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S16 = -32768
     export nothrow fn max() -> S16 = 32767
+
+    export fn fromString(borrow string: String) = S16.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> S16 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S16.min() has no positive counterpart: a negative number can have a magnitude one larger than S16.max()
+        // 32-bit arithmetic is native on all targets, and no slower than 16-bit arithmetic
+        maxPositive = S16.max().asU16().toU32()
+        maxMagnitude = if isNegative maxPositive + 1 else maxPositive
+        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S16")
+        if not isNegative {
+            return magnitude.asU16().asS16()
+        }
+        if magnitude > maxPositive {
+            return S16.min()
+        }
+        return -(magnitude.asU16().asS16())
+    }
 }
 
 export class U16 : const Any & Printable & Hashable & Copyable {
@@ -230,6 +279,17 @@ export class U16 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> U16 = 0
     export nothrow fn max() -> U16 = 65535
+
+    export fn fromString(borrow string: String) = U16.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> U16 {
+        requireValidBase(base)
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, U16 cannot represent it")
+        }
+        // 32-bit arithmetic is native on all targets, and no slower than 16-bit arithmetic
+        return parseDigitsU32(string, base, string.startsWith("+"), U16.max().toU32(), "U16").asU16()
+    }
 }
 
 export class S32 : const Any & Printable & Hashable & Copyable {
@@ -333,6 +393,12 @@ export class U32 : const Any & Printable & Hashable & Copyable {
 
     export intrinsic nothrow fn toU64(self) -> U64
     export intrinsic nothrow fn toUWord(self) -> UWord
+
+    // converts this number to a U8, keeping only the lowest 8 bits
+    export intrinsic nothrow fn asU8(self) -> U8
+
+    // converts this number to a U16, keeping only the lowest 16 bits
+    export intrinsic nothrow fn asU16(self) -> U16
 
     export fn toString(self) = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {

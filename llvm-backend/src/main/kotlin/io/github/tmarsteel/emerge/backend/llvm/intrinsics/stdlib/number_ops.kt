@@ -172,6 +172,8 @@ internal val intrinsicNumberOperations: List<KotlinLlvmFunction<EmergeLlvmContex
         convert_u64_to_uWord_lossy,
         convert_uWord_to_u64_lossy,
         convert_uWord_to_u32_lossy,
+        convert_u32_to_u8_lossy,
+        convert_u32_to_u16_lossy,
         convert_uWord_to_s64_lossy,
         convert_sWord_to_u64_lossy,
         convert_sWord_to_s64_lossy,
@@ -719,6 +721,8 @@ private val convert_s64_to_sWord_lossy = buildLossyConversionFn("emerge.core.S64
 private val convert_u64_to_uWord_lossy = buildLossyConversionFn("emerge.core.U64::asUWord", LlvmU64Type, EmergeUWordType)
 private val convert_uWord_to_u64_lossy = buildLossyConversionFn("emerge.core.UWord::asU64", EmergeUWordType, LlvmU64Type)
 private val convert_uWord_to_u32_lossy = buildLossyConversionFn("emerge.core.UWord::asU32", EmergeUWordType, LlvmU32Type)
+private val convert_u32_to_u8_lossy = buildLossyConversionFn("emerge.core.U32::asU8", LlvmU32Type, LlvmU8Type)
+private val convert_u32_to_u16_lossy = buildLossyConversionFn("emerge.core.U32::asU16", LlvmU32Type, LlvmU16Type)
 private val convert_uWord_to_s64_lossy = buildLossyConversionFn("emerge.core.UWord::asS64", EmergeUWordType, LlvmU64Type)
 private val convert_sWord_to_u64_lossy = buildLossyConversionFn("emerge.core.SWord::asU64", EmergeSWordType, LlvmS64Type)
 private val convert_sWord_to_s64_lossy = buildLossyConversionFn("emerge.core.SWord::asS64", EmergeSWordType, LlvmS64Type)
