@@ -1,8 +1,12 @@
 package compiler.compiler.negative
 
 import compiler.diagnostic.BreakOutsideOfLoopDiagnostic
+import compiler.diagnostic.CollectingDiagnosis
 import compiler.diagnostic.ContinueOutsideOfLoopDiagnostic
+import compiler.diagnostic.NullCheckingNonNullableValueDiagnostic
+import compiler.diagnostic.UnresolvableFunctionOverloadDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
 
@@ -42,6 +46,35 @@ class LoopErrors : FreeSpec({
                     it.sourceType.toString() shouldBe "own testmodule.NotAnIterable"
                     it.targetType.toString() shouldBe "read emerge.core.range.Iterable<out read Any?>"
                 }
+                .shouldNotFind<UnresolvableFunctionOverloadDiagnostic>()
+        }
+
+        // the iterable expression must be analysed only once; a second time crashed the compiler for !!
+        "not-null assertion on the iterable" {
+            validateModule("""
+                fn maybe() -> Array<S32>? = null
+
+                fn test() {
+                    foreach e in maybe()!! {
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "findings in the iterable expression are reported once" {
+            // validateModule de-duplicates the findings, so this collects them itself
+            val swCtx = emptySoftwareContext(validate = false)
+            swCtx.registerModule(IntegrationTestModule(CanonicalElementName.Package(listOf("testmodule")), emptySet(), lexCode("""
+                fn test(numbers: Array<S32>) {
+                    foreach e in numbers ?: numbers {
+                    }
+                }
+            """.trimIndent())))
+            val diagnosis = CollectingDiagnosis()
+            swCtx.doSemanticAnalysis(diagnosis)
+
+            diagnosis.findings.filterIsInstance<NullCheckingNonNullableValueDiagnostic>().size shouldBe 1
         }
     }
 })

@@ -11,8 +11,9 @@ import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.misc_ir.IrLoopImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
-import compiler.diagnostic.Diagnosis.Companion.doWithIgnoringFindings
+import compiler.diagnostic.Diagnosis.Companion.doWithTransformedFindings
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.lexer.Span
 import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrLoop
@@ -20,8 +21,11 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrLoop
 class BoundForEachLoop(
     override val context: ExecutionScopedCTContext,
     override val declaration: AstForEachLoop,
+    /** the receiver of the `asRange()` invocation that initializes [rangeHolderDeclaration] */
     val iterableExpression: BoundExpression<*>,
     val rangeHolderDeclaration: BoundVariable,
+    /** the span of the code that [AstForEachLoop] generates around the user's code */
+    private val generatedSpan: Span,
     val cursorInBodyDeclaration: BoundVariable,
     val advanceRange: BoundExecutable<*>,
     private val loopContext: LoopExecutionScopedCTContext<*>,
@@ -47,15 +51,19 @@ class BoundForEachLoop(
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
-            iterableExpression.semanticAnalysisPhase2(diagnosis)
-            val notAnIterableError = iterableExpression.type?.evaluateAssignabilityTo(context.swCtx.iterable.getBoundReferenceWithNoneOrWildcardTypeArguments(
-                declaration.foreachKeyword.span
-            ), iterableExpression.declaration.span)
-            if (notAnIterableError == null) {
-                rangeHolderDeclaration.semanticAnalysisPhase2(diagnosis)
-            } else {
-                diagnosis.add(notAnIterableError)
-                diagnosis.doWithIgnoringFindings(rangeHolderDeclaration::semanticAnalysisPhase2)
+            // phase 2 of iterableExpression happens here, as the receiver of the asRange() invocation; it must not
+            // happen a second time, as most expressions don't tolerate that
+            diagnosis.doWithTransformedFindings(rangeHolderDeclaration::semanticAnalysisPhase2) { findings ->
+                val notAnIterableError = iterableExpression.type?.evaluateAssignabilityTo(context.swCtx.iterable.getBoundReferenceWithNoneOrWildcardTypeArguments(
+                    declaration.foreachKeyword.span
+                ), iterableExpression.declaration.span)
+                if (notAnIterableError == null) {
+                    findings
+                } else {
+                    // the findings about the generated code, e.g. that there is no asRange(), would only confuse;
+                    // the ones from within iterableExpression stay
+                    findings.filter { it.span != generatedSpan } + notAnIterableError
+                }
             }
             cursorInBodyDeclaration.semanticAnalysisPhase2(diagnosis)
             advanceRange.semanticAnalysisPhase2(diagnosis)

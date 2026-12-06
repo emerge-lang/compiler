@@ -60,8 +60,7 @@ fn main(world: mut World) {
     try {
         Thrower().throwFrom(1)
     } catch e {
-        stackTrace = e.getStackTrace(collector)!!
-        foreach element in stackTrace {
+        foreach element in e.getStackTrace(collector)!! {
             demangle(stdout, element.procedureName)
         }
     }
