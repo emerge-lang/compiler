@@ -426,7 +426,16 @@ private fun buildOverrideBridge(
     check(rootFn.hasNothrowAbi == overrideFn.hasNothrowAbi) {
         "${overrideFn.canonicalName} and the function it overrides, ${rootFn.canonicalName}, differ in their exception ABI"
     }
-    check(rootFnType.parameterTypes.size == target.type.parameterTypes.size) {
+    check(rootFn.parameters.size == overrideFn.parameters.size) {
+        "${overrideFn.canonicalName} and the function it overrides, ${rootFn.canonicalName}, differ in their number of parameters"
+    }
+    // the reified type arguments come after the declared parameters. A non-generic override of a generic function
+    // (e.g. `override fn copy(self) -> own UWordRange` for `fn copy<S : Copyable>(self: S) -> S`) doesn't take them,
+    // so the bridge drops them.
+    check(
+        target.type.parameterTypes.size == rootFnType.parameterTypes.size
+            || (!overrideFn.receivesReifiedTypeArguments && target.type.parameterTypes.size == overrideFn.parameters.size)
+    ) {
         "${overrideFn.canonicalName} and the function it overrides, ${rootFn.canonicalName}, differ in their number of LLVM parameters"
     }
 
@@ -436,7 +445,7 @@ private fun buildOverrideBridge(
     ) {
         val bridgeParams = rootFnType.parameterTypes.map { param(it) }
         body {
-            val arguments = bridgeParams.mapIndexed { index, bridgeParam ->
+            val arguments = bridgeParams.take(target.type.parameterTypes.size).mapIndexed { index, bridgeParam ->
                 val value = bridgeParam.getValue(null, ::bridgeParameter)
                 if (index < rootFn.parameters.size) {
                     autoBoxOrUnbox(value, rootFn.parameters[index].type, overrideFn.parameters[index].type)
