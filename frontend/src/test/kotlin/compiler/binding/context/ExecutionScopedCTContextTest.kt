@@ -4,31 +4,33 @@ import compiler.binding.context.DeferrableExecutable
 import compiler.binding.context.ModuleContext
 import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.context.PackageContext
+import compiler.binding.context.SoftwareContext
 import compiler.binding.context.SourceFileRootContext
+import compiler.lexer.Span
+import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.inspectors.forNone
 import io.kotest.matchers.shouldBe
-import io.mockk.mockk
 
 class ExecutionScopedCTContextTest : FreeSpec({
     "single lineage" - {
         val functionBoundary = MutableExecutionScopedCTContext.functionRootIn(mockSourceFileContext())
-        val functionDeferredOne = mockk<DeferrableExecutable>()
+        val functionDeferredOne = DeferrableStub()
         functionBoundary.addDeferredCode(functionDeferredOne)
-        val functionDeferredTwo = mockk<DeferrableExecutable>()
+        val functionDeferredTwo = DeferrableStub()
         functionBoundary.addDeferredCode(functionDeferredTwo)
 
         val scopeBoundary = MutableExecutionScopedCTContext.deriveNewScopeFrom(functionBoundary)
-        val scopeBoundaryDeferredOne = mockk<DeferrableExecutable>()
+        val scopeBoundaryDeferredOne = DeferrableStub()
         scopeBoundary.addDeferredCode(scopeBoundaryDeferredOne)
-        val scopeBoundaryDeferredTwo = mockk<DeferrableExecutable>()
+        val scopeBoundaryDeferredTwo = DeferrableStub()
         scopeBoundary.addDeferredCode(scopeBoundaryDeferredTwo)
 
         val leafContext = MutableExecutionScopedCTContext.deriveFrom(scopeBoundary)
-        val leafDeferredOne = mockk<DeferrableExecutable>()
+        val leafDeferredOne = DeferrableStub()
         leafContext.addDeferredCode(leafDeferredOne)
-        val leafDeferredTwo = mockk<DeferrableExecutable>()
+        val leafDeferredTwo = DeferrableStub()
         leafContext.addDeferredCode(leafDeferredTwo)
 
         "defer in single context" {
@@ -63,19 +65,19 @@ class ExecutionScopedCTContextTest : FreeSpec({
     }
     "split lineage" - {
         val functionBoundary = MutableExecutionScopedCTContext.functionRootIn(mockSourceFileContext())
-        val functionDeferred = mockk<DeferrableExecutable>()
+        val functionDeferred = DeferrableStub()
         functionBoundary.addDeferredCode(functionDeferred)
 
         val stepOne = MutableExecutionScopedCTContext.deriveFrom(functionBoundary)
         val branchOne = MutableExecutionScopedCTContext.deriveNewScopeFrom(stepOne)
-        val branchOneDeferred = mockk<DeferrableExecutable>()
+        val branchOneDeferred = DeferrableStub()
         branchOne.addDeferredCode(branchOneDeferred)
         val branchTwo = MutableExecutionScopedCTContext.deriveNewScopeFrom(stepOne)
-        val branchTwoDeferred = mockk<DeferrableExecutable>()
+        val branchTwoDeferred = DeferrableStub()
         branchTwo.addDeferredCode(branchTwoDeferred)
 
         val continueStep = MutableExecutionScopedCTContext.deriveFrom(stepOne)
-        val commonDeferrableLast = mockk<DeferrableExecutable>()
+        val commonDeferrableLast = DeferrableStub()
         continueStep.addDeferredCode(commonDeferrableLast)
 
         "branch one" - {
@@ -138,5 +140,11 @@ class ExecutionScopedCTContextTest : FreeSpec({
 
 private fun mockSourceFileContext(): SourceFileRootContext {
     val name = CanonicalElementName.Package(listOf("mock"))
-    return SourceFileRootContext(PackageContext(ModuleContext(name, emptySet(), mockk()), name), name)
+    return SourceFileRootContext(PackageContext(ModuleContext(name, emptySet(), SoftwareContext()), name), name)
+}
+
+/** Only compared by identity */
+private class DeferrableStub : DeferrableExecutable {
+    override val span = Span.UNKNOWN
+    override fun toBackendIrStatement(): IrExecutable = throw UnsupportedOperationException()
 }

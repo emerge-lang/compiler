@@ -84,6 +84,9 @@
                 <configuration>
                     <!-- the continuation-passing in the parser eats lots of stack; TODO: refactor -->
                     <argLine>-Xss20M</argLine>
+                    <systemPropertyVariables>
+                        <kotest.framework.config.fqn>io.kotest.provided.KotestProjectConfig</kotest.framework.config.fqn>
+                    </systemPropertyVariables>
                     <includes>
                         <include>*Errors</include>
                         <include>*Lints</include>
@@ -134,11 +137,6 @@
         <dependency>
             <groupId>io.kotest</groupId>
             <artifactId>kotest-assertions-core</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.mockk</groupId>
-            <artifactId>mockk-jvm</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

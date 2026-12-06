@@ -5,6 +5,8 @@
 # 4. update the download-url and checksum of the windows binary in the bazel module
 # 5. commit&push
 # 6. create the release, also setting the tag on the release/VERSION branch
+# 7. add the new rules_emerge version to emerge-lang/bazel-registry and open a PR there. This needs the
+#    BAZEL_REGISTRY_TOKEN secret: a token with Contents and Pull requests write access to emerge-lang/bazel-registry
 # GitHub actions cannot go further:
 # * workflows cannot push to protected branches, and main needs to be a protected branch
 # * workflows cannot create pull requests, even if you set permissions: pull-requests: write
@@ -88,6 +90,7 @@ jobs:
       - build-releasable-binaries
     outputs:
       windows-final-filename: "${{ steps.update-bazel.outputs.windows-final-filename }}"
+      tag-commit-sha: "${{ steps.update-bazel.outputs.tag-commit-sha }}"
     permissions:
       contents: write
     steps:
@@ -146,6 +149,7 @@ jobs:
           git add bazel/rules_emerge/MODULE.bazel
           git commit -m "[RELEASE] Update windows archive reference in bazel/rules_emerge"
           git push
+          echo "tag-commit-sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
           git tag "${{ needs.prepare-build.outputs.tag }}"
           git push --tags
@@ -159,6 +163,8 @@ jobs:
     needs:
       - prepare-build
       - build-releasable-binaries
+      # creates the tag
+      - stage2
     outputs:
       deb-filename: "${{ steps.deb-package.outputs.deb_file_name }}"
     steps:
@@ -167,13 +173,12 @@ jobs:
       - name: checkout source for debian package
         uses: actions/checkout@v7
         with:
-          ref: "${{ needs.tag-release.outputs.tag }}"
+          ref: "${{ needs.prepare-build.outputs.tag }}"
           sparse-checkout: dist/linux/deb
           path: repository
       - name: download tarball
         uses: actions/download-artifact@v8
         with:
-          run-id: "${{ needs.build-releasable-binaries.run-id }}"
           name: tarball
       - name: make debian package
         id: deb-package
@@ -182,8 +187,8 @@ jobs:
           export TOOLCHAIN_VERSION="${{ inputs.version }}"
           export DEB_NAME="emerge-toolchain-${TOOLCHAIN_VERSION}"
           export DEB_VERSION="1.0.0"
-          export RELEASE_REF="refs/tags/${{ needs.tag-release.outputs.tag }}"
-          export RELEASE_COMMIT_SHA="${{ needs.tag-release.outputs.tag_commit_sha}}"
+          export RELEASE_REF="refs/tags/${{ needs.prepare-build.outputs.tag }}"
+          export RELEASE_COMMIT_SHA="${{ needs.stage2.outputs.tag-commit-sha }}"
           mkdir -p "deb-package/$DEB_NAME" && pushd $_
             mkdir -p "opt/emerge-toolchain/${TOOLCHAIN_VERSION}" && pushd $_
               tar --extract --preserve-permissions --file "${{ github.workspace }}/${{ needs.build-releasable-binaries.outputs.tarball-filename }}"
@@ -215,7 +220,6 @@ jobs:
       - name: download tarball
         uses: actions/download-artifact@v8
         with:
-          run-id: "${{ needs.build-releasable-binaries.run-id }}"
           name: tarball
       - name: rename tarball for release
         id: release-tarball
@@ -233,7 +237,6 @@ jobs:
       - name: download windows archive
         uses: actions/download-artifact@v8
         with:
-          run-id: "${{ needs.build-releasable-binaries.run-id }}"
           name: windows-zip
       - name: rename windows zip for release
         run: |
@@ -249,3 +252,12 @@ jobs:
             ${{ steps.release-tarball.outputs.release_tarball_path }}
             ${{ github.workspace }}/${{ needs.deb-package.outputs.deb-filename }}
             ${{ github.workspace }}/${{ needs.stage2.outputs.windows-final-filename }}
+
+  add-to-bazel-registry:
+    needs:
+      - create-release
+    uses: emerge-lang/bazel-registry/.github/workflows/add-rules-emerge-version.yml@main
+    with:
+      version: "${{ inputs.version }}"
+    secrets:
+      REGISTRY_TOKEN: "${{ secrets.BAZEL_REGISTRY_TOKEN }}"

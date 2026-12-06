@@ -3,6 +3,7 @@ package emerge.std.coresupport
 import emerge.core.unwind.StackTraceElement
 import emerge.std.io.PrintStream
 import emerge.platform.StackTraceCollector
+import emerge.platform.putDemangledNameTo
 import emerge.core.reflection.type
 
 // takes the collector because it prints the stack trace, see Throwable.getStackTrace
@@ -25,7 +26,7 @@ export fn printTo(self: Throwable, borrow target: mut PrintStream, borrow collec
 }
 
 export fn printTo(self: StackTraceElement, borrow target: mut PrintStream) {
-    target.put(self.procedureName)
+    putDemangledNameTo(self.procedureName, target)
     target.put(" (")
     self.address.printTo(target)
     target.put(")")

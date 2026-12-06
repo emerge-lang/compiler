@@ -1,0 +1,20 @@
+main
+$EM
+$EMX
+lists.main(mut emerge.platform.World)
+emerge.platform.putDemangledNameTo(const String, mut emerge.std.io.PrintStream)
+emerge.linux.libc.getErrno()
+lists.assertListEquals(read emerge.std.collections.List<const S32>, read Array<const S32>)
+emerge.std.collections.HashMap::remove(mut emerge.std.collections.HashMap<const Key, read Value>, const Key)
+emerge.std.collections.HashMap::storeEntry(mut emerge.std.collections.HashMap<const Key, read Value>, mut emerge.std.collections.MapEntry<const Key, read Value>, const Bool)
+emerge.platform.ReadFailedException::setStackTrace(mut Throwable, const emerge.core.range.Iterable<const emerge.core.unwind.StackTraceElement>)
+emerge.std.fs.writeBytes(mut emerge.std.fs.Directory, const emerge.std.fs.RelativePath, read Array<const S8>, const emerge.std.fs.CreateNew | const emerge.std.fs.Truncate | const emerge.std.fs.Append)
+emerge.core.Cell::constructor
+emerge.core.hash.PolynomialRollingHash::constructor
+emerge.std.collections.HashMap::__runtime_type()
+$EMTNElistsDmai
+$EMTNElistsDmain.RCEWorldxyz
+$EMMWBL.collectionsGHashMapFremove4A<ICKeyJEValue
+$EMTRFDfoo
+demangling.Thrower::throwFrom(read demangling.Thrower, const S32)
+demangling.main(mut emerge.platform.World)

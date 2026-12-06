@@ -2,7 +2,15 @@ package compiler
 
 import java.util.Objects
 
-private fun getInvocationStackFrame(): StackTraceElement = Thread.currentThread().stackTrace[3]
+private val stackWalker = StackWalker.getInstance()
+
+/**
+ * @return the frame of the code that invoked [handleCyclicInvocation]. Uses [StackWalker] to only materialize the
+ * top frames; capturing the entire stack is very expensive given how deep the stack gets during semantic analysis.
+ */
+private fun getInvocationStackFrame(): StackTraceElement = stackWalker
+    .walk { frames -> frames.skip(2).findFirst().get() } // skip this function and handleCyclicInvocation
+    .toStackTraceElement()
 
 private class ContextAtStackFrame(
     val context: Any,

@@ -165,6 +165,7 @@ class AstForEachLoop(
             this,
             iterableExpression,
             rangeHolderDeclaration,
+            generatedSpan,
             cursorInBodyDeclaration,
             advanceRange,
             preBodyContext,

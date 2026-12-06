@@ -18,6 +18,10 @@ import io.github.tmarsteel.emerge.backend.llvm.Mangler.Context.Companion.appendP
 import io.github.tmarsteel.emerge.backend.llvm.Mangler.Context.Companion.appendType
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 
+/**
+ * Computes the names of emerge functions in LLVM. `NameDemangler` in `emerge-platform-linux/mangling.em` reverses
+ * this to print stack traces; keep it in sync with any change to the format.
+ */
 object Mangler {
     fun computeMangledNameFor(function: IrFunction): String {
         val context = Context()
