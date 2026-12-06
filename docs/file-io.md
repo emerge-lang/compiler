@@ -293,9 +293,11 @@ export class Utf8PrintStream<S : mut ByteSink> : PrintStream { ... }
 `write` doesn't take its data as `borrow`: an implementation that writes in parts keeps a slice of it while it
 does, and taking a slice captures the array.
 
-`StandardOut` and `StandardError` are a `Utf8PrintStream` over a sink to their file descriptor, and `StandardIn` is a
-`ByteSource`. `FileDescriptorPrintStream` stays in the Linux platform module, as the LLVM backend constructs it by
-name for the stream that panics are printed to.
+`StandardOut`, `StandardError` and `StandardIn` are unique classes in `emerge.std.io`, a `PrintStream` and a
+`ByteSource`. Like `FileSystem`, they forward each call to a function of the platform in `emerge.platform.io` that
+takes the token; on Linux, that writes to or reads from the file descriptor, unbuffered.
+`FileDescriptorPrintStream`, a `Utf8PrintStream` over a sink to a file descriptor, stays in the Linux platform
+module, as the LLVM backend constructs it by name for the stream that panics are printed to.
 
 ## Errors
 
@@ -505,7 +507,8 @@ In `emerge.platform.fs` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge
 | paths, errors, handle interfaces, convenience functions    | `stdlib/std/fs`                                                       |
 | `FileSystem`                                               | `stdlib/std/fs/FileSystem.em`                                         |
 | the Linux implementations                                  | `../llvm-backend/src/main/emerge-platform-linux/fs/FileSystem.em`     |
-| the standard streams                                       | `../llvm-backend/src/main/emerge-platform-linux/fd_streams.em`      |
+| the standard streams                                       | `stdlib/std/io/standardStreams.em`                                    |
+| their Linux implementations                                | `../llvm-backend/src/main/emerge-platform-linux/io/standardStreams.em`, `fd_streams.em` |
 | the libc bindings                                          | `llvm-backend/src/main/emerge-linux-libc/files.em`, `errno.em`        |
 | `CString`                                                  | `llvm-backend/src/main/emerge-ffi-c/strings.em`                       |
 | declarations for the frontend                              | `backend-api/src/main/emerge/noop-backend-platform/fs/FileSystem.em`  |

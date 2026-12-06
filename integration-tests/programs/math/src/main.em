@@ -1,7 +1,7 @@
 package math
 
 import emerge.platform.World
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 import emerge.platform.panic
 
 export fn main(world: mut World) {

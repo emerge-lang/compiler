@@ -129,8 +129,8 @@ class UniqueClassErrors : FreeSpec({
         "the standard streams of the platform are taken from the root" {
             validateModule("""
                 import emerge.platform.World
-                import emerge.platform.StandardOut
-                import emerge.platform.StandardError
+                import emerge.std.io.StandardOut
+                import emerge.std.io.StandardError
                 import emerge.std.println
                 fn main(world: mut World) {
                     stdout = StandardOut.take(world)!!

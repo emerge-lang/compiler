@@ -118,7 +118,7 @@ private fun renderProgram(typeNames: List<String>, expectations: List<List<Boole
     appendLine("import emerge.core.reflection.Type")
     appendLine("import emerge.core.reflection.typeOf")
     appendLine("import emerge.core.reflection.isSubtypeOf")
-    appendLine("import emerge.platform.StandardOut")
+    appendLine("import emerge.std.io.StandardOut")
     appendLine("import emerge.platform.World")
     appendLine()
     appendLine("fn gridTypes() -> Array<const Type> = [")

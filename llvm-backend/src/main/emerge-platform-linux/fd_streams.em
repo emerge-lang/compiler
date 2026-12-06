@@ -1,6 +1,6 @@
 package emerge.platform
 
-import emerge.std.io.{ByteSink, ByteSource, Utf8PrintStream}
+import emerge.std.io.{ByteSink, Utf8PrintStream}
 import emerge.linux.libc.{write, readFromFd, getErrno, EINTR}
 import emerge.ffi.c.addressOfFirst
 import emerge.std.io.{IOException, PrintStream}
@@ -24,13 +24,6 @@ token class FileDescriptorSink : ByteSink {
     }
 
     override fn flush(self: mut _) {}
-}
-
-// reads from a file descriptor it does not own: it doesn't close it
-token class FileDescriptorSource : ByteSource {
-    private fd: S32 = init
-
-    override fn readInto(self: mut _, borrow target: mut Array<S8>) -> UWord = readOnce(self.fd, target)
 }
 
 // writes all of [data] to [fd], retrying where write(2) wrote only a part

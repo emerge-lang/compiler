@@ -1,6 +1,7 @@
 package lists
 
-import emerge.platform.{World, StandardOut, panic}
+import emerge.platform.{World, panic}
+import emerge.std.io.StandardOut
 import emerge.std.collections.*
 import emerge.std.io.PrintStream
 

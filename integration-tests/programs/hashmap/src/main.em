@@ -1,6 +1,6 @@
 package hashmap
 
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 import emerge.platform.World
 import emerge.core.hash.PolynomialRollingHash
 import emerge.core.utf8.codepoints

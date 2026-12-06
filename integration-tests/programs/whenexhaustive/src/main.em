@@ -1,6 +1,6 @@
 package whenexhaustive
 
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 import emerge.platform.World
 
 // module-private, so the compiler knows all of the subtypes

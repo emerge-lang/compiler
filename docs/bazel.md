@@ -105,7 +105,7 @@ in the example) can be omitted. So, e.g., create `src/main.em` with this content
 package com.acme.frobnicator
 
 import emerge.platform.World
-import emerge.platform.StandardOut
+import emerge.std.io.StandardOut
 
 fn main(world: mut World) {
     out = StandardOut.take(world)!!

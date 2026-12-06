@@ -1,7 +1,7 @@
 package files
 
-import emerge.platform.{StandardOut, StandardIn, World}
-import emerge.std.io.PrintStream
+import emerge.platform.World
+import emerge.std.io.{PrintStream, StandardOut, StandardIn}
 import emerge.std.fs.*
 
 // "f", then a byte that cannot start a UTF-8 sequence
