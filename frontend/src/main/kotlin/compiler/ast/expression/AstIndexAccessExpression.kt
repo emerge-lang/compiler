@@ -22,8 +22,8 @@ class AstIndexAccessExpression(
 
     override fun bindTo(context: ExecutionScopedCTContext): BoundExpression<*> {
         val indexedValue = AstSharedValueExpression(valueExpression)
-        val (functionName, arguments) = if (indexExpression is AstRangeExpression) {
-            Pair(SLICE_FN_NAME, listOf(indexExpression.start, indexExpression.endExclusive))
+        val (functionName, arguments) = if (indexExpression is AstRangeExpression && !indexExpression.endInclusive) {
+            Pair(SLICE_FN_NAME, listOf(indexExpression.start, indexExpression.end))
         } else {
             Pair(GET_AT_INDEX_FN_NAME, listOf(indexExpression))
         }

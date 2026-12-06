@@ -3,10 +3,23 @@ package compiler.parser
 import compiler.InternalCompilerError
 import compiler.ast.AstSemanticOperator
 import compiler.ast.Expression
-import compiler.ast.expression.*
+import compiler.ast.expression.AstCastExpression
+import compiler.ast.expression.AstIndexAccessExpression
+import compiler.ast.expression.AstInstanceOfExpression
+import compiler.ast.expression.AstRangeExpression
+import compiler.ast.expression.BinaryExpression
+import compiler.ast.expression.InvocationExpression
+import compiler.ast.expression.MemberAccessExpression
+import compiler.ast.expression.NotNullExpression
+import compiler.ast.expression.NumericLiteralExpression
+import compiler.ast.expression.UnaryExpression
 import compiler.ast.type.AstTypeArgument
 import compiler.ast.type.TypeReference
-import compiler.lexer.*
+import compiler.lexer.IdentifierToken
+import compiler.lexer.Keyword
+import compiler.lexer.KeywordToken
+import compiler.lexer.Operator
+import compiler.lexer.OperatorToken
 
 /**
  * Given the expression itself, it returns a new expression that contains the information about the postfix.
@@ -96,10 +109,10 @@ class OperatorExpressionBuilder private constructor(
             }
             infixIndex++
             val rightHandSide = parseExpression(operator, power)
-            expression = if (operator.operatorElement == Operator.RANGE_UNTIL) {
-                AstRangeExpression(expression, operator, rightHandSide)
-            } else {
-                BinaryExpression(expression, operator, rightHandSide)
+            expression = when (operator.operatorElement) {
+                Operator.RANGE_UNTIL -> AstRangeExpression(expression, operator, rightHandSide, endInclusive = false)
+                Operator.RANGE_UP_TO -> AstRangeExpression(expression, operator, rightHandSide, endInclusive = true)
+                else -> BinaryExpression(expression, operator, rightHandSide)
             }
         }
 
@@ -161,7 +174,8 @@ private val AstSemanticOperator.infixPower: Int
         Operator.NOT_EQUALS,
         Keyword.IN -> 30
 
-        Operator.RANGE_UNTIL -> 35
+        Operator.RANGE_UNTIL,
+        Operator.RANGE_UP_TO -> 35
 
         Operator.PIPE -> 36
         Keyword.XOR -> 37

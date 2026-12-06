@@ -687,7 +687,15 @@ export class UWord : const Any & Printable & Hashable & Copyable {
     // converts this number to a U32, loosing information if UWord is larger than U32 on the target platform
     export intrinsic nothrow fn asU32(self) -> U32
 
-    export operator fn rangeToExclusive(capture self, endExclusive: UWord) -> own UWordRange = UWordRange(self, endExclusive)
+    export operator fn rangeToExclusive(capture self, endExclusive: UWord) -> own UWordRange {
+        if endExclusive == 0 {
+            // effectively empty, this range also is
+            return UWordRange(1, 0)
+        }
+
+        return UWordRange(self, endExclusive - 1)
+    }
+    export operator fn rangeToInclusive(capture self, endInclusive: UWord) -> own UWordRange = UWordRange(self, endInclusive)
 
     export fn toString(self) = self.asU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -739,7 +747,7 @@ export class Array<Element> : Iterable<Element> {
 
     export operator intrinsic fn getAtIndex(self: read _<out Element>, borrow index: UWord) -> Element
     export operator intrinsic fn setAtIndex(self: mut _<in Element>, borrow index: UWord, value: Element) -> Unit
-    export operator fn getAtIndex<A : read Array<out Any?>>(capture self: A, borrow range: read UWordRange) -> A = self.slice(range.start, range.endExclusive)
+    export operator fn getAtIndex<A : read Array<out Any?>>(capture self: A, borrow range: read UWordRange) -> A = self.slice(range.start, range.endInclusive + 1)
     
     export nothrow intrinsic fn getOrPanic(self: read _<out Element>, borrow index: UWord) -> Element
     export nothrow intrinsic fn setOrPanic(self: mut _<in Element>, borrow index: UWord, value: Element) -> Unit

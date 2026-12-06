@@ -8,6 +8,7 @@ import compiler.lexer.IdentifierToken
 import compiler.lexer.Operator
 import compiler.lexer.OperatorToken
 import io.github.tmarsteel.emerge.backend.RANGE_TO_EXCLUSIVE_FN_NAME
+import io.github.tmarsteel.emerge.backend.RANGE_TO_INCLUSIVE_FN_NAME
 
 /**
  * `start..<endExclusive`. Evaluates to `start.rangeToExclusive(endExclusive)`, except where the surrounding
@@ -16,9 +17,16 @@ import io.github.tmarsteel.emerge.backend.RANGE_TO_EXCLUSIVE_FN_NAME
 class AstRangeExpression(
     val start: Expression,
     val operator: AstSemanticOperator,
-    val endExclusive: Expression,
+    val end: Expression,
+    val endInclusive: Boolean,
 ) : Expression {
-    override val span = start.span .. endExclusive.span
+    override val span = start.span .. end.span
+
+    private val functionName: String get() = if (endInclusive) {
+        RANGE_TO_INCLUSIVE_FN_NAME
+    } else {
+        RANGE_TO_EXCLUSIVE_FN_NAME
+    }
 
     override fun bindTo(context: ExecutionScopedCTContext): BoundRangeExpression {
         val generatedSpan = operator.token.span.deriveGenerated()
@@ -26,10 +34,10 @@ class AstRangeExpression(
             MemberAccessExpression(
                 start,
                 OperatorToken(Operator.DOT, generatedSpan),
-                IdentifierToken(RANGE_TO_EXCLUSIVE_FN_NAME, generatedSpan),
+                IdentifierToken(functionName, generatedSpan),
             ),
             null,
-            listOf(endExclusive),
+            listOf(end),
             span,
         ).bindTo(context)
 

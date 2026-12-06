@@ -19,13 +19,52 @@
 package compiler.parser.grammar
 
 import compiler.InternalCompilerError
-import compiler.ast.*
-import compiler.ast.expression.*
+import compiler.ast.AstAnnotationSet
+import compiler.ast.AstBreakExpression
+import compiler.ast.AstContinueExpression
+import compiler.ast.AstSemanticOperator
+import compiler.ast.AstThrowExpression
+import compiler.ast.AstWhenExpression
+import compiler.ast.Executable
+import compiler.ast.IfExpression
+import compiler.ast.ReturnExpression
+import compiler.ast.Statement
+import compiler.ast.TypeArgumentBundle
+import compiler.ast.VariableDeclaration
+import compiler.ast.expression.ArrayLiteralExpression
+import compiler.ast.expression.AstCatchBlockExpression
+import compiler.ast.expression.AstIndexedLengthExpression
+import compiler.ast.expression.AstTryCatchExpression
+import compiler.ast.expression.BooleanLiteralExpression
+import compiler.ast.expression.IdentifierExpression
+import compiler.ast.expression.NullLiteralExpression
+import compiler.ast.expression.NumericLiteralExpression
+import compiler.ast.expression.ParenthesisedExpression
+import compiler.ast.expression.StringLiteralExpression
 import compiler.ast.type.AstTypeArgument
 import compiler.ast.type.TypeReference
-import compiler.lexer.*
-import compiler.lexer.Keyword.*
-import compiler.parser.*
+import compiler.lexer.IdentifierToken
+import compiler.lexer.Keyword
+import compiler.lexer.Keyword.CATCH
+import compiler.lexer.Keyword.CONTINUE
+import compiler.lexer.Keyword.ELSE
+import compiler.lexer.Keyword.IF
+import compiler.lexer.Keyword.TRY
+import compiler.lexer.Keyword.WHEN
+import compiler.lexer.KeywordToken
+import compiler.lexer.NumericLiteralToken
+import compiler.lexer.Operator
+import compiler.lexer.OperatorToken
+import compiler.lexer.StringLiteralContentToken
+import compiler.parser.CastExpressionPostfix
+import compiler.parser.ExpressionPostfix
+import compiler.parser.IndexAccessExpressionPostfix
+import compiler.parser.InstanceOfExpressionPostfix
+import compiler.parser.InvocationExpressionPostfix
+import compiler.parser.MemberAccessExpressionPostfix
+import compiler.parser.NotNullExpressionPostfix
+import compiler.parser.OperatorExpressionBuilder
+import compiler.parser.PrefixedOperand
 import compiler.parser.grammar.dsl.astTransformation
 import compiler.parser.grammar.dsl.eitherOf
 import compiler.parser.grammar.dsl.mapResult
@@ -606,6 +645,7 @@ val BinaryOperator = eitherOf {
     // MISC
     operator(Operator.NULL_COALESCE)
     operator(Operator.RANGE_UNTIL)
+    operator(Operator.RANGE_UP_TO)
     keyword(Keyword.IN)
 }
     .astTransformation { tokens ->

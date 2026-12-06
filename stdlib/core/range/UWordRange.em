@@ -2,16 +2,16 @@ package emerge.core.range
 
 // the half-open range of the numbers from start up to, but excluding, endExclusive. Is empty if start >= endExclusive.
 // `a..<b` creates one through UWord.rangeToExclusive
-export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRange<UWord> & RandomAccessRange<UWord> {
+export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRange<UWord> & RandomAccessRange<UWord> & Copyable {
     export var start: UWord = init
-    export var endExclusive: UWord = init
+    export var endInclusive: UWord = init
 
     export override get fn size(self) -> UWord {
         if self.isEmpty {
             return 0
         }
 
-        return self.endExclusive - self.start
+        return self.endInclusive - self.start + 1
     }
 
     export override get fn front(self) -> UWord {
@@ -27,10 +27,10 @@ export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRan
             throw EmptyRangeException()
         }
 
-        return self.endExclusive - 1
+        return self.endInclusive
     }
 
-    private get nothrow fn isEmpty(self) = self.start >= self.endExclusive
+    private get nothrow fn isEmpty(self) = self.start > self.endInclusive
 
     export override fn popFront(self: mut _) {
         if self.isEmpty {
@@ -45,7 +45,7 @@ export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRan
             return
         }
 
-        set self.endExclusive = self.endExclusive - 1
+        set self.endInclusive = self.endInclusive - 1
     }
 
     export override fn getAtIndex(self, index: UWord) -> UWord {
@@ -56,13 +56,14 @@ export class UWordRange : Iterable<UWord> & SizedRange<UWord> & BidirectionalRan
         return self.start + index
     }
 
-    export override fn asRange(capture self) -> own UWordRange = UWordRange(self.start, self.endExclusive)
+    export override fn copy(self) -> own UWordRange = UWordRange(self.start, self.endInclusive)
+    export override fn asRange(self) -> own UWordRange = self.copy()
 
-    export operator fn contains(self, value: UWord) -> Bool = value >= self.start and value < self.endExclusive
+    export operator fn contains(self, value: UWord) -> Bool = value >= self.start and value <= self.endInclusive
     export operator fn contains(self, value: U8) -> Bool = self.contains(value.toUWord())
     export operator fn contains(self, value: U16) -> Bool = self.contains(value.toUWord())
     export operator fn contains(self, value: U32) -> Bool = self.contains(value.toUWord())
-    export operator fn contains(self, value: U64) -> Bool = value >= self.start.asU64() and value < self.endExclusive.asU64()
+    export operator fn contains(self, value: U64) -> Bool = value >= self.start.asU64() and value <= self.endInclusive.asU64()
     export operator fn contains(self, value: S8) -> Bool = value >= 0 and self.contains(value.asU8().toUWord())
     export operator fn contains(self, value: S16) -> Bool = value >= 0 and self.contains(value.asU16().toUWord())
     export operator fn contains(self, value: S32) -> Bool = value >= 0 and self.contains(value.asU32().toUWord())

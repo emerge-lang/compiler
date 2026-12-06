@@ -125,6 +125,7 @@ enum class Operator(val text: String, private val _humanReadableName: String? = 
     AMPERSAND             ("&"),
     PIPE                  ("|"),
     RANGE_UNTIL           ("..<", "half-open range operator"),
+    RANGE_UP_TO           ("..=", "closed-range operator"),
     INDEXED_LENGTH        ("$", "length-of-indexed-value marker"),
     HASH                  ("#"),
     ;
