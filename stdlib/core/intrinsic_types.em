@@ -282,14 +282,16 @@ export class S32 : const Any & Printable & Hashable & Copyable {
     export nothrow fn min() -> S32 = -2147483648
     export nothrow fn max() -> S32 = 2147483647
 
-    export fn fromString(borrow string: String) = S32.fromString(string, 10)
-    export fn fromString(borrow string: String, base: UWord) -> S32 {
+    export fn fromString(borrow string: String) = S32.fromString(string, 10, "S32")
+    export fn fromString(borrow string: String, base: UWord) = S32.fromString(string, base, "S32")
+    // @param typeName the type being parsed, for error messages; also used by SWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> S32 {
         requireValidBase(base)
         isNegative = string.startsWith("-")
         hasSign = isNegative or string.startsWith("+")
         // S32.min() has no positive counterpart: a negative number can have a magnitude one larger than S32.max()
         maxMagnitude = if isNegative S32.max().asU32() + 1 else S32.max().asU32()
-        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S32")
+        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, typeName)
         if not isNegative {
             return magnitude.asS32()
         }
@@ -346,14 +348,16 @@ export class U32 : const Any & Printable & Hashable & Copyable {
     export nothrow fn min() -> U32 = 0
     export nothrow fn max() -> U32 = 4294967295
 
-    export fn fromString(borrow string: String) = U32.fromString(string, 10)
-    export fn fromString(borrow string: String, base: UWord) -> U32 {
+    export fn fromString(borrow string: String) = U32.fromString(string, 10, "U32")
+    export fn fromString(borrow string: String, base: UWord) = U32.fromString(string, base, "U32")
+    // @param typeName the type being parsed, for error messages; also used by UWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> U32 {
         requireValidBase(base)
         // -0 is rejected, too: a minus sign never makes sense for an unsigned number
         if string.startsWith("-") {
-            throw NumberFormatException(string + " is negative, U32 cannot represent it")
+            throw NumberFormatException(string + " is negative, " + typeName + " cannot represent it")
         }
-        return parseDigitsU32(string, base, string.startsWith("+"), U32.max(), "U32")
+        return parseDigitsU32(string, base, string.startsWith("+"), U32.max(), typeName)
     }
 }
 
@@ -411,14 +415,16 @@ export class S64 : const Any & Printable & Hashable & Copyable {
     export nothrow fn min() -> S64 = -9223372036854775808
     export nothrow fn max() -> S64 = 9223372036854775807
 
-    export fn fromString(borrow string: String) = S64.fromString(string, 10)
-    export fn fromString(borrow string: String, base: UWord) -> S64 {
+    export fn fromString(borrow string: String) = S64.fromString(string, 10, "S64")
+    export fn fromString(borrow string: String, base: UWord) = S64.fromString(string, base, "S64")
+    // @param typeName the type being parsed, for error messages; also used by SWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> S64 {
         requireValidBase(base)
         isNegative = string.startsWith("-")
         hasSign = isNegative or string.startsWith("+")
         // S64.min() has no positive counterpart: a negative number can have a magnitude one larger than S64.max()
         maxMagnitude = if isNegative S64.max().asU64() + 1 else S64.max().asU64()
-        magnitude = parseDigitsU64(string, base, hasSign, maxMagnitude, "S64")
+        magnitude = parseDigitsU64(string, base, hasSign, maxMagnitude, typeName)
         if not isNegative {
             return magnitude.asS64()
         }
@@ -511,14 +517,16 @@ export class U64 : const Any & Printable & Hashable & Copyable {
     export nothrow fn min() -> U64 = 0
     export nothrow fn max() -> U64 = 18446744073709551615
 
-    export fn fromString(borrow string: String) = U64.fromString(string, 10)
-    export fn fromString(borrow string: String, base: UWord) -> U64 {
+    export fn fromString(borrow string: String) = U64.fromString(string, 10, "U64")
+    export fn fromString(borrow string: String, base: UWord) = U64.fromString(string, base, "U64")
+    // @param typeName the type being parsed, for error messages; also used by UWord.fromString
+    private fn fromString(borrow string: String, base: UWord, typeName: String) -> U64 {
         requireValidBase(base)
         // -0 is rejected, too: a minus sign never makes sense for an unsigned number
         if string.startsWith("-") {
-            throw NumberFormatException(string + " is negative, U64 cannot represent it")
+            throw NumberFormatException(string + " is negative, " + typeName + " cannot represent it")
         }
-        return parseDigitsU64(string, base, string.startsWith("+"), U64.max(), "U64")
+        return parseDigitsU64(string, base, string.startsWith("+"), U64.max(), typeName)
     }
 }
 
@@ -571,6 +579,11 @@ export class SWord : const Any & Printable & Hashable & Copyable {
 
     export intrinsic nothrow fn min() -> SWord
     export intrinsic nothrow fn max() -> SWord
+
+    export fn fromString(borrow string: String) = SWord.fromString(string, 10)
+    // the backend implements this with the private S32.fromString or S64.fromString, whichever is as wide as SWord on the
+    // target, passing "SWord" as the typeName
+    export intrinsic fn fromString(borrow string: String, base: UWord) -> SWord
 }
 
 export class UWord : const Any & Printable & Hashable & Copyable {
@@ -623,6 +636,11 @@ export class UWord : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> UWord = 0
     export nothrow intrinsic fn max() -> UWord
+
+    export fn fromString(borrow string: String) = UWord.fromString(string, 10)
+    // the backend implements this with the private U32.fromString or U64.fromString, whichever is as wide as UWord on the
+    // target, passing "UWord" as the typeName
+    export intrinsic fn fromString(borrow string: String, base: UWord) -> UWord
 }
 
 export class Bool : const Any & Printable & Hashable & Copyable {
