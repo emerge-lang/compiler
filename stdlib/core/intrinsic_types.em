@@ -281,6 +281,23 @@ export class S32 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S32 = -2147483648
     export nothrow fn max() -> S32 = 2147483647
+
+    export fn fromString(borrow string: String) = S32.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> S32 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S32.min() has no positive counterpart: a negative number can have a magnitude one larger than S32.max()
+        maxMagnitude = if isNegative S32.max().asU32() + 1 else S32.max().asU32()
+        magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S32")
+        if not isNegative {
+            return magnitude.asS32()
+        }
+        if magnitude > S32.max().asU32() {
+            return S32.min()
+        }
+        return -(magnitude.asS32())
+    }
 }
 
 export class U32 : const Any & Printable & Hashable & Copyable {
@@ -326,8 +343,18 @@ export class U32 : const Any & Printable & Hashable & Copyable {
 
     export override nothrow intrinsic fn copy(self) -> U32
 
-    export nothrow fn min() -> S32 = -2147483648
-    export nothrow fn max() -> S32 = 2147483647
+    export nothrow fn min() -> U32 = 0
+    export nothrow fn max() -> U32 = 4294967295
+
+    export fn fromString(borrow string: String) = U32.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> U32 {
+        requireValidBase(base)
+        // -0 is rejected, too: a minus sign never makes sense for an unsigned number
+        if string.startsWith("-") {
+            throw NumberFormatException(string + " is negative, U32 cannot represent it")
+        }
+        return parseDigitsU32(string, base, string.startsWith("+"), U32.max(), "U32")
+    }
 }
 
 export class S64 : const Any & Printable & Hashable & Copyable {
@@ -383,6 +410,23 @@ export class S64 : const Any & Printable & Hashable & Copyable {
 
     export nothrow fn min() -> S64 = -9223372036854775808
     export nothrow fn max() -> S64 = 9223372036854775807
+
+    export fn fromString(borrow string: String) = S64.fromString(string, 10)
+    export fn fromString(borrow string: String, base: UWord) -> S64 {
+        requireValidBase(base)
+        isNegative = string.startsWith("-")
+        hasSign = isNegative or string.startsWith("+")
+        // S64.min() has no positive counterpart: a negative number can have a magnitude one larger than S64.max()
+        maxMagnitude = if isNegative S64.max().asU64() + 1 else S64.max().asU64()
+        magnitude = parseDigitsU64(string, base, hasSign, maxMagnitude, "S64")
+        if not isNegative {
+            return magnitude.asS64()
+        }
+        if magnitude > S64.max().asU64() {
+            return S64.min()
+        }
+        return -(magnitude.asS64())
+    }
 }
 
 export class U64 : const Any & Printable & Hashable & Copyable {
@@ -469,47 +513,12 @@ export class U64 : const Any & Printable & Hashable & Copyable {
 
     export fn fromString(borrow string: String) = U64.fromString(string, 10)
     export fn fromString(borrow string: String, base: UWord) -> U64 {
-        if not (base in 2..<17) {
-            throw ContractViolationError("base must be in 2..16")
-        }
-        if string.size == 0 {
-            throw NumberFormatException("Cannot parse an empty string")
-        }
+        requireValidBase(base)
         // -0 is rejected, too: a minus sign never makes sense for an unsigned number
         if string.startsWith("-") {
             throw NumberFormatException(string + " is negative, U64 cannot represent it")
         }
-        var skipSign = string.startsWith("+")
-        if skipSign and string.size == 1 {
-            throw NumberFormatException("Got only a + and no digits as input")
-        }
-
-        // the largest value that can be multiplied by base without overflowing
-        baseU64 = base.asU64()
-        limitBeforeShift = U64.max() / baseU64
-        var value = 0 as U64
-        foreach codepoint in string.codepoints() {
-            if skipSign {
-                set skipSign = false
-                continue
-            }
-            digitValue = codepointDigitValue(codepoint, base).toU64()
-            if digitValue >= baseU64 {
-                throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
-            }
-
-            // Horner's method: value = value * baseU64 + digitValue, checking for overflow before each step
-            if value > limitBeforeShift {
-                throw NumberFormatException(string + " is out of range for U64")
-            }
-            set value = value * baseU64
-            if digitValue > U64.max() - value {
-                throw NumberFormatException(string + " is out of range for U64")
-            }
-            set value = value + digitValue
-        }
-
-        return value
+        return parseDigitsU64(string, base, string.startsWith("+"), U64.max(), "U64")
     }
 }
 
@@ -595,6 +604,9 @@ export class UWord : const Any & Printable & Hashable & Copyable {
 
     export intrinsic nothrow fn asS64(self) -> S64
     export intrinsic nothrow fn asU64(self) -> U64
+
+    // converts this number to a U32, loosing information if UWord is larger than U32 on the target platform
+    export intrinsic nothrow fn asU32(self) -> U32
 
     export operator fn rangeToExclusive(capture self, endExclusive: UWord) -> own UWordRange = UWordRange(self, endExclusive)
 
@@ -714,6 +726,93 @@ export class NumberFormatException : Throwable {
 private SPACE_CODEPOINT: S8 = 32
 private MINUS_SIGN_CODEPOINT: S8 = 45
 private DIGIT_CODEPOINTS_FOR_TO_STRING: Array<S8> = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+
+private fn requireValidBase(base: UWord) {
+    if not (base in 2..<17) {
+        throw ContractViolationError("base must be in 2..16")
+    }
+}
+
+// @param hasSign whether [string] starts with a + or -
+private fn requireDigits(borrow string: String, hasSign: Bool) {
+    if string.size == 0 {
+        throw NumberFormatException("Cannot parse an empty string")
+    }
+    if hasSign and string.size == 1 {
+        throw NumberFormatException("Got only a " + string + " and no digits as input")
+    }
+}
+
+// Parses the digits of [string] in [base] with Horner's method, checking for overflow before each step.
+// @param base must be in 2..16, see [requireValidBase]
+// @param skipSign whether [string] starts with a + or -, which is then not parsed as a digit
+// @param maxValue the largest value the result may have
+// @param typeName the type being parsed, for error messages
+private fn parseDigitsU64(borrow string: String, base: UWord, skipSign: Bool, maxValue: U64, typeName: String) -> U64 {
+    requireDigits(string, skipSign)
+
+    baseU64 = base.asU64()
+    // the largest value that can be multiplied by base without exceeding maxValue
+    limitBeforeShift = maxValue / baseU64
+    var value = 0 as U64
+    var isAtSign = skipSign
+    foreach codepoint in string.codepoints() {
+        if isAtSign {
+            set isAtSign = false
+            continue
+        }
+        digitValue = codepointDigitValue(codepoint, base).toU64()
+        if digitValue >= baseU64 {
+            throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
+        }
+
+        // value = value * baseU64 + digitValue
+        if value > limitBeforeShift {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value * baseU64
+        if digitValue > maxValue - value {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value + digitValue
+    }
+
+    return value
+}
+
+// Same as [parseDigitsU64], but with 32-bit arithmetic only, which is cheaper on 32-bit targets
+private fn parseDigitsU32(borrow string: String, base: UWord, skipSign: Bool, maxValue: U32, typeName: String) -> U32 {
+    requireDigits(string, skipSign)
+
+    baseU32 = base.asU32()
+    // the largest value that can be multiplied by base without exceeding maxValue
+    limitBeforeShift = maxValue / baseU32
+    var value = 0 as U32
+    var isAtSign = skipSign
+    foreach codepoint in string.codepoints() {
+        if isAtSign {
+            set isAtSign = false
+            continue
+        }
+        digitValue = codepointDigitValue(codepoint, base)
+        if digitValue >= baseU32 {
+            throw NumberFormatException("Codepoint " + codepoint + " not in range of base " + base)
+        }
+
+        // value = value * baseU32 + digitValue
+        if value > limitBeforeShift {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value * baseU32
+        if digitValue > maxValue - value {
+            throw NumberFormatException(string + " is out of range for " + typeName)
+        }
+        set value = value + digitValue
+    }
+
+    return value
+}
+
 private fn codepointDigitValue(codepoint: U32, base: UWord) -> U32 {
     if codepoint >= 48 and codepoint <= 57 {
         return codepoint - 48
