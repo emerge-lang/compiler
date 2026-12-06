@@ -1,8 +1,7 @@
 This file describes the Items that are next on the TODO list. **This list is NOT EXHAUSTIVE!**
 
 0. findings from alpha testing, to be implemented
-   1. type inference on literal values doesn't work as nicely as it    should. E.g. `x in 0..5` with `x: S16` should turn both `0` and `5` into `S16` literals and not compile error
-   2. more escapes in string literals: `\"`, a general `\uABCD` syntax
+   1. more escapes in string literals: `\"`, a general `\uABCD` syntax
       for unicode codepoints
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
