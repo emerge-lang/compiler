@@ -19,12 +19,15 @@
 package compiler.compiler.lexer
 
 import compiler.compiler.negative.lexCode
+import compiler.diagnostic.CollectingDiagnosis
+import compiler.diagnostic.IllegalEscapeSequenceDiagnostic
 import compiler.lexer.*
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.comparables.beGreaterThan
 import io.kotest.matchers.comparables.beGreaterThanOrEqualTo
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.shouldNot
 import io.kotest.matchers.types.beInstanceOf
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -213,6 +216,83 @@ class LexerTest : FreeSpec() {init {
         tokens[12].shouldBeInstanceOf<OperatorToken>().operator shouldBe Operator.STRING_DELIMITER
 
         tokens[13] should beInstanceOf<EndOfInputToken>()
+    }
+
+    "string literal escape sequences" {
+        val code = """
+            "\"a\\b\"" "\n\t\r\0"
+        """.trimIndent()
+        val tokens = lexCode(code, false)
+
+        tokens.size shouldBe 7
+        tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().let {
+            it.content shouldBe "\"a\\b\""
+            it.span.fromColumnNumber shouldBe 2u
+            it.span.toColumnNumber shouldBe 9u
+        }
+        tokens[2].shouldBeInstanceOf<OperatorToken>().let {
+            it.operator shouldBe Operator.STRING_DELIMITER
+            it.span.fromColumnNumber shouldBe 10u
+        }
+        tokens[4].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe "\n\t\r\u0000"
+    }
+
+    "escaped backslash before a brace is not an interpolation" {
+        val tokens = lexCode(""" "\\{x}" """, false)
+        tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe "\\{x}"
+    }
+
+    "unicode escape sequences" {
+        val tokens = lexCode(""" "\u{41}\u{e9}\u{1F600}\u{0}\u{10FFFF}\u{000041}" """, false)
+        tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe
+            "A\u00E9" + String(Character.toChars(0x1F600)) + "\u0000" + String(Character.toChars(0x10FFFF)) + "A"
+    }
+
+    "illegal escape sequences" - {
+        // input inside the string literal to the reason the lexer gives
+        listOf(
+            """\q""" to "unknown escape sequence",
+            """\u41""" to "expected the code point in braces",
+            """\u{}""" to "must contain the code point",
+            """\u{41""" to "followed by a closing }",
+            """\u{4g}""" to "followed by a closing }",
+            """\u{+41}""" to "followed by a closing }",
+            """\u{0000041}""" to "at most 6 hexadecimal digits",
+            """\u{110000}""" to "U+110000 is not a unicode code point",
+            """\u{FFFFFFFFFFFF}""" to "at most 6 hexadecimal digits",
+            """\u{D800}""" to "U+D800 is a surrogate",
+            """\u{DFFF}""" to "U+DFFF is a surrogate",
+            "\\u{\uFF11}" to "followed by a closing }", // fullwidth digit one
+            """\{x}""" to "string interpolation",
+        ).forEach { (escape, expectedReason) ->
+            escape {
+                val diagnosis = CollectingDiagnosis()
+                val tokens = lexCode(""""$escape" "next"""", false, diagnosis = diagnosis)
+
+                diagnosis.findings.single().shouldBeInstanceOf<IllegalEscapeSequenceDiagnostic>().let {
+                    it.reason shouldContain expectedReason
+                    it.span.fromColumnNumber shouldBe 2u
+                }
+                // the illegal escape sequence must not swallow the end of the string literal
+                tokens.filter { it is StringLiteralContentToken }.last().shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe "next"
+            }
+        }
+
+        "span covers the whole escape sequence" {
+            val diagnosis = CollectingDiagnosis()
+            lexCode(""""a\u{110000}b"""", false, diagnosis = diagnosis)
+            diagnosis.findings.single().span.let {
+                it.fromColumnNumber shouldBe 3u
+                it.toColumnNumber shouldBe 12u
+            }
+        }
+
+        "end of input after the escape character" {
+            val diagnosis = CollectingDiagnosis()
+            lexCode(""""abc\""", false, diagnosis = diagnosis)
+            diagnosis.findings.single().shouldBeInstanceOf<IllegalEscapeSequenceDiagnostic>()
+                .reason shouldContain "ends in the middle"
+        }
     }
 
     "combo test with code" {
