@@ -1,7 +1,9 @@
 This file describes the Items that are next on the TODO list. **This list is NOT EXHAUSTIVE!**
 
 0. findings from alpha testing, to be implemented
-   1. type inference on literal values doesn't work as nicely as it    should. E.g. `x in 0..5` with `x: S16` should turn both `0` and `5` into `S16` literals and not compile error
+   1. allow annotations on statements/expressions. Allow suppressing   warnings by a name, e.g. `#[suppress(UnusedVariable)]`
+   2. const classes don't assure constness. They can have `mut` members. Although the mut members cannot be mutated
+      through references of the const class type, they can be via aliases. So a `const C` of a const class is not constant.
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
