@@ -19,6 +19,8 @@
 package compiler.parser.grammar
 
 import compiler.ast.AssignmentStatement
+import compiler.ast.AstAnnotatedStatement
+import compiler.ast.AstAnnotationSet
 import compiler.ast.AstCodeChunk
 import compiler.ast.AstDoWhileLoop
 import compiler.ast.AstForEachLoop
@@ -142,6 +144,7 @@ val MixinStatement = sequence("mixin statement") {
     }
 
 val LineOfCode = sequence {
+    ref(AnnotationSet)
     eitherOf {
         ref(AssignmentStatement)
         ref(ReturnStatement)
@@ -156,7 +159,11 @@ val LineOfCode = sequence {
 
     operator(Operator.NEWLINE)
 }
-    .astTransformation { tokens -> tokens.next() as Statement }
+    .astTransformation { tokens ->
+        val annotations = tokens.next() as AstAnnotationSet
+        val statement = tokens.next() as Statement
+        if (annotations.annotations.isEmpty()) statement else AstAnnotatedStatement(annotations, statement)
+    }
 
 val CurlyBracedCodeChunk: Rule<AstCodeChunk> = sequence("a chunk of code wrapped by curly braces") {
     operator(Operator.CBRACE_OPEN)

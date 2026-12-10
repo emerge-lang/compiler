@@ -6,7 +6,7 @@ import io.github.tmarsteel.emerge.common.CanonicalElementName
 
 class BoundAnnotationSet(
     val annotations: List<BoundAnnotation>,
-    subjectGetter: () -> Any,
+    subjectGetter: () -> AnnotationSubject,
 ) : SemanticallyAnalyzable {
     val subject by lazy(subjectGetter)
 
@@ -21,6 +21,20 @@ class BoundAnnotationSet(
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         annotations.forEach { it.semanticAnalysisPhase3(diagnosis) }
     }
+
+    /**
+     * The diagnostics suppressed by `Suppress` annotations in this set, see [BoundAnnotation.getSuppressedDiagnosticTypes].
+     * Available after phase 2.
+     */
+    val suppressedDiagnosticTypes: Set<CanonicalElementName.BaseType>
+        get() = annotations.flatMapTo(HashSet()) { it.getSuppressedDiagnosticTypes() ?: emptySet() }
+
+    /**
+     * The targets declared by an `Annotatable` annotation in this set, see [BoundAnnotation.getAnnotationTargets].
+     * `null` if there is no such annotation or it cannot be interpreted. Available after phase 2.
+     */
+    val annotationTargets: Set<CanonicalElementName.BaseType>?
+        get() = annotations.firstNotNullOfOrNull { it.getAnnotationTargets() }
 
     fun anyOfType(typeName: CanonicalElementName) = annotations.any {
         val type = it.type as? RootResolvedTypeReference ?: return@any false

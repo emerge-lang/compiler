@@ -31,8 +31,11 @@ import compiler.lexer.Span
 import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import io.github.tmarsteel.emerge.backend.api.ir.IrMemberFunction
 import io.github.tmarsteel.emerge.common.CanonicalElementName
+import io.github.tmarsteel.emerge.common.EmergeConstants
 
-interface BoundFunction : SemanticallyAnalyzable, DefinitionWithVisibility {
+interface BoundFunction : SemanticallyAnalyzable, DefinitionWithVisibility, AnnotationSubject {
+    override val annotationTarget: CanonicalElementName.BaseType? get() = EmergeConstants.CoreModule.Annotations.FUNCTION_TARGET
+
     /**
      * The context to which the function is bound; e.g. the source-file context for top-level functions
      * and the interface/class context for member functions.

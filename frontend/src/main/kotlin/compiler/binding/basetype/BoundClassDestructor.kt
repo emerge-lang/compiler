@@ -25,6 +25,7 @@ import compiler.lexer.KeywordToken
 import compiler.lexer.Span
 import io.github.tmarsteel.emerge.backend.api.ir.*
 import io.github.tmarsteel.emerge.common.CanonicalElementName
+import io.github.tmarsteel.emerge.common.EmergeConstants
 
 class BoundClassDestructor(
     override val parentContext: CTContext,
@@ -35,6 +36,7 @@ class BoundClassDestructor(
     override val attributes: BoundFunctionAttributeList,
     override val entryDeclaration: BaseTypeDestructorDeclaration,
 ) : BoundFunction, BoundBaseTypeEntry<BaseTypeDestructorDeclaration> {
+    override val annotationTarget = EmergeConstants.CoreModule.Annotations.DESTRUCTOR_TARGET
     val classDef: BoundBaseType by lazy(getClassDef)
     override val declaredAt = entryDeclaration.span
     private val generatedSourceLocation = declaredAt.deriveGenerated()
