@@ -6,6 +6,7 @@ import emerge.core.range.Iterable
 import emerge.ffi.c.addressOfFirst
 import emerge.ffi.c.COpaquePointer
 import emerge.linux.libc.write
+import emerge.core.annotations.{Suppress, SideEffectInCondition}
 
 fn collectStackTrace(nFramesToSkip: U32, includeRuntimeFrames: Bool) -> const Iterable<const StackTraceElement> {
     // the logic around the context and cursor buffers cannot be moved into emerge classes
@@ -229,6 +230,7 @@ private fn writeProcedureName(borrow collector: mut StackTraceCollector, cursorP
             // TODO: use safe/modular math to enable nothrow
             set actualNameLength = actualNameLength + 1
         }
+        #[Suppress(SideEffectInCondition)]
         if collector.demangler.demangle(collector.procedureNameBuffer, actualNameLength) {
             write(fd, collector.demangler.output.addressOfFirst(), collector.demangler.outputLength)
         } else {
@@ -272,6 +274,7 @@ fn printStackTraceToStandardError(borrow collector: mut StackTraceCollector) -> 
         printError("  at ")
         writeProcedureName(collector, collector.backtraceCursorBuffer.addressOfFirst(), FD_STDERR)
         printError(" (")
+        #[Suppress(SideEffectInCondition)]
         if not collector.sourceLocationResolver.writeSourceLocation(ip, FD_STDERR) {
             writeMemoryAddress(ip, FD_STDERR)
         }
