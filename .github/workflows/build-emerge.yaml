@@ -348,13 +348,17 @@ jobs:
         id: pack-zip
         shell: pwsh
         run: |
+          # fail on the first failing command, native ones included, instead of with the exit code of the last native command
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
           New-Item -Type Directory -Name "archive-root"
-          
+
           # first extract the linux tarball. It doesn't come with much linux-specific stuff, so we can reuse all the
           # code for building it
           tar --no-same-owner --no-same-permissions --directory archive-root -xf "${{ needs.linux-distributables.outputs.tarball-filename }}"
-          chown -R archive-root
-          chmod -R u+w archive-root
+          # tar maps missing write permissions to the read-only attribute, which would block Remove-Item and Move-Item
+          attrib -R "archive-root\*" /S /D
           Remove-Item "archive-root/configure.sh" # this one is linux specific
           Remove-Item "archive-root/llvm" -Recurse # this one is linux specific
           
