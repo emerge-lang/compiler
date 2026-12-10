@@ -1,10 +1,5 @@
 # String literals
 
-How string literals are written, which escape sequences they support, and the syntax reserved for string
-interpolation.
-
-## Syntax
-
 A string literal is text between double quotes: `"Hello, World!"`. Everything up to the next unescaped `"` belongs
 to it, line breaks included: a literal can span several lines, and its line breaks are part of the string.
 
