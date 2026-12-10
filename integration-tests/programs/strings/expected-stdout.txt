@@ -31,3 +31,7 @@ precomposed size: 1
 decomposed startsWith e: true
 decomposed equals precomposed: false
 [1..<$] bytes: 2
+escapes [0..<2]: ["\]
+escapes [2..<6] equals aä€😀: true
+escapes size: 7, bytes: 13
+escapes last byte: 0

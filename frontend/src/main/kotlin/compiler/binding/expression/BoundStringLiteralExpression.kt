@@ -41,10 +41,13 @@ class BoundStringLiteralExpression(
     override val isEvaluationResultAnchored = true
     override val isCompileTimeConstant = true
 
-    override fun toBackendIrExpression(): IrExpression = IrStringLiteralExpressionImpl(
-        declaration.content.content.encodeToByteArray(),
-        type!!.toBackendIr(),
-    )
+    override fun toBackendIrExpression(): IrExpression {
+        val content = declaration.content.content
+        // the lexer only lets valid code points into the content. Should that ever break, this throws
+        // instead of putting a replacement character in the binary
+        val utf8Bytes = content.encodeToByteArray(0, content.length, throwOnInvalidSequence = true)
+        return IrStringLiteralExpressionImpl(utf8Bytes, type!!.toBackendIr())
+    }
 }
 
 internal class IrStringLiteralExpressionImpl(

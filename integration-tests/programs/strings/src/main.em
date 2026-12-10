@@ -50,4 +50,11 @@ fn main(world: mut World) {
     stdout.println("decomposed startsWith e: " + decomposed.startsWith("e").toString())
     stdout.println("decomposed equals precomposed: " + (decomposed == precomposed).toString())
     stdout.println("[1..<$] bytes: " + decomposed[1..<$].utf8Data.size.toString())
+
+    // ä is U+E4, € U+20AC, 😀 U+1F600
+    escapes = "\"\\\u{61}\u{E4}\u{20AC}\u{1F600}\0"
+    stdout.println("escapes [0..<2]: [" + escapes[0..<2] + "]")
+    stdout.println("escapes [2..<6] equals aä€😀: " + (escapes[2..<6] == "aä€😀").toString())
+    stdout.println("escapes size: " + escapes.size.toString() + ", bytes: " + escapes.utf8Data.size.toString())
+    stdout.println("escapes last byte: " + escapes.utf8Data[$ - 1].toString())
 }
