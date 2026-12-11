@@ -3,6 +3,8 @@ package compiler.compiler.negative
 import compiler.diagnostic.ConditionNotBooleanDiagnostic
 import compiler.diagnostic.MissingElseBranchDiagnostic
 import compiler.diagnostic.MutationInConditionDiagnostic
+import compiler.diagnostic.SideEffectInShortCircuitedOperandDiagnostic
+import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.lexer.Keyword
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
@@ -334,6 +336,119 @@ class ConditionErrors : FreeSpec({
                 """.trimIndent())
                     .shouldFind<MutationInConditionDiagnostic>()
             }
+        }
+    }
+
+    "suppressing mutation in condition" - {
+        val declarations = """
+            import emerge.core.annotations.*
+            token class Counter {
+                var n: S32 = 0
+            }
+            intrinsic fn modify(borrow c: mut Counter) -> Bool
+        """.trimIndent()
+
+        "on if" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter) {
+                    #[Suppress(SideEffectInCondition)]
+                    if modify(counter) {
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "on while" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter) {
+                    #[Suppress(SideEffectInCondition)]
+                    while modify(counter) {
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "on do-while" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter) {
+                    #[Suppress(SideEffectInCondition)]
+                    do {
+                    } while modify(counter)
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "on a variable declaration initialized with an if" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter) -> S32 {
+                    #[Suppress(SideEffectInCondition)]
+                    x = if modify(counter) 1 else 2
+                    return x
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "covers nested code" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter, p: Bool) {
+                    #[Suppress(SideEffectInCondition)]
+                    while p {
+                        if modify(counter) {
+                        }
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "does not affect the next statement" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter) {
+                    #[Suppress(SideEffectInCondition)]
+                    if modify(counter) {
+                    }
+                    if modify(counter) {
+                    }
+                }
+            """.trimIndent())
+                // exactly one: the second if
+                .shouldFind<MutationInConditionDiagnostic>()
+        }
+
+        "errors are still reported" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter) {
+                    #[Suppress(SideEffectInCondition)]
+                    if modify(counter) {
+                        x: S32 = true
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+                .shouldNotFind<MutationInConditionDiagnostic>()
+        }
+
+        "does not suppress side effects in a short-circuited operand" {
+            validateModule("""
+                $declarations
+                fn test(borrow counter: mut Counter, p: Bool) {
+                    #[Suppress(SideEffectInCondition)]
+                    if p and modify(counter) {
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<SideEffectInShortCircuitedOperandDiagnostic>()
         }
     }
 })

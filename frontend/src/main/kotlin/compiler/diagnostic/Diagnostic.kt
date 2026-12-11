@@ -26,6 +26,7 @@ import compiler.diagnostic.rendering.TextSpan
 import compiler.diagnostic.rendering.createBufferedMonospaceCanvas
 import compiler.diagnostic.rendering.widget
 import compiler.lexer.Span
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 
 abstract class Diagnostic internal constructor(
     val severity: Severity,
@@ -35,6 +36,12 @@ abstract class Diagnostic internal constructor(
     override fun compareTo(other: Diagnostic): Int {
         return severity.compareTo(other.severity)
     }
+
+    /**
+     * If non-null, this diagnostic can be suppressed with `#[Suppress(<atom>)]`, where this is the canonical name
+     * of the atom. Only for diagnostics of severity [Severity.WARNING] or lower.
+     */
+    open val suppressionKey: CanonicalElementName.BaseType? get() = null
 
     context(builder: CellBuilder)
     open fun renderMessage() {
