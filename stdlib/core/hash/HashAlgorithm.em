@@ -4,7 +4,7 @@ import emerge.core.utf8.codepoints
 import emerge.core.safemath.{plusModulo, timesModulo}
 import emerge.core.hash.{Hashable, HashState}
 
-export interface HashAlgorithm<R> : NonToken {
+export interface HashAlgorithm<R> : const Any {
     export fn newState(self) -> own HashState<R>
 }
 

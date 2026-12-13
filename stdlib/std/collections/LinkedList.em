@@ -124,7 +124,7 @@ export class LinkedList<Element> : List<Element> {
         return nodeToRemove.value
     }
 
-    export override fn asRange(capture self) -> own SizedRange<Element> {
+    export override fn asRange(capture self) -> mut SizedRange<Element> {
         return LinkedListRange(self)
     }
 

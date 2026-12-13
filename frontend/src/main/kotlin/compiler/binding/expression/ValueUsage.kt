@@ -55,6 +55,13 @@ interface ValueUsage {
     val isInvocationArgument: Boolean get() = false
 
     /**
+     * Whether the value becomes part of an `own` object graph that has to stay isolated. Capturing an `own` value then
+     * ends its lifetime even if the capturing reference is [isUsedAsReadReference]: the graph would otherwise
+     * reference an object that can still be changed from outside.
+     */
+    val capturesIntoIsolatedGraph: Boolean get() = false
+
+    /**
      * Where the usage happens
      */
     val span: Span
@@ -90,6 +97,7 @@ data class CreateReferenceValueUsage(
     val referenceCreatedAt: Span,
     override val usageOwnership: VariableOwnership,
     override val isInvocationArgument: Boolean = false,
+    override val capturesIntoIsolatedGraph: Boolean = false,
 ) : ValueUsage {
     override val span = referenceCreatedAt
 

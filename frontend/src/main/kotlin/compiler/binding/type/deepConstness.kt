@@ -22,3 +22,29 @@ private fun BoundTypeReference.isDeeplyConst(readTypeArgumentsAllowed: Boolean, 
     is ErroneousType -> true
     else -> false
 }
+
+/**
+ * Whether an object of this type can hold nothing but `const` values, so that nothing that is not `const` can flow
+ * into it: objects of const classes, and arrays of elements that are const throughout.
+ */
+fun BoundTypeReference.holdsOnlyConst(): Boolean = when (this) {
+    is RootResolvedTypeReference -> baseType.isConst || (baseType == baseType.context.swCtx.array && arguments?.singleOrNull()?.isDeeplyConst() == true)
+    is NullableTypeReference -> nested.holdsOnlyConst()
+    is BoundIntersectionTypeReference -> components.any { it.holdsOnlyConst() }
+    is BoundUnionTypeReference -> components.all { it.holdsOnlyConst() }
+    is ErroneousType -> true
+    else -> false
+}
+
+/**
+ * Whether values of this type may be tokens by their base types alone, whatever the type arguments are. Tokens are
+ * never frozen, so what they consist of needn't be isolated. A type that may only be a token because of a type
+ * argument, e.g. `Box<T>`, is not: `T` may well be bound to something that is no token.
+ */
+fun BoundTypeReference.isTokenByBaseType(): Boolean = when (this) {
+    is RootResolvedTypeReference -> !baseType.isNonToken && mutability != TypeMutability.IMMUTABLE
+    is NullableTypeReference -> nested.isTokenByBaseType()
+    is BoundIntersectionTypeReference -> components.all { it.isTokenByBaseType() }
+    is BoundUnionTypeReference -> components.all { it.isTokenByBaseType() }
+    else -> false
+}

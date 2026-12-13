@@ -73,14 +73,15 @@ export class ArrayList<X : Any> : List<X> {
         return self.storage.getOrPanic(index) ?: panic("null value shouldn't be present!")
     }
 
-    export override fn asRange(capture self) -> own SizedRange<X> & RandomAccessRange<X> & BidirectionalRange<X> = ArrayListRange::<X>(self)
+    export override fn asRange(capture self) -> mut SizedRange<X> & RandomAccessRange<X> & BidirectionalRange<X> = ArrayListRange::<X>(self)
 
-    export fn copyToArray(self) -> own Array<X> {
+    // the array holds the same elements as this list, so it is only own if they are const; see copyToArrayOfConst
+    export fn copyToArray(self) -> mut Array<X> {
         if self._size == 0 {
             return Array.empty::<X>()
         }
 
-        array: own _ = Array.new::<X>(self._size, self.storage[0]!!)
+        array: mut _ = Array.new::<X>(self._size, self.storage[0]!!)
         foreach i in 1..<self._size {
             array.setOrPanic(i, self.storage.getOrPanic(i)!!)
         }
@@ -92,6 +93,19 @@ export class ArrayList<X : Any> : List<X> {
         Array.copy(self.storage, 0, newStorage, 0, self.storage.size)
         set self.storage = newStorage
     }
+}
+
+// like ArrayList.copyToArray; with elements that are const, the copy is an own array
+export fn copyToArrayOfConst<X : const Any>(self: read ArrayList<X>) -> own Array<X> {
+    if self.size == 0 {
+        return Array.empty::<X>()
+    }
+
+    array: own _ = Array.new::<X>(self.size, self[0])
+    foreach i in 1..<self.size {
+        array.setOrPanic(i, self[i])
+    }
+    return array
 }
 
 private class ArrayListRange<T : Any> : SizedRange<T> & RandomAccessRange<T> & BidirectionalRange<T> {

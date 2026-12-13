@@ -13,17 +13,17 @@ class Tagged : Printable {
     }
 }
 
-fn mk<T>(capture v: T) -> own Array<T> = Array.new::<T>(3, v)
+fn mk<T>(capture v: T) -> mut Array<T> = Array.new::<T>(3, v)
 
-fn lit<T>(capture a: T, capture b: T) -> own Array<T> = [a, b]
+fn lit<T>(capture a: T, capture b: T) -> mut Array<T> = [a, b]
 
 class GenHolder<T> {
     v: T = init
 
-    fn arr(self) -> own Array<T> = Array.new::<T>(2, self.v)
+    fn arr(self) -> mut Array<T> = Array.new::<T>(2, self.v)
 }
 
-fn holderOf<T>(capture v: T) -> own GenHolder<T> = GenHolder(v)
+fn holderOf<T>(capture v: T) -> mut GenHolder<T> = GenHolder(v)
 
 interface Maker<R> {
     fn make(self) -> Array<R>
@@ -52,7 +52,7 @@ class Weakly<T : Any> {
     weak: Weak<T> = init
 }
 
-fn weaken<T : Any>(capture v: T) -> own Weakly<T> = Weakly(Weak(v))
+fn weaken<T : Any>(capture v: T) -> mut Weakly<T> = Weakly(Weak(v))
 
 fn nameOf<T>() -> String = typeOf::<T>().firstComponent().baseType.canonicalName
 

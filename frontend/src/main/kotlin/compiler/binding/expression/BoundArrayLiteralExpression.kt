@@ -4,6 +4,7 @@ import compiler.ast.VariableOwnership
 import compiler.ast.expression.ArrayLiteralExpression
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.NamedTypeReference
+import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeVariance
 import compiler.binding.IrCodeChunkImpl
 import compiler.binding.basetype.BoundBaseType
@@ -18,6 +19,7 @@ import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.IrSimpleTypeImpl
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.diagnostic.Diagnosis
+import compiler.diagnostic.NotIsolatedArgumentDiagnostic
 import compiler.diagnostic.NothrowViolationDiagnostic
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
@@ -80,11 +82,26 @@ class BoundArrayLiteralExpression(
                 elementType,
             ))
         )
+        val elementUsageSpan = declaration.leftBracket.span .. declaration.rightBracket.span
         expectedEvaluationResultType?.let {
-            type = type?.withMutability(it.mutability)
+            var mutability = it.mutability
+            if (mutability == TypeMutability.OWN || mutability == TypeMutability.IMMUTABLE) {
+                // the new array is only isolated if its elements are
+                val isolatingUsage = CreateReferenceValueUsage(elementType, elementUsageSpan, VariableOwnership.CAPTURED, capturesIntoIsolatedGraph = true)
+                elements.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }?.let { element ->
+                    mutability = TypeMutability.MUTABLE
+                    diagnosis.add(NotIsolatedArgumentDiagnostic("the array", element.declaration.span))
+                }
+            }
+            type = type?.withMutability(mutability)
         }
 
-        val valueUsage = CreateReferenceValueUsage(elementType, declaration.leftBracket.span .. declaration.rightBracket.span, VariableOwnership.CAPTURED)
+        val valueUsage = CreateReferenceValueUsage(
+            elementType,
+            elementUsageSpan,
+            VariableOwnership.CAPTURED,
+            capturesIntoIsolatedGraph = type?.mutability.let { it == TypeMutability.OWN || it == TypeMutability.IMMUTABLE },
+        )
         elements.forEach {
             it.setEvaluationResultUsage(valueUsage)
         }

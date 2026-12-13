@@ -23,6 +23,7 @@ import compiler.ast.VariableDeclaration
 import compiler.ast.expression.InvocationExpression
 import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.NamedTypeReference
+import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.ast.type.TypeVariance
 import compiler.binding.*
@@ -79,7 +80,7 @@ class BoundInvocationExpression(
     private val returnTypeOfInvokedFunction: BoundTypeReference? get() = chosenOverload?.returnType ?: chosenOverload?.candidate?.returnType
 
     override val type: BoundTypeReference? get() {
-        val returnType = returnTypeOfInvokedFunction ?: return null
+        val returnType = returnTypeOfInvokedFunction?.let { if (demotesOwnResult) it.withMutability(TypeMutability.MUTABLE) else it } ?: return null
         return if (skipsInvocationOnNullReceiver) returnType.withCombinedNullability(TypeReference.Nullability.NULLABLE) else returnType
     }
 
@@ -254,6 +255,7 @@ class BoundInvocationExpression(
             }
 
             val candidate = chosenOverload!!.candidate
+            val resultMustBeIsolated = resultMustBeIsolated
             val usages = candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
                 .map { (parameter, argument) ->
                     argument to CreateReferenceValueUsage(
@@ -263,8 +265,10 @@ class BoundInvocationExpression(
                         parameter.declaration.span,
                         parameter.ownershipAtDeclarationTime,
                         isInvocationArgument = true,
+                        capturesIntoIsolatedGraph = resultMustBeIsolated,
                     )
                 }
+            notIsolatedArgument = usages.firstOrNull { (argument, usage) -> resultMustBeIsolated && !isIsolatedValue(argument, usage) }?.first
             if (operandUsagesAppliedByCaller) {
                 operandUsages = usages.toMap()
             } else {
@@ -274,6 +278,24 @@ class BoundInvocationExpression(
     }
 
     private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
+
+    /**
+     * Whether the function returns an `own` value that may consist of what is passed to it, without a body that
+     * would be checked to keep that value isolated: constructors and intrinsic functions. Its result is then only
+     * `own` if all arguments are isolated (see [isIsolatedValue]), and `mut` otherwise.
+     */
+    private val resultMustBeIsolated: Boolean get() {
+        val candidate = chosenOverload?.candidate ?: return false
+        if (candidate !is BoundClassConstructor && !candidate.attributes.impliesNoBody) {
+            return false
+        }
+        val returnType = chosenOverload?.returnType ?: candidate.returnType ?: return false
+        return returnType.mutability == TypeMutability.OWN && !returnType.isTokenByBaseType() && !returnType.holdsOnlyConst()
+    }
+
+    /** see [resultMustBeIsolated] */
+    private var notIsolatedArgument: BoundExpression<*>? = null
+    private val demotesOwnResult: Boolean get() = notIsolatedArgument != null
 
     /** for [operandUsagesAppliedByCaller]: whether phase 2 sets the expected types of the [valueArguments] before analysing them */
     var setsExpectedTypesOfArguments = true
@@ -560,13 +582,22 @@ class BoundInvocationExpression(
         valueArguments.forEach { it.setNothrow(boundary) }
     }
 
+    private var evaluationResultUsage: ValueUsage? = null
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
-        // nothing to do; a function return type can always be captured and purity is checked fully
+        // a function return type can always be captured and purity is checked fully
         // inside the function implementation.
+        evaluationResultUsage = valueUsage
     }
 
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
+            notIsolatedArgument?.let { argument ->
+                val neededMutability = evaluationResultUsage?.usedAsType?.mutability
+                if (neededMutability == TypeMutability.OWN || neededMutability == TypeMutability.IMMUTABLE) {
+                    // the result would be own if not for this argument
+                    diagnosis.add(NotIsolatedArgumentDiagnostic("the result of ${functionNameToken.value}", argument.declaration.span))
+                }
+            }
             receiverExpression?.semanticAnalysisPhase3(diagnosis)
 
             valueArguments.forEach { it.semanticAnalysisPhase3(diagnosis) }

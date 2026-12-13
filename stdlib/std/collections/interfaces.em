@@ -7,7 +7,7 @@ export interface Map<Key : const Equatable<in Key>, Value> : Iterable<read MapEn
     export operator fn getAtIndex(self, borrow index: Key) -> Value?
     export operator fn remove(self: mut _, borrow key: Key) -> Value?
     export operator fn contains(self, borrow key: Key) -> Bool 
-    export override fn asRange(capture self) -> own SizedRange<read MapEntry<Key, Value>>
+    export override fn asRange(capture self) -> mut SizedRange<read MapEntry<Key, Value>>
     export get fn size(self) -> UWord
 }
 
@@ -25,7 +25,7 @@ export interface Set<Element : const Equatable<Element>> {
 export interface List<Element> : Iterable<Element> {
     export nothrow get fn size(self) -> UWord
 
-    export override fn asRange(capture self) -> own SizedRange<Element>
+    export override fn asRange(capture self) -> mut SizedRange<Element>
 
     export fn append(self: mut _, element: Element)
     export fn prepend(self: mut _, element: Element)

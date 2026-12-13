@@ -865,7 +865,7 @@ export class Array<Element> : Iterable<Element> {
 
         // this is defensive against overlaps in the same array
         // todo: add an optimization for when the two arrays are guaranteed to be distinct
-        tmp: own _ = Array.new::<T>(length, source.getOrPanic(sourceOffset))
+        tmp: mut _ = Array.new::<T>(length, source.getOrPanic(sourceOffset))
         var i = 1 as UWord
         while i < length {
             tmp.setOrPanic(i, source.getOrPanic(sourceOffset.plusModulo(i)))
@@ -878,7 +878,7 @@ export class Array<Element> : Iterable<Element> {
         }
     }
 
-    export override fn asRange(capture self) -> own ArrayRange<Element> = ArrayRange(self)
+    export override fn asRange(capture self) -> mut ArrayRange<Element> = ArrayRange(self)
     
     // TODO: equals. Due to lack of a Any::equals (and its good that this isn't present!!)
     // this needs the equals fn as a parameter. The signature would be
