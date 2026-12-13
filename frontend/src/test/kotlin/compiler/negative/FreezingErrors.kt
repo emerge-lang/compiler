@@ -1,8 +1,10 @@
 package compiler.compiler.negative
 
 import compiler.diagnostic.NotIsolatedArgumentDiagnostic
+import compiler.diagnostic.OwnDerivedValueCapturedDiagnostic
 import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
+import compiler.diagnostic.ValueNotIsolatedDiagnostic
 import compiler.diagnostic.VariableUsedAfterLifetimeDiagnostic
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.should
@@ -221,6 +223,270 @@ class FreezingErrors : FreeSpec({
                     arr: const Array<mut Box> = [Box(), Box()]
                 }
             """.trimIndent()) should haveNoDiagnostics()
+        }
+    }
+    "only isolated values can be stored in an own object" - {
+        val container = """
+            $box
+            class Container {
+                var box: mut Box = init
+                fn put(self: mut _, b: mut Box) {
+                    set self.box = b
+                }
+                fn peek(self) -> S32 = self.box.value
+            }
+        """.trimIndent()
+
+        "a shared value cannot be assigned to a member" {
+            validateModule("""
+                $container
+                fn test(shared: mut Box) {
+                    c: own Container = Container(Box())
+                    set c.box = shared
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotIsolatedDiagnostic> {
+                    it.reason shouldBe ValueNotIsolatedDiagnostic.Reason.StoredInOwnObject
+                }
+        }
+
+        "a new value can be assigned to a member" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = Container(Box())
+                    set c.box = Box()
+                    frozen: const Container = c
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "an own value assigned to a member is handed over" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = Container(Box())
+                    b: own Box = Box()
+                    set c.box = b
+                    set b.value = 3
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "b"
+                }
+        }
+
+        "a shared value can be assigned to a member of a mut object" {
+            validateModule("""
+                $container
+                fn test(c: mut Container, shared: mut Box) {
+                    set c.box = shared
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a shared value cannot be passed to a function along with an own object it may change" {
+            validateModule("""
+                $container
+                fn test(shared: mut Box) {
+                    c: own Container = Container(Box())
+                    c.put(shared)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotIsolatedDiagnostic> {
+                    it.reason shouldBe ValueNotIsolatedDiagnostic.Reason.PassedAlongsideOwnObject("`c`")
+                }
+        }
+
+        "a new value can be passed to a function along with an own object it may change" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = Container(Box())
+                    c.put(Box())
+                    frozen: const Container = c
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a shared value can be passed to a function along with an own object it only reads" {
+            validateModule("""
+                $container
+                fn compare(borrow c: read Container, other: mut Box) -> Bool = c.peek() == other.value
+                fn test(shared: mut Box) {
+                    c: own Container = Container(Box())
+                    x = compare(c, shared)
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "the own object itself can be passed again" {
+            validateModule("""
+                $container
+                fn twice(borrow a: mut Container, borrow b: read Container) {}
+                fn test() {
+                    c: own Container = Container(Box())
+                    twice(c, c)
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+    }
+    "a value taken out of an own object can only be borrowed" - {
+        val container = """
+            $box
+            class Inner {
+                var box: mut Box = init
+                fn put(self: mut _, b: mut Box) {
+                    set self.box = b
+                }
+            }
+            class Container {
+                var box: mut Box = init
+                var maybeBox: mut Box? = null
+                inner: mut Inner = init
+                boxes: mut Array<mut Box> = init
+                fn leak(self: mut _) -> mut Box = self.box
+            }
+            fn newContainer() -> own Container = Container(Box(), Inner(Box()), [Box()])
+        """.trimIndent()
+
+        "it cannot be captured" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = newContainer()
+                    alias: mut Box = c.box
+                }
+            """.trimIndent())
+                .shouldFind<OwnDerivedValueCapturedDiagnostic> {
+                    it.ownObjectDescription shouldBe "`c`"
+                }
+        }
+
+        "it can be captured as read" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = newContainer()
+                    alias: read Box = c.box
+                    frozen: const Container = c
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "it can be borrowed" {
+            validateModule("""
+                $container
+                fn change(borrow b: mut Box) {
+                    set b.value = 3
+                }
+                fn test() {
+                    c: own Container = newContainer()
+                    set c.box.value = 2
+                    change(c.box)
+                    set c.inner.box.value = 4
+                    frozen: const Container = c
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "it cannot be passed to a function that captures it" {
+            validateModule("""
+                $container
+                fn keep(b: mut Box) {}
+                fn test() {
+                    c: own Container = newContainer()
+                    keep(c.box)
+                }
+            """.trimIndent())
+                .shouldFind<OwnDerivedValueCapturedDiagnostic>()
+        }
+
+        "it cannot be stored in another object" {
+            validateModule("""
+                $container
+                fn test(other: mut Inner) {
+                    c: own Container = newContainer()
+                    set other.box = c.box
+                }
+            """.trimIndent())
+                .shouldFind<OwnDerivedValueCapturedDiagnostic>()
+        }
+
+        "what a function gives back from it cannot be captured" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = newContainer()
+                    alias: mut Box = c.leak()
+                }
+            """.trimIndent())
+                .shouldFind<OwnDerivedValueCapturedDiagnostic>()
+        }
+
+        "an element of an array in it cannot be captured" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = newContainer()
+                    alias: mut Box = c.boxes[0]
+                }
+            """.trimIndent())
+                .shouldFind<OwnDerivedValueCapturedDiagnostic>()
+        }
+
+        "a value deeper down cannot be captured" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = newContainer()
+                    alias: mut Box = c.inner.box
+                }
+            """.trimIndent())
+                .shouldFind<OwnDerivedValueCapturedDiagnostic>()
+        }
+
+        "it cannot be captured through !!" {
+            validateModule("""
+                $container
+                fn test() {
+                    c: own Container = newContainer()
+                    alias: mut Box = c.maybeBox!!
+                }
+            """.trimIndent())
+                .shouldFind<OwnDerivedValueCapturedDiagnostic>()
+        }
+
+        "it can be returned when the own object ends with the function" {
+            validateModule("""
+                $container
+                fn test() -> mut Box {
+                    c: own Container = newContainer()
+                    return c.box
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a shared value cannot be stored deeper down" {
+            validateModule("""
+                $container
+                fn test(shared: mut Box) {
+                    c: own Container = newContainer()
+                    set c.inner.box = shared
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotIsolatedDiagnostic>()
+        }
+
+        "a shared value cannot be passed along with a value deeper down that may be changed" {
+            validateModule("""
+                $container
+                fn test(shared: mut Box) {
+                    c: own Container = newContainer()
+                    c.inner.put(shared)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotIsolatedDiagnostic>()
         }
     }
 })

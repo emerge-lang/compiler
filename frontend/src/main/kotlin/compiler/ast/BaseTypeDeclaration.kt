@@ -402,6 +402,7 @@ class BaseTypeConstructorDeclaration(
             initializerExpression = null,
         ).bindTo(constructorFunctionRootContext)
         selfVariableForInitCode.defaultOwnership = VariableOwnership.BORROWED
+        selfVariableForInitCode.isSelfOfConstructor = true
         var constructorContextWithAllArguments: ExecutionScopedCTContext = MutableExecutionScopedCTContext.deriveNewScopeFrom(selfVariableForInitCode.modifiedContext)
         val constructorParameters = mutableListOf<BoundVariable>()
         for (binder in memberVariableBinders) {

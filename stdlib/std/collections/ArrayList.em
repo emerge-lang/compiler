@@ -89,7 +89,7 @@ export class ArrayList<X : Any> : List<X> {
     }
 
     private fn enlarge(self: mut _) {
-        newStorage: own _ = Array.new::<X?>(self.storage.size * 2, null)
+        newStorage: mut _ = Array.new::<X?>(self.storage.size * 2, null)
         Array.copy(self.storage, 0, newStorage, 0, self.storage.size)
         set self.storage = newStorage
     }

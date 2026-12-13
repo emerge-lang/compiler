@@ -2,7 +2,11 @@ package compiler.binding.expression
 
 import compiler.ast.VariableOwnership
 import compiler.ast.type.TypeMutability
+import compiler.binding.BoundVariable
+import compiler.binding.type.BoundTypeReference
+import compiler.binding.type.holdsOnlyConst
 import compiler.binding.type.isDeeplyConst
+import compiler.binding.type.isTokenByBaseType
 
 /**
  * Whether [value], used as described by [usage], can become part of an `own` object graph without that graph
@@ -21,3 +25,34 @@ internal fun isIsolatedValue(value: BoundExpression<*>, usage: ValueUsage): Bool
 
     return type.mutability == TypeMutability.OWN && usage.usageOwnership == VariableOwnership.CAPTURED
 }
+
+/**
+ * Whether what is stored in an object of this type, or passed to a function along with it, has to be isolated (see
+ * [isIsolatedValue]): it is an `own` value that might be frozen, and could hold something that isn't `const`.
+ */
+internal fun BoundTypeReference.requiresIsolatedInflow(): Boolean =
+    mutability == TypeMutability.OWN && !isTokenByBaseType() && !holdsOnlyConst()
+
+/**
+ * Whether using a value of [derivation] (see [BoundExpression.ownDerivation]) as described by [usage] lets it escape
+ * its `own` object graph: it is captured as anything but a `read` reference. Returning it is fine if the graph ends
+ * with the function anyway: all the variables it is part of are local to the function, and not borrowed.
+ */
+internal fun escapesOwnObjectGraph(derivation: Set<BoundVariable>, usage: ValueUsage): Boolean {
+    if (derivation.isEmpty() || usage.usageOwnership != VariableOwnership.CAPTURED || !usage.createsReference) {
+        return false
+    }
+    if (usage.isUsedAsReadReference && !usage.capturesIntoIsolatedGraph) {
+        return false
+    }
+    if (usage is ReturnValueFromFunctionUsage && derivation.all { it.ownershipAtDeclarationTime == VariableOwnership.CAPTURED }) {
+        return false
+    }
+    return true
+}
+
+/** @return how to refer to the `own` object graph of [derivation] in a diagnostic */
+internal fun describeOwnObjectGraph(derivation: Set<BoundVariable>): String = derivation.joinToString(" and ") { "`${it.name}`" }
+
+/** Whether [usage] may change the value it uses: it is `mut`, or of a type parameter that might be bound to `mut` */
+internal val ValueUsage.mayMutate: Boolean get() = usedWithMutabilityForAliasing.isMutable

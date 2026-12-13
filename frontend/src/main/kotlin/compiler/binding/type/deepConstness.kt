@@ -48,3 +48,9 @@ fun BoundTypeReference.isTokenByBaseType(): Boolean = when (this) {
     is BoundUnionTypeReference -> components.all { it.isTokenByBaseType() }
     else -> false
 }
+
+/**
+ * Whether nothing can be changed through a reference of this type, whatever it is instantiated with: it is `const`
+ * throughout, or `read` in all instantiations.
+ */
+val BoundTypeReference.cannotChangeThrough: Boolean get() = isDeeplyConst() || isReadInAllInstantiations

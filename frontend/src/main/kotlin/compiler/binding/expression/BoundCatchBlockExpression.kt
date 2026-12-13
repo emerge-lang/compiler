@@ -82,6 +82,8 @@ class BoundCatchBlockExpression(
         catchCode.setNothrow(boundary)
     }
 
+    override val ownDerivation: Set<BoundVariable> get() = catchCode.ownDerivation
+
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         catchCode.setEvaluationResultUsage(valueUsage)
     }

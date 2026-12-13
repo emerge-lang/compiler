@@ -27,6 +27,7 @@ import compiler.ast.type.TypeReference
 import compiler.binding.AccessorKind
 import compiler.binding.BoundFunction
 import compiler.binding.IrCodeChunkImpl
+import compiler.binding.BoundVariable
 import compiler.binding.SeanHelper
 import compiler.binding.basetype.BoundBaseTypeMemberVariable
 import compiler.binding.context.CTContext
@@ -41,6 +42,7 @@ import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
 import compiler.binding.type.BoundTypeReference
+import compiler.binding.type.cannotChangeThrough
 import compiler.diagnostic.*
 import compiler.diagnostic.Diagnosis.Companion.doWithTransformedFindings
 import compiler.lexer.Keyword
@@ -110,6 +112,17 @@ class BoundMemberVariableReadExpression(
     }
 
     override val implications: List<BoundExpression.ResultImplication> get() = VariableTypeRefinement.nonNullImplications(this)
+
+    override val ownDerivation: Set<BoundVariable> get() {
+        if (physicalMember == null) {
+            return getterInvocation.ownDerivation
+        }
+        val holderDerivation = valueExpression.ownDerivation
+        if (holderDerivation.isEmpty() || type?.cannotChangeThrough != false) {
+            return emptySet()
+        }
+        return holderDerivation
+    }
 
     override val modifiedContext = getterInvocation.modifiedContext
 
@@ -200,16 +213,18 @@ class BoundMemberVariableReadExpression(
     }
 
     private var usageContextSet = false
+    private var resultUsage: ValueUsage? = null
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         check(!usageContextSet)
         usageContextSet = true
+        resultUsage = valueUsage
 
         if (physicalMember == null) {
             // the receiver is used as the argument to the getter, see semanticAnalysisPhase2
             return
         }
 
-        if (physicalMember != null && physicalMember!!.type?.mutability in setOf(null, TypeMutability.READONLY, TypeMutability.IMMUTABLE)) {
+        if (physicalMember != null && type?.cannotChangeThrough != false) {
             // using the derived value doesn't have an impact on the holder object because the invariants are guaranteed
             // by the member variable type alone, and don't depend on the type of the reference to the holder object
             valueExpression.setEvaluationResultUsage(TransientValueUsage(valueExpression.declaration.span))
@@ -229,6 +244,12 @@ class BoundMemberVariableReadExpression(
 
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         seanHelper.phase3(diagnosis, runIfErrorsPreviously = false) {
+            resultUsage?.let { usage ->
+                val derivation = ownDerivation
+                if (escapesOwnObjectGraph(derivation, usage)) {
+                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(derivation), declaration.span))
+                }
+            }
             if (physicalMember != null) {
                 valueExpression.semanticAnalysisPhase3(diagnosis)
                 physicalMember!!.validateAccessFrom(declaration.memberName.span, diagnosis)

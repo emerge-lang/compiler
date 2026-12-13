@@ -84,14 +84,16 @@ class BoundArrayLiteralExpression(
         )
         val elementUsageSpan = declaration.leftBracket.span .. declaration.rightBracket.span
         expectedEvaluationResultType?.let {
-            var mutability = it.mutability
-            if (mutability == TypeMutability.OWN || mutability == TypeMutability.IMMUTABLE) {
-                // the new array is only isolated if its elements are
-                val isolatingUsage = CreateReferenceValueUsage(elementType, elementUsageSpan, VariableOwnership.CAPTURED, capturesIntoIsolatedGraph = true)
-                elements.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }?.let { element ->
-                    mutability = TypeMutability.MUTABLE
-                    diagnosis.add(NotIsolatedArgumentDiagnostic("the array", element.declaration.span))
+            // the new array is own if its elements are isolated; it fits any expected mutability then
+            val isolatingUsage = CreateReferenceValueUsage(elementType, elementUsageSpan, VariableOwnership.CAPTURED, capturesIntoIsolatedGraph = true)
+            val notIsolatedElement = elements.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }
+            val mutability = when {
+                notIsolatedElement == null -> TypeMutability.OWN
+                it.mutability == TypeMutability.OWN || it.mutability == TypeMutability.IMMUTABLE -> {
+                    diagnosis.add(NotIsolatedArgumentDiagnostic("the array", notIsolatedElement.declaration.span))
+                    TypeMutability.MUTABLE
                 }
+                else -> it.mutability
             }
             type = type?.withMutability(mutability)
         }

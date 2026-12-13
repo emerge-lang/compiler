@@ -20,6 +20,7 @@ package compiler.binding.expression
 
 import compiler.ast.AstAnnotationSet
 import compiler.ast.VariableDeclaration
+import compiler.ast.VariableOwnership
 import compiler.ast.expression.InvocationExpression
 import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.NamedTypeReference
@@ -256,7 +257,7 @@ class BoundInvocationExpression(
 
             val candidate = chosenOverload!!.candidate
             val resultMustBeIsolated = resultMustBeIsolated
-            val usages = candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
+            val plainUsages = candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
                 .map { (parameter, argument) ->
                     argument to CreateReferenceValueUsage(
                         parameter.typeAtDeclarationTime
@@ -268,6 +269,13 @@ class BoundInvocationExpression(
                         capturesIntoIsolatedGraph = resultMustBeIsolated,
                     )
                 }
+            val usages = checkArgumentsAlongsideMutableOwnObjects(plainUsages, diagnosis)
+            derivationOfBorrowedArguments = usages
+                .filter { (_, usage) ->
+                    usage.usageOwnership == VariableOwnership.BORROWED || (usage.isUsedAsReadReference && !usage.capturesIntoIsolatedGraph)
+                }
+                .flatMap { (argument, _) -> argument.ownDerivation }
+                .toSet()
             notIsolatedArgument = usages.firstOrNull { (argument, usage) -> resultMustBeIsolated && !isIsolatedValue(argument, usage) }?.first
             if (operandUsagesAppliedByCaller) {
                 operandUsages = usages.toMap()
@@ -278,6 +286,40 @@ class BoundInvocationExpression(
     }
 
     private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
+
+    /**
+     * A function that is passed an `own` object it may change may store the other arguments in it. So these have to be
+     * isolated, see [isIsolatedValue], unless they are that same object.
+     * @return [usages], with [ValueUsage.capturesIntoIsolatedGraph] where the arguments have to be isolated
+     */
+    private fun checkArgumentsAlongsideMutableOwnObjects(
+        usages: List<Pair<BoundExpression<*>, CreateReferenceValueUsage>>,
+        diagnosis: Diagnosis,
+    ): List<Pair<BoundExpression<*>, CreateReferenceValueUsage>> {
+        val mutableOwnObjects = usages
+            .filter { (argument, usage) ->
+                usage.usageOwnership == VariableOwnership.BORROWED && usage.mayMutate
+                    && argument.ownDerivation.isNotEmpty() && argument.type?.holdsOnlyConst() != true
+            }
+            .map { it.first }
+        if (mutableOwnObjects.isEmpty()) {
+            return usages
+        }
+
+        val ownVariables = mutableOwnObjects.flatMap { it.ownDerivation }.toSet()
+        val ownObjectDescription = describeOwnObjectGraph(ownVariables)
+        return usages.map { (argument, usage) ->
+            val isolatingUsage = usage.copy(capturesIntoIsolatedGraph = true)
+            val isSameObject = argument.ownDerivation.any { it in ownVariables }
+            if (!isSameObject && !isIsolatedValue(argument, isolatingUsage)) {
+                diagnosis.add(ValueNotIsolatedDiagnostic(
+                    ValueNotIsolatedDiagnostic.Reason.PassedAlongsideOwnObject(ownObjectDescription),
+                    argument.declaration.span,
+                ))
+            }
+            argument to isolatingUsage
+        }
+    }
 
     /**
      * Whether the function returns an `own` value that may consist of what is passed to it, without a body that
@@ -582,6 +624,20 @@ class BoundInvocationExpression(
         valueArguments.forEach { it.setNothrow(boundary) }
     }
 
+    override val ownDerivation: Set<BoundVariable> get() {
+        val type = type ?: return emptySet()
+        if (type.mutability == TypeMutability.OWN || type.cannotChangeThrough) {
+            return emptySet()
+        }
+        return derivationOfBorrowedArguments
+    }
+
+    /**
+     * the [BoundExpression.ownDerivation] of the arguments that the function borrows, or captures as a `read` reference
+     * only: it may give back a part of them
+     */
+    private var derivationOfBorrowedArguments: Set<BoundVariable> = emptySet()
+
     private var evaluationResultUsage: ValueUsage? = null
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         // a function return type can always be captured and purity is checked fully
@@ -591,6 +647,12 @@ class BoundInvocationExpression(
 
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
+            evaluationResultUsage?.let { usage ->
+                val derivation = ownDerivation
+                if (escapesOwnObjectGraph(derivation, usage)) {
+                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(derivation), declaration.span))
+                }
+            }
             notIsolatedArgument?.let { argument ->
                 val neededMutability = evaluationResultUsage?.usedAsType?.mutability
                 if (neededMutability == TypeMutability.OWN || neededMutability == TypeMutability.IMMUTABLE) {

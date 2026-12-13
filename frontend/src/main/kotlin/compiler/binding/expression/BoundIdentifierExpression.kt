@@ -116,6 +116,8 @@ class BoundIdentifierExpression(
         (referral as? ReferringVariable)?.allowPartiallyUninitializedValue()
     }
 
+    override val ownDerivation: Set<BoundVariable> get() = (referral as? ReferringVariable)?.variable?.ownDerivationOfValue ?: emptySet()
+
     override val isEvaluationResultAnchored get() = referral?.isEvaluationResultAnchored ?: false
     override val isCompileTimeConstant get() = referral?.isCompileTimeConstant ?: false
 

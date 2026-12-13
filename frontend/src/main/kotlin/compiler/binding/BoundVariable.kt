@@ -43,6 +43,7 @@ import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.ErroneousType
+import compiler.binding.expression.requiresIsolatedInflow
 import compiler.binding.type.isDeeplyConst
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.binding.type.TypeUseSite
@@ -112,6 +113,31 @@ class BoundVariable(
      * publicly mutable so that it can be changed depending on context. However, the value must be set before
      * [semanticAnalysisPhase1]
      */
+    /**
+     * Whether this is `self` in the code of a constructor. It is `own`, but what is stored in it needn't be isolated:
+     * the constructor gives an `own` object only if everything it was passed is, see [compiler.binding.expression.isIsolatedValue].
+     */
+    var isSelfOfConstructor: Boolean = false
+
+    /**
+     * [compiler.binding.expression.BoundExpression.ownDerivation] of the value of this variable: the variable itself if
+     * it holds an `own` object graph; for a borrowed local variable, that of the value it borrows. Available after
+     * [semanticAnalysisPhase2].
+     */
+    val ownDerivationOfValue: Set<BoundVariable> get() {
+        if (isSelfOfConstructor) {
+            return emptySet()
+        }
+        val type = typeAtDeclarationTime ?: return emptySet()
+        if (type.mutability == TypeMutability.OWN) {
+            return if (type.requiresIsolatedInflow()) setOf(this) else emptySet()
+        }
+        if (ownershipAtDeclarationTime == VariableOwnership.BORROWED && kind == Kind.LOCAL_VARIABLE) {
+            return initializerExpression?.ownDerivation ?: emptySet()
+        }
+        return emptySet()
+    }
+
     var defaultOwnership: VariableOwnership = VariableOwnership.CAPTURED
         set(value) {
             seanHelper.requirePhase1NotDone()

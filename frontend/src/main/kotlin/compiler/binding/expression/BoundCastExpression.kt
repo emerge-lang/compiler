@@ -1,5 +1,6 @@
 package compiler.binding.expression
 
+import compiler.binding.BoundVariable
 import compiler.ast.Expression
 import compiler.ast.expression.AstCastExpression
 import compiler.ast.type.TypeMutability
@@ -208,6 +209,8 @@ class BoundCastExpression(
         nothrowBoundary = boundary
         value.setNothrow(boundary)
     }
+
+    override val ownDerivation: Set<BoundVariable> get() = value.ownDerivation
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         value.setEvaluationResultUsage(valueUsage.mapType { usedAsType ->

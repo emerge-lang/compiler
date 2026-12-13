@@ -89,6 +89,15 @@ interface BoundExpression<out AstNode : Expression> : BoundStatement<AstNode> {
     fun setEvaluationResultUsage(valueUsage: ValueUsage)
 
     /**
+     * The `own` variables that the result of this expression is part of the object graph of (see
+     * [compiler.binding.type.BoundTypeReference.requiresIsolatedInflow]), e.g. `{c}` for `c.box` with `c: own Container`. Such a
+     * value is borrowed from that graph: it must not be captured, or it could be changed from outside the graph after
+     * the graph is frozen. Empty for values that cannot be changed through, or that are not part of such a graph.
+     * Available after [semanticAnalysisPhase2].
+     */
+    val ownDerivation: Set<BoundVariable> get() = emptySet()
+
+    /**
      * implications depending on the behavior of this expression. Available after [semanticAnalysisPhase2]
      */
     val implications: List<ResultImplication> get()= emptyList()

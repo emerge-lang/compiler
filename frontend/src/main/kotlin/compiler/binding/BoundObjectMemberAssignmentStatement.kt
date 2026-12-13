@@ -22,6 +22,7 @@ import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.impurity.ReassignmentBeyondBoundary
 import compiler.binding.misc_ir.*
 import compiler.binding.type.BoundTypeReference
+import compiler.binding.type.holdsOnlyConst
 import compiler.binding.type.instantiateAllParametersForWriting
 import compiler.diagnostic.*
 import compiler.diagnostic.Diagnosis.Companion.doWithTransformedFindings
@@ -127,7 +128,13 @@ class BoundObjectMemberAssignmentStatement(
         assignmentTargetType,
         declaration.targetExpression.memberName.span,
         VariableOwnership.CAPTURED,
+        capturesIntoIsolatedGraph = storesIntoOwnObject,
     )
+
+    /** whether the value is stored in an `own` object, so it has to be isolated; see [BoundExpression.ownDerivation] */
+    private val storesIntoOwnObject: Boolean get() = physicalMembers.isNotEmpty()
+        && targetObjectExpression.ownDerivation.isNotEmpty()
+        && targetObjectExpression.type?.holdsOnlyConst() != true
 
     override fun setTargetNothrow(boundary: NothrowViolationDiagnostic.SideEffectBoundary) {
         targetObjectExpression.setNothrow(boundary)
@@ -181,6 +188,10 @@ class BoundObjectMemberAssignmentStatement(
     }
 
     override fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis) {
+        if (storesIntoOwnObject && !isIsolatedValue(toAssignExpression, assignedValueUsage)) {
+            diagnosis.add(ValueNotIsolatedDiagnostic(ValueNotIsolatedDiagnostic.Reason.StoredInOwnObject, toAssignExpression.declaration.span))
+        }
+
         if (considerSetters && !setterAnalysed) {
             // the value has been analysed already, its expected type is that of the physical member
             setterInvocation.setsExpectedTypesOfArguments = false

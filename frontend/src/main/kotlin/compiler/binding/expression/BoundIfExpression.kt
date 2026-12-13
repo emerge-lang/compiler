@@ -18,6 +18,7 @@
 
 package compiler.binding.expression
 
+import compiler.binding.BoundVariable
 import compiler.ast.IfExpression
 import compiler.binding.BoundCodeChunk
 import compiler.binding.BoundCondition
@@ -80,6 +81,8 @@ class BoundIfExpression(
         thenCode.markEvaluationResultUsed()
         elseCode?.markEvaluationResultUsed()
     }
+
+    override val ownDerivation: Set<BoundVariable> get() = thenCode.ownDerivation + (elseCode?.ownDerivation ?: emptySet())
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         thenCode.setEvaluationResultUsage(valueUsage)
