@@ -62,7 +62,7 @@ class BoundMemberVariableReadExpression(
         null,
         emptyList(),
         declaration.span,
-    ).bindTo(context, GetterFilter())
+    ).bindTo(context, GetterFilter(), boundReceiver = valueExpression, operandUsagesAppliedByCaller = true)
 
     /**
      * The type of this expression. Is null before semantic analysis phase 2 is finished; remains null afterward if the
@@ -123,8 +123,6 @@ class BoundMemberVariableReadExpression(
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         seanHelper.phase2(diagnosis) { phaseCtx ->
-            // partially uninitialized is okay as this class verifies that itself
-            (valueExpression as? BoundIdentifierExpression)?.allowPartiallyUninitializedValue()
             valueExpression.semanticAnalysisPhase2(diagnosis)
 
             val valueType = valueExpression.type
@@ -143,6 +141,10 @@ class BoundMemberVariableReadExpression(
             val availableGetters = mutableSetOf<BoundFunction>()
             physicalMembers = valueType.findMemberVariable(memberName)
             physicalMembers.forEach { it.semanticAnalysisPhase2(diagnosis) }
+            if (physicalMembers.isNotEmpty()) {
+                // partially uninitialized is okay as this class verifies that itself
+                (valueExpression as? BoundIdentifierExpression)?.allowPartiallyUninitializedValue()
+            }
             diagnosis.doWithTransformedFindings(getterInvocation::semanticAnalysisPhase2) { findings ->
                 findings.mapNotNull { finding ->
                     if (finding is SuperfluousSafeObjectTraversal) {
@@ -168,6 +170,9 @@ class BoundMemberVariableReadExpression(
                 }
             }
             getterInvocation.functionToInvoke?.let(availableGetters::add)
+            if (physicalMembers.isEmpty()) {
+                getterInvocation.receiverUsage?.let(valueExpression::setEvaluationResultUsage)
+            }
 
             if (availableGetters.isEmpty() && physicalMember != null) {
                 val isInitialized = valueExpression.tryAsVariable()?.let {
@@ -198,6 +203,11 @@ class BoundMemberVariableReadExpression(
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         check(!usageContextSet)
         usageContextSet = true
+
+        if (physicalMember == null) {
+            // the receiver is used as the argument to the getter, see semanticAnalysisPhase2
+            return
+        }
 
         if (physicalMember != null && physicalMember!!.type?.mutability in setOf(null, TypeMutability.READONLY, TypeMutability.IMMUTABLE)) {
             // using the derived value doesn't have an impact on the holder object because the invariants are guaranteed
@@ -234,9 +244,10 @@ class BoundMemberVariableReadExpression(
             return
         }
 
-        valueExpression.visitReadsBeyond(boundary, visitor)
         if (physicalMember == null) {
             getterInvocation.visitReadsBeyond(boundary, visitor)
+        } else {
+            valueExpression.visitReadsBeyond(boundary, visitor)
         }
     }
 
@@ -246,9 +257,10 @@ class BoundMemberVariableReadExpression(
             return
         }
 
-        valueExpression.visitWritesBeyond(boundary, visitor)
         if (physicalMember == null) {
             getterInvocation.visitWritesBeyond(boundary, visitor)
+        } else {
+            valueExpression.visitWritesBeyond(boundary, visitor)
         }
     }
 

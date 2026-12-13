@@ -59,6 +59,7 @@ class AssignmentStatement<out Target : Expression>(
                 val boundValue = valueExpression.bindTo(nullSafeAccess?.contextWhenReceiverNotNull ?: boundTargetObject.modifiedContext)
                 @Suppress("UNCHECKED_CAST")
                 return BoundObjectMemberAssignmentStatement(
+                    context,
                     boundValue.modifiedContext,
                     this as AssignmentStatement<MemberAccessExpression>,
                     boundTargetObject,

@@ -24,6 +24,7 @@ import compiler.ast.Expression.Companion.chain
 import compiler.ast.type.AstTypeArgument
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
+import compiler.binding.expression.BoundExpression
 import compiler.binding.expression.BoundInvocationExpression
 import compiler.lexer.Operator
 import compiler.lexer.Span
@@ -45,16 +46,16 @@ class InvocationExpression(
         context: ExecutionScopedCTContext,
         candidateFilter: BoundInvocationExpression.CandidateFilter?,
         disambiguationBehavior: BoundInvocationExpression.DisambiguationBehavior = BoundInvocationExpression.DisambiguationBehavior.AllParametersDisambiguate,
-    ): BoundInvocationExpression {
-        val boundReceiver = (targetExpression as? MemberAccessExpression)?.valueExpression?.bindTo(context)
-        val contextAfterReceiver = boundReceiver?.modifiedContext ?: context
+        boundReceiver: BoundExpression<*>? = (targetExpression as? MemberAccessExpression)?.valueExpression?.bindTo(context),
         // with ?., the arguments are only evaluated if the receiver is not null
-        val nullSafeAccess = (targetExpression as? MemberAccessExpression)
+        nullSafeAccess: BoundInvocationExpression.NullSafeAccess? = (targetExpression as? MemberAccessExpression)
             ?.accessOperatorToken
             ?.takeIf { it.operator == Operator.SAFEDOT }
-            ?.let { BoundInvocationExpression.NullSafeAccess(it, MutableExecutionScopedCTContext.deriveConditionalFrom(contextAfterReceiver)) }
-        val contextForArguments = nullSafeAccess?.contextWhenReceiverNotNull ?: contextAfterReceiver
-        val boundArguments = argumentExpressions.chain(contextForArguments).toList()
+            ?.let { BoundInvocationExpression.NullSafeAccess(it, MutableExecutionScopedCTContext.deriveConditionalFrom(boundReceiver?.modifiedContext ?: context)) },
+        boundArguments: List<BoundExpression<*>> = argumentExpressions.chain(nullSafeAccess?.contextWhenReceiverNotNull ?: boundReceiver?.modifiedContext ?: context).toList(),
+        operandUsagesAppliedByCaller: Boolean = false,
+    ): BoundInvocationExpression {
+        val contextForArguments = nullSafeAccess?.contextWhenReceiverNotNull ?: boundReceiver?.modifiedContext ?: context
         val contextAfterArguments = boundArguments.lastOrNull()?.modifiedContext ?: contextForArguments
         val functionNameToken = when (targetExpression) {
             is MemberAccessExpression -> targetExpression.memberName
@@ -72,6 +73,7 @@ class InvocationExpression(
             boundArguments,
             candidateFilter,
             disambiguationBehavior,
+            operandUsagesAppliedByCaller,
         )
     }
 }

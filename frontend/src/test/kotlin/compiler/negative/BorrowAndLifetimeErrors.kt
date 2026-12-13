@@ -799,4 +799,112 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 .shouldHaveNoDiagnostics()
         }
     }
+
+    "a capture in the object of a member access ends the lifetime" - {
+        "reading a raw member" {
+            validateModule("""
+                class Test {
+                    m: S32 = 0
+                }
+                class Holder {
+                    t: Test = init
+                }
+                fn keep(p: const Test) -> Holder = Holder(p)
+                fn test() {
+                    v: own Test = Test()
+                    x = keep(v).t
+                    y: own Test = v
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+
+        "reading a virtual member" {
+            validateModule("""
+                class Test {
+                    m: S32 = 0
+                }
+                class Holder {
+                    export get fn n(self) -> S32 = 1
+                }
+                fn keep(p: const Test) -> Holder = Holder()
+                fn test() {
+                    v: own Test = Test()
+                    x = keep(v).n
+                    y: own Test = v
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+
+        "writing a raw member" {
+            validateModule("""
+                class Test {
+                    m: S32 = 0
+                }
+                class Holder {
+                    var n: S32 = 0
+                }
+                fn keep(p: const Test) -> mut Holder = Holder()
+                fn test() {
+                    v: own Test = Test()
+                    set keep(v).n = 3
+                    y: own Test = v
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+
+        "writing a virtual member" {
+            validateModule("""
+                class Test {
+                    m: S32 = 0
+                }
+                class Holder {
+                    private var n_: S32 = 0
+                    export set fn n(self: mut _, v: S32) {
+                        set self.n_ = v
+                    }
+                }
+                fn keep(p: const Test) -> mut Holder = Holder()
+                fn test() {
+                    v: own Test = Test()
+                    set keep(v).n = 3
+                    y: own Test = v
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+
+        "in the value written to a virtual member" {
+            validateModule("""
+                class Test {
+                    m: S32 = 0
+                }
+                class Holder {
+                    private var n_: S32 = 0
+                    export set fn n(self: mut _, v: S32) {
+                        set self.n_ = v
+                    }
+                }
+                fn keep(p: const Test) -> S32 = 1
+                fn test(h: mut Holder) {
+                    v: own Test = Test()
+                    set h.n = keep(v)
+                    y: own Test = v
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+    }
 })

@@ -59,6 +59,11 @@ class BoundInvocationExpression(
     val valueArguments: List<BoundExpression<*>>,
     val candidateFilter: CandidateFilter?,
     val disambiguationBehavior: DisambiguationBehavior,
+    /**
+     * if true, the receiver and arguments are owned by another expression, which marks them used and applies
+     * [receiverUsage] and [argumentUsages] where it sees fit
+     */
+    private val operandUsagesAppliedByCaller: Boolean = false,
 ) : BoundExpression<InvocationExpression>, BoundExecutable<InvocationExpression> {
 
     private val seanHelper = SeanHelper()
@@ -183,7 +188,9 @@ class BoundInvocationExpression(
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
-            valueArguments.forEach { it.markEvaluationResultUsed() }
+            if (!operandUsagesAppliedByCaller) {
+                valueArguments.forEach { it.markEvaluationResultUsed() }
+            }
 
             receiverExpression?.semanticAnalysisPhase2(diagnosis)
             if (nullSafeAccess != null) {
@@ -203,7 +210,9 @@ class BoundInvocationExpression(
             }
 
             val singleOption = availableOverloads?.candidates?.singleOrNull()?.overloads?.singleOrNull()
-            if (singleOption != null) {
+            if (!setsExpectedTypesOfArguments) {
+                // the arguments have been analysed already
+            } else if (singleOption != null) {
                 singleOption.parameters.parameters
                     .dropWhile { it === singleOption.parameters.declaredReceiver }
                     .zip(valueArguments)
@@ -245,19 +254,39 @@ class BoundInvocationExpression(
             }
 
             val candidate = chosenOverload!!.candidate
-            candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
-                .forEach { (parameter, argument) ->
-                    argument.setEvaluationResultUsage(CreateReferenceValueUsage(
+            val usages = candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
+                .map { (parameter, argument) ->
+                    argument to CreateReferenceValueUsage(
                         parameter.typeAtDeclarationTime
                             ?.withTypeVariables(candidate.allTypeParameters)
                             ?.instantiateFreeVariables(chosenOverload!!.unification),
                         parameter.declaration.span,
                         parameter.ownershipAtDeclarationTime,
                         isInvocationArgument = true,
-                    ))
+                    )
                 }
+            if (operandUsagesAppliedByCaller) {
+                operandUsages = usages.toMap()
+            } else {
+                usages.forEach { (argument, usage) -> argument.setEvaluationResultUsage(usage) }
+            }
         }
     }
+
+    private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
+
+    /** for [operandUsagesAppliedByCaller]: whether phase 2 sets the expected types of the [valueArguments] before analysing them */
+    var setsExpectedTypesOfArguments = true
+        set(value) {
+            seanHelper.requirePhase2NotDone()
+            field = value
+        }
+
+    /** with [operandUsagesAppliedByCaller]: the usage of the receiver as an argument to the chosen function, after phase 2 */
+    val receiverUsage: ValueUsage? get() = receiverExceptReferringType?.let(operandUsages::get)
+
+    /** with [operandUsagesAppliedByCaller]: the usages of the [valueArguments] by the chosen function, after phase 2 */
+    val argumentUsages: List<ValueUsage?> get() = valueArguments.map(operandUsages::get)
 
     /**
      * A numeric literal can only be an argument to a parameter of a numeric type. If, among all the overloads,
