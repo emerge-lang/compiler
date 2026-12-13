@@ -501,6 +501,14 @@ fun Diagnosis.lifetimeEndingCaptureInLoop(read: BoundIdentifierExpression.Referr
     add(LifetimeEndingCaptureInLoopDiagnostic(read.variable.declaration, read.span))
 }
 
+fun Diagnosis.frozenVariableUsedAsMutable(read: BoundIdentifierExpression.ReferringVariable, frozenState: VariableLifetime.State.Frozen) {
+    add(FrozenVariableUsedAsMutableDiagnostic(read.variable.declaration, read.span, frozenState.frozenAt))
+}
+
+fun Diagnosis.freezingInLoop(read: BoundIdentifierExpression.ReferringVariable) {
+    add(FreezingInLoopDiagnostic(read.variable.declaration, read.span))
+}
+
 fun Diagnosis.borrowedVariableCaptured(variable: BoundVariable, captureAt: Span) {
     add(BorrowedVariableCapturedDiagnostic(variable.declaration, captureAt))
 }

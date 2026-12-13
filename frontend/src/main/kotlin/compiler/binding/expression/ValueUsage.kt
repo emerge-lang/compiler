@@ -62,6 +62,13 @@ interface ValueUsage {
     val capturesIntoIsolatedGraph: Boolean get() = false
 
     /**
+     * Whether using an `own` value like this freezes it: the using side refers to it as `const`, and may hold on to it
+     * that way, so it must not change any more. Not so for a value derived from it, e.g. a member variable read from
+     * it, which is only `const` if the member variable is.
+     */
+    val freezes: Boolean get() = createsReference && usedWithMutabilityForAliasing == TypeMutability.IMMUTABLE && this !is DeriveFromAndThenValueUsage
+
+    /**
      * Where the usage happens
      */
     val span: Span

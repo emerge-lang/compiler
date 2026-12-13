@@ -3,10 +3,14 @@ package compiler.compiler.negative
 import compiler.ast.type.TypeMutability
 import compiler.diagnostic.BorrowedVariableCapturedDiagnostic
 import compiler.diagnostic.ExtendingOwnershipOverrideDiagnostic
+import compiler.diagnostic.FreezingInLoopDiagnostic
+import compiler.diagnostic.FrozenVariableUsedAsMutableDiagnostic
 import compiler.diagnostic.LifetimeEndingCaptureInLoopDiagnostic
 import compiler.diagnostic.SimultaneousIncompatibleBorrowsDiagnostic
+import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.diagnostic.VariableUsedAfterLifetimeDiagnostic
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 
 class BorrowAndLifetimeErrors : FreeSpec({
@@ -18,7 +22,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 }
                 fn test() -> S32 {
                     v: own _ = Test()
-                    v2 = v
+                    v2: mut _ = v
                     return v.m
                 }
             """.trimIndent())
@@ -35,7 +39,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 }
                 fn test() -> S32 {
                     v: own _ = Test()
-                    v2 = v
+                    v2: mut _ = v
                     return v.m
                 }
             """.trimIndent())
@@ -52,7 +56,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 }
                 fn test() {
                     v: own _ = Test()
-                    v2 = v
+                    v2: mut _ = v
                     set v.m = 1
                 }
             """.trimIndent())
@@ -69,7 +73,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 }
                 fn test() {
                     v: own _ = Test()
-                    v2 = v
+                    v2: mut _ = v
                     set v.m = 1
                 }
             """.trimIndent())
@@ -84,7 +88,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 class Test {}
                 fn test() -> const Test {
                     v: own _ = Test()
-                    v2 = v
+                    v2: mut _ = v
                     return v
                 }
             """.trimIndent())
@@ -99,7 +103,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
         validateModule("""
             class Test {}
             fn test() -> Test {
-                var v2: const _ = Test()
+                var v2: mut _ = Test()
                 v: own _ = Test()
                 set v2 = v
                 return v
@@ -119,7 +123,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 captureValue(v)
                 return v
             }
-            fn captureValue(p: const Test) {}
+            fn captureValue(p: mut Test) {}
         """.trimIndent())
             .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
                 it.variable.name.value shouldBe "v"
@@ -137,7 +141,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                     v: own _ = Test()
                     captureValue(v, v.m)
                 }
-                fn captureValue(p: const Test, n: S32) {}
+                fn captureValue(p: mut Test, n: S32) {}
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
         }
@@ -165,7 +169,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                     v: own _ = Test()
                     captureValue(v, v.m + 1)
                 }
-                fn captureValue(p: const Test, n: S32) {}
+                fn captureValue(p: mut Test, n: S32) {}
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
         }
@@ -194,7 +198,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                     n = v.m
                     captureValue(v)
                 }
-                fn captureValue(p: const Test) {}
+                fn captureValue(p: mut Test) {}
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
         }
@@ -206,7 +210,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                     v: own _ = Test()
                     captureValue(v, v)
                 }
-                fn captureValue(p1: const Test, p2: const Test) {}
+                fn captureValue(p1: mut Test, p2: mut Test) {}
             """.trimIndent())
                 .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
                     it.variable.name.value shouldBe "v"
@@ -220,7 +224,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                     v: own _ = Test()
                     captureValue(v, v)
                 }
-                fn captureValue(p1: const Test, borrow p2: read Test) {}
+                fn captureValue(p1: mut Test, borrow p2: read Test) {}
             """.trimIndent())
                 .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
                     it.variable.name.value shouldBe "v"
@@ -236,7 +240,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                     v: own _ = Test()
                     takeTwo(captureValue(v), v.m)
                 }
-                fn captureValue(p: const Test) -> S32 = 0
+                fn captureValue(p: mut Test) -> S32 = 0
                 fn takeTwo(a: S32, b: S32) {}
             """.trimIndent())
                 .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
@@ -254,7 +258,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                     captureValue(v, 1)
                     return v.m
                 }
-                fn captureValue(p: const Test, n: S32) {}
+                fn captureValue(p: mut Test, n: S32) {}
             """.trimIndent())
                 .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
                     it.variable.name.value shouldBe "v"
@@ -271,7 +275,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 fn test(cond: Bool) {
                     v: own _ = Test()
                     if (cond) {
-                        v2 = v
+                        v2: mut _ = v
                     }
                     captureValue(v)
                 }
@@ -289,7 +293,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 fn test(cond: Bool) {
                     v: own _ = Test()
                     if (cond) {
-                        v2 = v
+                        v2: mut _ = v
                     } else {
                     }
                     captureValue(v)
@@ -308,9 +312,9 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 fn test(cond: Bool) {
                     v: own _ = Test()
                     if (cond) {
-                        v2 = v
+                        v2: mut _ = v
                     } else {
-                        v3 = v
+                        v3: mut _ = v
                     }
                     captureValue(v)
                 }
@@ -331,7 +335,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                         captureValue(p)
                     }
                 }
-                intrinsic fn captureValue(p: const Any)
+                intrinsic fn captureValue(p: mut Any)
             """.trimIndent())
                 .shouldFind<LifetimeEndingCaptureInLoopDiagnostic>()
         }
@@ -344,7 +348,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                         captureValue(p)
                     }
                 }
-                intrinsic fn captureValue(p: const Any)
+                intrinsic fn captureValue(p: mut Any)
             """.trimIndent())
                 .shouldFind<LifetimeEndingCaptureInLoopDiagnostic>()
         }
@@ -497,7 +501,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
         "definitely with linear control flow" {
             validateModule("""
                 class Test {}
-                fn captureValue(p: const Any) {}
+                fn captureValue(p: mut Any) {}
                 fn test() {
                     var v1: own _ = Test()
                     captureValue(v1)
@@ -511,7 +515,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
         "definitely with branched control flow" {
             validateModule("""
                 class Test {}
-                fn captureValue(p: const Any) {}
+                fn captureValue(p: mut Any) {}
                 fn test(cond: Bool) {
                     var v1: own _ = Test()
                     captureValue(v1)
@@ -529,7 +533,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
         "maybe with branched control flow" {
             validateModule("""
                 class Test {}
-                fn captureValue(p: const Any) {}
+                fn captureValue(p: mut Any) {}
                 fn test(cond: Bool) {
                     var v1: own _ = Test()
                     captureValue(v1)
@@ -606,7 +610,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 .shouldHaveNoDiagnostics()
         }
 
-        "first const borrow, then mut borrow - ERROR" {
+        "first const borrow, then mut borrow - ERROR, the const borrow froze it" {
             validateModule("""
                 class C {}
                 fn test() {
@@ -615,7 +619,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 }
                 fn trigger(borrow a: const C, borrow b: mut C) {}
             """.trimIndent())
-                .shouldFind<SimultaneousIncompatibleBorrowsDiagnostic>()
+                .shouldFind<FrozenVariableUsedAsMutableDiagnostic>()
         }
 
         "first mut borrow, then const borrow - ERROR" {
@@ -678,7 +682,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 .shouldHaveNoDiagnostics()
         }
 
-        "start and complete a const borrow, then start and complete a mut borrow - OK" {
+        "start and complete a const borrow, then start and complete a mut borrow - the const borrow froze it" {
             validateModule("""
                 class C {}
                 fn test() {
@@ -689,7 +693,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 fn borrowMut(borrow p: mut C) {}
                 fn borrowConst(borrow p: const C) {}
             """.trimIndent())
-                .shouldHaveNoDiagnostics()
+                .shouldFind<ValueNotAssignableDiagnostic>()
         }
 
         "re-borrowing an own borrow incompatibly" {
@@ -784,7 +788,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 }
                 fn trigger<A : const C>(borrow a: A, borrow b: mut C) {}
             """.trimIndent())
-                .shouldFind<SimultaneousIncompatibleBorrowsDiagnostic>()
+                .shouldFind<FrozenVariableUsedAsMutableDiagnostic>()
         }
 
         "borrow into a type variable without a mutability in its bound borrows as mut" {
@@ -809,7 +813,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 class Holder {
                     t: Test = init
                 }
-                fn keep(p: const Test) -> Holder = Holder(p)
+                fn keep(p: mut Test) -> Holder = Holder(p)
                 fn test() {
                     v: own Test = Test()
                     x = keep(v).t
@@ -829,7 +833,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 class Holder {
                     export get fn n(self) -> S32 = 1
                 }
-                fn keep(p: const Test) -> Holder = Holder()
+                fn keep(p: mut Test) -> Holder = Holder()
                 fn test() {
                     v: own Test = Test()
                     x = keep(v).n
@@ -849,7 +853,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 class Holder {
                     var n: S32 = 0
                 }
-                fn keep(p: const Test) -> mut Holder = Holder()
+                fn keep(p: mut Test) -> mut Holder = Holder()
                 fn test() {
                     v: own Test = Test()
                     set keep(v).n = 3
@@ -872,7 +876,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                         set self.n_ = v
                     }
                 }
-                fn keep(p: const Test) -> mut Holder = Holder()
+                fn keep(p: mut Test) -> mut Holder = Holder()
                 fn test() {
                     v: own Test = Test()
                     set keep(v).n = 3
@@ -895,7 +899,7 @@ class BorrowAndLifetimeErrors : FreeSpec({
                         set self.n_ = v
                     }
                 }
-                fn keep(p: const Test) -> S32 = 1
+                fn keep(p: mut Test) -> S32 = 1
                 fn test(h: mut Holder) {
                     v: own Test = Test()
                     set h.n = keep(v)
@@ -905,6 +909,92 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
                     it.variable.name.value shouldBe "v"
                 }
+        }
+    }
+    "using an own value as const freezes it" - {
+        val c = """
+            class C {
+                var m: S32 = 0
+            }
+        """.trimIndent()
+
+        "it cannot be changed afterwards" {
+            validateModule("""
+                $c
+                fn test() {
+                    v: own C = C()
+                    x: const C = v
+                    set v.m = 3
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "it can be used as const as often as needed" {
+            validateModule("""
+                $c
+                fn test() -> const C {
+                    v: own C = C()
+                    x: const C = v
+                    y: const C = v
+                    return v
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "it cannot be used as mut in the same invocation" {
+            validateModule("""
+                $c
+                fn trigger(borrow a: const C, borrow b: mut C) {}
+                fn test() {
+                    v: own C = C()
+                    trigger(v, v)
+                }
+            """.trimIndent())
+                .shouldFind<FrozenVariableUsedAsMutableDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+
+        "it may be frozen in a branch, which counts" {
+            validateModule("""
+                $c
+                fn test(b: Bool) {
+                    v: own C = C()
+                    if b {
+                        x: const C = v
+                    }
+                    set v.m = 3
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "it cannot be frozen in a loop" {
+            validateModule("""
+                $c
+                fn test(b: Bool) {
+                    v: own C = C()
+                    while b {
+                        x: const C = v
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<FreezingInLoopDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+
+        "assigning a new value lifts it" {
+            validateModule("""
+                $c
+                fn test() {
+                    var v: own C = C()
+                    x: const C = v
+                    set v = C()
+                    set v.m = 3
+                }
+            """.trimIndent()) should haveNoDiagnostics()
         }
     }
 })

@@ -196,6 +196,10 @@ class BoundIdentifierExpression(
         private var usage: ValueUsage? = null
         override fun setUsageContext(valueUsage: ValueUsage) {
             this.usage = valueUsage
+            if (valueUsage.freezes && variable.typeAtDeclarationTime?.mutability == TypeMutability.OWN && VariableTypeRefinement.canBeRefined(variable)) {
+                // the code after this sees the value as const; see VariableLifetime for the usages within the same expression
+                _modifiedContext.trackSideEffect(VariableTypeRefinement.Effect.Freeze(variable))
+            }
         }
 
         override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
