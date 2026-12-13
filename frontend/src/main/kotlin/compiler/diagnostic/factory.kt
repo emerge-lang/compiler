@@ -210,6 +210,10 @@ fun Diagnosis.decoratedMemberVariablesNotSupported(memberVar: BoundBaseTypeMembe
     ))
 }
 
+fun Diagnosis.constClassMemberNotConst(memberVar: BoundBaseTypeMemberVariable, classDef: BoundBaseType, type: BoundTypeReference) {
+    add(ConstClassMemberNotConstDiagnostic(memberVar.entryDeclaration, classDef.simpleName, type))
+}
+
 fun Diagnosis.decoratingMemberVariableWithNonReadType(memberVar: BoundBaseTypeMemberVariable, actualMutability: TypeMutability) {
     add(DecoratingMemberVariableWithNonReadTypeDiagnostic(
         memberVar.entryDeclaration,

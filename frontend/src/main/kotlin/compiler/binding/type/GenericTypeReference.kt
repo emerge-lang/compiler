@@ -77,6 +77,9 @@ class GenericTypeReference private constructor(
         return throughBound(false) { effectiveBound.mayBeTokenUnless(nonTokenParameters) }
     }
 
+    /** @see isDeeplyConst */
+    internal val boundIsDeeplyConst: Boolean get() = throughBound(false) { effectiveBound.isDeeplyConst() }
+
     override fun withMutability(mutability: TypeMutability?): GenericTypeReference {
         if (mutability == givenMutability) {
             return this
