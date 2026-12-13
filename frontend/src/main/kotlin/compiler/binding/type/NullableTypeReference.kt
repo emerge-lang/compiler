@@ -48,6 +48,16 @@ class NullableTypeReference private constructor(
         return rewrap(nested.withMutabilityLimitedTo(limitToMutability))
     }
 
+    override fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
+        val limited = nested.withTypeArgumentsLimitedTo(limitToMutability)
+        return if (limited === nested) this else rewrap(limited)
+    }
+
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
+        val limited = nested.limitedAsTypeArgument(limitToMutability)
+        return if (limited === nested) this else rewrap(limited)
+    }
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when (nullability) {
             TypeReference.Nullability.NULLABLE -> this

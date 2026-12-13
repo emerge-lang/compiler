@@ -74,6 +74,8 @@ class TypeVariable private constructor(
         return rewrap(asGeneric.withMutabilityUnionedWith(mutability))
     }
 
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference = this
+
     override fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
         return rewrap(asGeneric.withMutabilityLimitedTo(limitToMutability))
     }

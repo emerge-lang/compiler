@@ -77,7 +77,10 @@ class BoundMemberVariableReadExpression(
             getterInvocation.type
         } else {
             val rawMemberType = physicalMember!!.type ?: return null
-            val instantiatedType = rawMemberType.instantiateAllParameters(valueType.inherentTypeBindings)
+            // the type arguments of the holder are visible in its type; what the member says concretely isn't
+            val instantiatedType = rawMemberType
+                .withTypeArgumentsLimitedTo(valueType.mutability.takeUnless { physicalMember!!.isDecorated })
+                .instantiateAllParameters(valueType.inherentTypeBindings)
 
             if (physicalMember!!.isDecorated) {
                 instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))

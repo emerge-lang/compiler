@@ -42,7 +42,7 @@ internal fun escapesOwnObjectGraph(derivation: Set<BoundVariable>, usage: ValueU
     if (derivation.isEmpty() || usage.usageOwnership != VariableOwnership.CAPTURED || !usage.createsReference) {
         return false
     }
-    if (usage.isUsedAsReadReference && !usage.capturesIntoIsolatedGraph) {
+    if (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph) {
         return false
     }
     if (usage is ReturnValueFromFunctionUsage && derivation.all { it.ownershipAtDeclarationTime == VariableOwnership.CAPTURED }) {
@@ -54,5 +54,8 @@ internal fun escapesOwnObjectGraph(derivation: Set<BoundVariable>, usage: ValueU
 /** @return how to refer to the `own` object graph of [derivation] in a diagnostic */
 internal fun describeOwnObjectGraph(derivation: Set<BoundVariable>): String = derivation.joinToString(" and ") { "`${it.name}`" }
 
-/** Whether [usage] may change the value it uses: it is `mut`, or of a type parameter that might be bound to `mut` */
-internal val ValueUsage.mayMutate: Boolean get() = usedWithMutabilityForAliasing.isMutable
+/**
+ * Whether [usage] may change the value it uses, or what is reachable through it: it is `mut`, of a type parameter
+ * that might be bound to `mut`, or `read` with type arguments that are `mut`.
+ */
+internal val ValueUsage.mayMutate: Boolean get() = usedWithMutabilityForAliasing.isMutable || (usedWithMutability == TypeMutability.READONLY && !isHarmlessReadReference)

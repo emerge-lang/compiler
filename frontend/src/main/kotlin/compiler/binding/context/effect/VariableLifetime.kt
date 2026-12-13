@@ -208,7 +208,7 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
                         if (repetition.mayRepeat) {
                             diagnosis.lifetimeEndingCaptureInLoop(subject)
                         }
-                        Effect.ValueCaptured(subject.variable, usage.isUsedAsReadReference && !usage.capturesIntoIsolatedGraph, subject.span, usage.isInvocationArgument)
+                        Effect.ValueCaptured(subject.variable, usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph, subject.span, usage.isInvocationArgument)
                     }
                 }
             }

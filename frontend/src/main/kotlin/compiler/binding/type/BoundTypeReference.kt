@@ -156,6 +156,21 @@ sealed interface BoundTypeReference {
     fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference
 
     /**
+     * @return this type, with what is reachable through its type arguments limited to [limitToMutability] as well (see
+     * [limitedAsTypeArgument]): through a `read` reference, nothing at all can be changed. The mutability of this type
+     * itself stays as it is.
+     */
+    fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference = this
+
+    /**
+     * @return this type as a type argument reached through a reference of [limitToMutability]:
+     * [withMutabilityLimitedTo] and [withTypeArgumentsLimitedTo]. A type parameter stays as it is: what it is bound
+     * to is visible where the reference is, see [compiler.binding.type.cannotChangeThrough].
+     */
+    fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference =
+        withTypeArgumentsLimitedTo(limitToMutability).withMutabilityLimitedTo(limitToMutability)
+
+    /**
      * @return this type but [isNullable] is according to the nullability given for this invocation. If that is
      * [TypeReference.Nullability.UNSPECIFIED], the existing value will be reused.
      */

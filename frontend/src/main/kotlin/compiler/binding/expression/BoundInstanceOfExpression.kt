@@ -24,8 +24,10 @@ import compiler.binding.type.NullableTypeReference
 import compiler.binding.type.IrSimpleTypeImpl
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.binding.type.TypeUseSite
+import compiler.binding.type.firstTypeArgumentNotCheckableAtRuntime
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.diagnostic.TypeArgumentMutabilityNotCheckableDiagnostic
 import compiler.diagnostic.TypeCheckKind
 import compiler.diagnostic.typeCheckAlwaysSucceeds
 import compiler.diagnostic.typeCheckNeverSucceeds
@@ -69,6 +71,9 @@ class BoundInstanceOfExpression(
         val fullTypeToCheck = context.resolveType(declaration.typeToCheck)
         fullTypeToCheck.validate(TypeUseSite.Irrelevant(declaration.operator.span, null), diagnosis)
         typeToCheck = validateTypeCheck(fullTypeToCheck)
+        typeToCheck?.firstTypeArgumentNotCheckableAtRuntime()?.let { typeArgument ->
+            diagnosis.add(TypeArgumentMutabilityNotCheckableDiagnostic(typeArgument, declaration.typeToCheck.span ?: declaration.operator.span))
+        }
         type = context.swCtx.bool.getBoundReferenceAssertNoTypeParameters(declaration.operator.span)
     }
 

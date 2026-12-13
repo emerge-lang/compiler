@@ -5,6 +5,7 @@ import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.binding.context.SoftwareContext
 import compiler.binding.type.BoundTypeReference
+import compiler.binding.type.cannotChangeThrough
 import compiler.lexer.Span
 
 /**
@@ -66,6 +67,13 @@ interface ValueUsage {
      * that way, so it must not change any more. Not so for a value derived from it, e.g. a member variable read from
      * it, which is only `const` if the member variable is.
      */
+    /**
+     * Whether the using side refers to the value through a `read` reference for certain, through which nothing can
+     * be changed at all ([compiler.binding.type.cannotChangeThrough]): not so for a `read Array<mut Box>`, through
+     * which the boxes can be changed.
+     */
+    val isHarmlessReadReference: Boolean get() = isUsedAsReadReference && usedAsType?.cannotChangeThrough != false
+
     val freezes: Boolean get() = createsReference && usedWithMutabilityForAliasing == TypeMutability.IMMUTABLE && this !is DeriveFromAndThenValueUsage
 
     /**

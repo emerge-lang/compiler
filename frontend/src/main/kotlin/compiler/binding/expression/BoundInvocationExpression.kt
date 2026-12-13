@@ -272,7 +272,7 @@ class BoundInvocationExpression(
             val usages = checkArgumentsAlongsideMutableOwnObjects(plainUsages, diagnosis)
             derivationOfBorrowedArguments = usages
                 .filter { (_, usage) ->
-                    usage.usageOwnership == VariableOwnership.BORROWED || (usage.isUsedAsReadReference && !usage.capturesIntoIsolatedGraph)
+                    usage.usageOwnership == VariableOwnership.BORROWED || (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph)
                 }
                 .flatMap { (argument, _) -> argument.ownDerivation }
                 .toSet()

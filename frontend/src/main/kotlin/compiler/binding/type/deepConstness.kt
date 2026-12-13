@@ -1,6 +1,8 @@
 package compiler.binding.type
 
+import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.TypeMutability
+import compiler.ast.type.TypeVariance
 
 /**
  * Whether every value of this type is `const`, and so is everything reachable from it through its type arguments.
@@ -50,7 +52,39 @@ fun BoundTypeReference.isTokenByBaseType(): Boolean = when (this) {
 }
 
 /**
- * Whether nothing can be changed through a reference of this type, whatever it is instantiated with: it is `const`
- * throughout, or `read` in all instantiations.
+ * Whether nothing can be changed through a reference of this type, whatever it is instantiated with: it is `read` or
+ * `const`, and so is what its type arguments let reach, except for `in` type arguments, through which nothing can be
+ * read. Through a `read Array<mut Box>`, the boxes can be changed.
  */
-val BoundTypeReference.cannotChangeThrough: Boolean get() = isDeeplyConst() || isReadInAllInstantiations
+val BoundTypeReference.cannotChangeThrough: Boolean get() = when (this) {
+    is RootResolvedTypeReference -> (mutability == TypeMutability.READONLY || mutability == TypeMutability.IMMUTABLE)
+        && (arguments ?: emptyList()).all { it.variance == TypeVariance.IN || it.type.cannotChangeThrough }
+    is NullableTypeReference -> nested.cannotChangeThrough
+    is BoundIntersectionTypeReference -> components.all { it.cannotChangeThrough }
+    is BoundUnionTypeReference -> components.all { it.cannotChangeThrough }
+    is GenericTypeReference -> !hasTypeVariables && boundIsDeeplyConst
+    is ErroneousType -> true
+    else -> false
+}
+
+/**
+ * Objects don't know the mutability of the references they hold, so a check at runtime cannot tell an `Array<mut Foo>`
+ * from an `Array<read Foo>`: a type check or cast can only produce `read` type arguments, or ones of const classes,
+ * which are `const` anyway.
+ * @return the first type argument of this type, at any depth, that is neither; a type parameter is left to the check
+ * at runtime, and nothing is read through an `in` type argument
+ */
+fun BoundTypeReference.firstTypeArgumentNotCheckableAtRuntime(): BoundTypeReference? = when (this) {
+    is RootResolvedTypeReference -> (arguments ?: emptyList()).asSequence()
+        .filter { it.variance != TypeVariance.IN && it.astNode !is AstWildcardTypeArgument }
+        .map { it.type }
+        .firstNotNullOfOrNull { argumentType ->
+            val nonNullable = (argumentType as? NullableTypeReference)?.nested ?: argumentType
+            val itselfIsCheckable = nonNullable !is RootResolvedTypeReference || nonNullable.baseType.isConst || nonNullable.mutability == TypeMutability.READONLY
+            if (itselfIsCheckable) argumentType.firstTypeArgumentNotCheckableAtRuntime() else argumentType
+        }
+    is NullableTypeReference -> nested.firstTypeArgumentNotCheckableAtRuntime()
+    is BoundIntersectionTypeReference -> components.firstNotNullOfOrNull { it.firstTypeArgumentNotCheckableAtRuntime() }
+    is BoundUnionTypeReference -> components.firstNotNullOfOrNull { it.firstTypeArgumentNotCheckableAtRuntime() }
+    else -> null
+}

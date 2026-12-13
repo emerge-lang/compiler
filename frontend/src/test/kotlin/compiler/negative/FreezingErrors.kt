@@ -489,4 +489,93 @@ class FreezingErrors : FreeSpec({
                 .shouldFind<ValueNotIsolatedDiagnostic>()
         }
     }
+    "nothing can be changed through a read reference" - {
+        val holder = """
+            $box
+            class Holder<T> {
+                var value: T = init
+            }
+            class Inner {
+                var box: mut Box = init
+                fn put(self: mut _, b: mut Box) {
+                    set self.box = b
+                }
+            }
+            class Container {
+                boxes: mut Array<mut Box> = init
+            }
+        """.trimIndent()
+
+        "what a member says concretely is read through it" {
+            validateModule("""
+                $holder
+                fn test(r: read Container) -> mut Box = r.boxes[0]
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "capturing an own value as read ends its lifetime if things could be changed through the reference" {
+            validateModule("""
+                $holder
+                fn test() {
+                    h: own Holder<mut Box> = Holder(Box())
+                    r: read Holder<mut Box> = h
+                    frozen: const Holder<mut Box> = h
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "h"
+                }
+        }
+
+        "capturing an own value as read keeps it own if nothing can be changed through the reference" {
+            validateModule("""
+                $holder
+                fn test() {
+                    h: own Holder<S32> = Holder(1)
+                    r: read Holder<S32> = h
+                    set h.value = 2
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a read borrow through which things could be changed counts as one that may change the own value" {
+            validateModule("""
+                $holder
+                fn f(borrow a: read Holder<mut Inner>, b: mut Box) {
+                    a.value.put(b)
+                }
+                fn test(shared: mut Box) {
+                    h: own Holder<mut Inner> = Holder(Inner(Box()))
+                    f(h, shared)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotIsolatedDiagnostic>()
+        }
+    }
+
+    "a destructor cannot change the object, it may be frozen" - {
+        "of a class" {
+            validateModule("""
+                class C {
+                    var x: S32 = 0
+                    destructor {
+                        set self.x = 1
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "of a token class, which is never frozen" {
+            validateModule("""
+                token class C {
+                    var x: S32 = 0
+                    destructor {
+                        set self.x = 1
+                    }
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+    }
 })

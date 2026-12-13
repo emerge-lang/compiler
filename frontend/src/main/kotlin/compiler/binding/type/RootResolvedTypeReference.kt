@@ -122,6 +122,28 @@ class RootResolvedTypeReference private constructor(
         )
     }
 
+    override fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
+        val arguments = arguments ?: return this
+        var changed = false
+        val limitedArguments = arguments.map { argument ->
+            if (argument.variance == TypeVariance.IN) {
+                return@map argument
+            }
+            val limitedType = argument.type.limitedAsTypeArgument(limitToMutability)
+            if (limitedType === argument.type) {
+                argument
+            } else {
+                changed = true
+                BoundTypeArgument(argument.context, argument.astNode, argument.variance, limitedType)
+            }
+        }
+        if (!changed) {
+            return this
+        }
+
+        return RootResolvedTypeReference(context, original, true, explicitMutability, baseType, limitedArguments)
+    }
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         if (nullability == TypeReference.Nullability.NULLABLE) {
             return NullableTypeReference(this)

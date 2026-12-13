@@ -91,6 +91,14 @@ class BoundUnionTypeReference private constructor(
         return mapComponents { it.withMutabilityLimitedTo(limitToMutability) }
     }
 
+    override fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
+        return mapComponents { it.withTypeArgumentsLimitedTo(limitToMutability) }
+    }
+
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
+        return mapComponents { it.limitedAsTypeArgument(limitToMutability) }
+    }
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when (nullability) {
             TypeReference.Nullability.UNSPECIFIED -> this
