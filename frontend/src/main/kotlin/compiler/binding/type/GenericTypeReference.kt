@@ -1,5 +1,6 @@
 package compiler.binding.type
 
+import compiler.ast.type.SlotOwnership
 import compiler.InternalCompilerError
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.NamedTypeReference
@@ -317,7 +318,7 @@ class GenericTypeReference private constructor(
             if (inner == instantiated.type) {
                 return instantiated
             }
-            return BoundTypeArgument(context, AstSpecificTypeArgument(instantiated.variance, inner.asAstReference()), instantiated.variance, inner)
+            return BoundTypeArgument(context, AstSpecificTypeArgument(instantiated.variance, inner.asAstReference(), instantiated.ownership == SlotOwnership.REF), instantiated.variance, inner)
         }
 
         val components = instantiated.unionedComponents()

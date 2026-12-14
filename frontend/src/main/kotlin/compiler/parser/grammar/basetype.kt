@@ -40,6 +40,7 @@ import compiler.lexer.Keyword.CONSTRUCTOR
 import compiler.lexer.Keyword.DECORATES
 import compiler.lexer.Keyword.DESTRUCTOR
 import compiler.lexer.Keyword.INTERFACE_DEFINITION
+import compiler.lexer.Keyword.REF
 import compiler.lexer.Keyword.TOKEN
 import compiler.lexer.Keyword.UNIQUE
 import compiler.lexer.KeywordToken
@@ -57,6 +58,7 @@ val BaseTypeMemberVariableDeclaration = sequence("member variable declaration") 
     repeating {
         eitherOf {
             keyword(DECORATES)
+            keyword(REF)
         }
     }
     ref(VariableDeclaration)

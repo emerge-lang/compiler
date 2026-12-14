@@ -66,7 +66,12 @@ private class MutabilityParameterReferenceToken(val name: IdentifierToken)
 private val TypeArgument = sequence {
     ref(Variance)
     eitherOf {
-        ref(Type)
+        sequence {
+            optional {
+                keyword(Keyword.REF)
+            }
+            ref(Type)
+        }
         operator(Operator.TIMES)
         ref(TypeMutability)
         ref(MutabilityParameterReference)
@@ -74,8 +79,13 @@ private val TypeArgument = sequence {
 }
     .astTransformation { tokens ->
         val variance = tokens.next() as TypeVariance
-        when (val next = tokens.next()) {
-            is TypeReference -> AstSpecificTypeArgument(variance, next)
+        var next = tokens.next()
+        val isRef = next is KeywordToken && next.keyword == Keyword.REF
+        if (isRef) {
+            next = tokens.next()
+        }
+        when (next) {
+            is TypeReference -> AstSpecificTypeArgument(variance, next, isRef)
             is KeywordToken -> AstMutabilityTypeArgument(typeMutabilityOf(next), null, next.span)
             is MutabilityParameterReferenceToken -> AstMutabilityTypeArgument(null, next.name, next.name.span)
             else -> AstWildcardTypeArgument(variance, (next as OperatorToken).span)

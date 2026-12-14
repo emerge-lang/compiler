@@ -1,5 +1,6 @@
 package compiler.binding.type
 
+import compiler.ast.type.SlotOwnership
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
@@ -312,7 +313,8 @@ class TypeUnification private constructor(
      */
     fun getFinalTypeFor(parameter: BoundTypeParameter): BoundTypeReference {
         val value = getFinalValueFor(parameter)
-        return if (value is BoundTypeArgument && value.variance == TypeVariance.UNSPECIFIED) value.type else value
+        // a ref one stays a type argument: what the parameter is instantiated with takes the ownership, see BoundTypeArgument.instantiateWith
+        return if (value is BoundTypeArgument && value.variance == TypeVariance.UNSPECIFIED && value.ownership == SlotOwnership.OWNED) value.type else value
     }
 
     val bindings: Iterable<Pair<BoundTypeParameter, BoundTypeReference>> = object : Iterable<Pair<BoundTypeParameter, BoundTypeReference>> {

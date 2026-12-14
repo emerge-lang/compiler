@@ -476,7 +476,7 @@ class BoundIntersectionTypeReference private constructor(
                     }
                     return BoundTypeArgument(
                         context,
-                        AstSpecificTypeArgument(compoundVariance, intersectionType.asAstReference()),
+                        AstSpecificTypeArgument(compoundVariance, intersectionType.asAstReference(), ownership == SlotOwnership.REF),
                         compoundVariance,
                         intersectionType,
                     )
@@ -504,7 +504,7 @@ class BoundIntersectionTypeReference private constructor(
             if (this is BoundTypeArgument) {
                 // the argument stays one, of the narrowed type
                 val narrowedType = type.asNoToken()
-                return BoundTypeArgument(context, AstSpecificTypeArgument(variance, narrowedType.asAstReference()), variance, narrowedType)
+                return BoundTypeArgument(context, AstSpecificTypeArgument(variance, narrowedType.asAstReference(), ownership == SlotOwnership.REF), variance, narrowedType)
             }
 
             var nonToken: BoundTypeReference = context.swCtx.nonToken.getBoundReferenceAssertNoTypeParameters(span ?: Span.UNKNOWN)

@@ -47,6 +47,7 @@ enum class Keyword(val text: String)
     OVERRIDE("override"),
 
     DECORATES("decorates"),
+    REF("ref"),
 
     IF("if"),
     ELSE("else"),

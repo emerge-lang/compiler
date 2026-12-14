@@ -63,6 +63,9 @@ class BoundBaseTypeMemberVariable(
     override val declaredAt = entryDeclaration.span
     val isReAssignable = entryDeclaration.variableDeclaration.isReAssignable
     val isDecorated: Boolean = attributes.firstDecoratesAttribute != null
+
+    /** see [compiler.ast.type.SlotOwnership]; a member of a type parameter's type also takes the ownership of what that is bound to */
+    val ownership = attributes.ownership
     val isConstructorParameterInitialized: Boolean = entryDeclaration.isConstructorParameterInitialized
 
     private val seanHelper = SeanHelper()

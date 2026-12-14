@@ -16,6 +16,8 @@ sealed interface AstTypeArgument {
 data class AstSpecificTypeArgument(
     override val variance: TypeVariance,
     val type: TypeReference,
+    /** whether the elements are referred to rather than owned, see [SlotOwnership.REF] */
+    val isRef: Boolean = false,
 ) : AstTypeArgument {
     override val span: Span? = type.span
 
@@ -24,6 +26,9 @@ data class AstSpecificTypeArgument(
         if (variance != TypeVariance.UNSPECIFIED) {
             str += variance.name.lowercase()
             str += " "
+        }
+        if (isRef) {
+            str += "ref "
         }
 
         return str + type.toString()

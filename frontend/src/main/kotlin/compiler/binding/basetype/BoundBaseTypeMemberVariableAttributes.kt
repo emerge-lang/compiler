@@ -1,5 +1,6 @@
 package compiler.binding.basetype
 
+import compiler.ast.type.SlotOwnership
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.duplicateMemberVariableAttributes
 import compiler.diagnostic.invalidMemberVariableAttribute
@@ -11,8 +12,11 @@ class BoundBaseTypeMemberVariableAttributes(
 ) {
     val firstDecoratesAttribute: KeywordToken? = astNodes.firstOrNull { it.keyword == Keyword.DECORATES }
 
+    /** see [compiler.ast.type.SlotOwnership] */
+    val ownership: SlotOwnership = if (astNodes.any { it.keyword == Keyword.REF }) SlotOwnership.REF else SlotOwnership.OWNED
+
     fun validate(diagnosis: Diagnosis) {
-        val (applicableAttrs, inapplicableAttrs) = astNodes.partition { it.keyword == Keyword.DECORATES }
+        val (applicableAttrs, inapplicableAttrs) = astNodes.partition { it.keyword == Keyword.DECORATES || it.keyword == Keyword.REF }
         inapplicableAttrs.forEach {
             diagnosis.invalidMemberVariableAttribute(it, "${it.keyword.text} is not a valid attribute on member variables")
         }
