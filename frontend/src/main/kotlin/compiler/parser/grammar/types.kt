@@ -22,6 +22,7 @@ import compiler.InternalCompilerError
 import compiler.ast.TypeArgumentBundle
 import compiler.ast.TypeParameterBundle
 import compiler.ast.type.AstIntersectionType
+import compiler.ast.type.AstMutabilityTypeArgument
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.AstUnionType
 import compiler.ast.type.AstTypeArgument
@@ -50,22 +51,44 @@ val TypeMutability = eitherOf("type mutability") {
     keyword(Keyword.OWN)
 }
 
+/** `^m`, a reference to a mutability parameter in the place of a mutability */
+private val MutabilityParameterReference = sequence("mutability parameter") {
+    operator(Operator.CARET)
+    ref(Identifier)
+}
+    .astTransformation { tokens ->
+        tokens.next() // skip ^
+        MutabilityParameterReferenceToken(tokens.next() as IdentifierToken)
+    }
+
+private class MutabilityParameterReferenceToken(val name: IdentifierToken)
+
 private val TypeArgument = sequence {
     ref(Variance)
     eitherOf {
         ref(Type)
         operator(Operator.TIMES)
+        ref(TypeMutability)
+        ref(MutabilityParameterReference)
     }
 }
     .astTransformation { tokens ->
         val variance = tokens.next() as TypeVariance
-        val next = tokens.next()
-        if (next is TypeReference) {
-            AstSpecificTypeArgument(variance, next)
-        } else {
-            AstWildcardTypeArgument(variance, (next as OperatorToken).span)
+        when (val next = tokens.next()) {
+            is TypeReference -> AstSpecificTypeArgument(variance, next)
+            is KeywordToken -> AstMutabilityTypeArgument(typeMutabilityOf(next), null, next.span)
+            is MutabilityParameterReferenceToken -> AstMutabilityTypeArgument(null, next.name, next.name.span)
+            else -> AstWildcardTypeArgument(variance, (next as OperatorToken).span)
         }
     }
+
+private fun typeMutabilityOf(keyword: KeywordToken): compiler.ast.type.TypeMutability = when (keyword.keyword) {
+    Keyword.MUTABLE -> compiler.ast.type.TypeMutability.MUTABLE
+    Keyword.READONLY -> compiler.ast.type.TypeMutability.READONLY
+    Keyword.IMMUTABLE -> compiler.ast.type.TypeMutability.IMMUTABLE
+    Keyword.OWN -> compiler.ast.type.TypeMutability.OWN
+    else -> throw InternalCompilerError("Invalid type mutability token: $keyword")
+}
 
 val BracedTypeArguments: Rule<TypeArgumentBundle> = sequence {
     operator(Operator.LESS_THAN)
@@ -111,6 +134,9 @@ val Variance: Rule<TypeVariance> = sequence("variance") {
 
 val TypeParameter = sequence("type parameter") {
     ref(Variance)
+    optional {
+        operator(Operator.CARET)
+    }
     ref(Identifier)
     optional {
         operator(Operator.COLON)
@@ -119,13 +145,18 @@ val TypeParameter = sequence("type parameter") {
 }
     .astTransformation { tokens ->
         val variance = tokens.next() as TypeVariance
-        val name = tokens.next() as IdentifierToken
+        var nameOrCaret = tokens.next()
+        val isMutabilityParameter = nameOrCaret is OperatorToken
+        if (isMutabilityParameter) {
+            nameOrCaret = tokens.next()
+        }
+        val name = nameOrCaret as IdentifierToken
         val bound = if (tokens.hasNext()) {
             tokens.next() // skip colon
             tokens.next() as TypeReference
         } else null
 
-        TypeParameter(variance, name, bound)
+        TypeParameter(variance, name, bound, isMutabilityParameter = isMutabilityParameter)
     }
 
 val BracedTypeParameters = sequence("braced type parameters") {
@@ -155,7 +186,10 @@ val BracedTypeParameters = sequence("braced type parameters") {
 
 val NamedType: Rule<TypeReference> = sequence("named type") {
     optional {
-        ref(TypeMutability)
+        eitherOf {
+            ref(TypeMutability)
+            ref(MutabilityParameterReference)
+        }
     }
 
     ref(Identifier)
@@ -174,14 +208,20 @@ val NamedType: Rule<TypeReference> = sequence("named type") {
         val nameOrMutability = tokens.next()!!
 
         val typeMutabilityKeyword: KeywordToken?
+        val mutabilityParameter: IdentifierToken?
         val nameToken: IdentifierToken
 
         if (nameOrMutability is KeywordToken) {
             typeMutabilityKeyword = nameOrMutability
+            mutabilityParameter = null
             nameToken = tokens.next()!! as IdentifierToken
-        }
-        else {
+        } else if (nameOrMutability is MutabilityParameterReferenceToken) {
             typeMutabilityKeyword = null
+            mutabilityParameter = nameOrMutability.name
+            nameToken = tokens.next()!! as IdentifierToken
+        } else {
+            typeMutabilityKeyword = null
+            mutabilityParameter = null
             nameToken = nameOrMutability as IdentifierToken
         }
 
@@ -212,22 +252,14 @@ val NamedType: Rule<TypeReference> = sequence("named type") {
             else -> throw InternalCompilerError("Unknown type nullability marker: $next")
         }
 
-        val typeMutability = when(typeMutabilityKeyword?.keyword) {
-            Keyword.MUTABLE   -> compiler.ast.type.TypeMutability.MUTABLE
-            Keyword.READONLY  -> compiler.ast.type.TypeMutability.READONLY
-            Keyword.IMMUTABLE -> compiler.ast.type.TypeMutability.IMMUTABLE
-            Keyword.OWN -> compiler.ast.type.TypeMutability.OWN
-            null -> null
-            else -> throw InternalCompilerError("Invalid type mutability token: $typeMutabilityKeyword")
-        }
-
         NamedTypeReference(
             nameToken.value,
             nullability,
-            typeMutability,
+            typeMutabilityKeyword?.let(::typeMutabilityOf),
             nameToken,
             arguments,
-            Span.range(typeMutabilityKeyword?.span, nameToken.span, nullabilityToken?.span, *(arguments ?: emptyList()).map { it.span }.toTypedArray()),
+            Span.range(typeMutabilityKeyword?.span, mutabilityParameter?.span, nameToken.span, nullabilityToken?.span, *(arguments ?: emptyList()).map { it.span }.toTypedArray()),
+            mutabilityParameter,
         )
     }
 

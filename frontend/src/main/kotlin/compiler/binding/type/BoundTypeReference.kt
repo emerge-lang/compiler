@@ -156,6 +156,16 @@ sealed interface BoundTypeReference {
     fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference
 
     /**
+     * `^m` written in the place of the mutability (`^m Foo`): the [GenericTypeReference] of a mutability parameter
+     * ([BoundTypeParameter.isMutabilityParameter]), or the [TypeVariable] of one while it is being inferred. `null`
+     * where a mutability is given, or defaulted.
+     */
+    val mutabilityParameter: BoundTypeReference? get() = null
+
+    /** @return this type with the mutability parameter [parameter] in the place of its mutability, see [mutabilityParameter] */
+    fun withMutabilityParameter(parameter: BoundTypeReference): BoundTypeReference = this
+
+    /**
      * Whether every value of this type is `const`, and so is everything reachable from it through its type arguments.
      * A type parameter is if its bound is.
      * @param mayBeRead whether this type itself may also be `read`
@@ -389,6 +399,23 @@ sealed interface BoundTypeReference {
          * will not actually try to resolve that type, but rather lead to that type being inferred.
          */
         const val NAME_REQUESTING_TYPE_INFERENCE = "_"
+
+        /**
+         * A mutability parameter is bound to a type that carries a mutability: `Any` with that mutability, or with
+         * another mutability parameter. `own` binds as `mut`: the parameter stands for the mutability of a reference
+         * that the code using it keeps, and an own value given to it isn't handed over.
+         * @return the carrier of the mutability of [type]
+         */
+        fun mutabilityCarrier(context: CTContext, type: BoundTypeReference): BoundTypeReference {
+            val any = RootResolvedTypeReference(context, TypeMutability.READONLY, context.swCtx.any, null)
+            type.mutabilityParameter?.let { return any.withMutabilityParameter(it) }
+            return any.withMutability(type.mutability.let { if (it == TypeMutability.OWN) TypeMutability.MUTABLE else it })
+        }
+
+        /** @return the carrier of [mutability], see [mutabilityCarrier] */
+        fun mutabilityCarrier(context: CTContext, mutability: TypeMutability): BoundTypeReference {
+            return RootResolvedTypeReference(context, if (mutability == TypeMutability.OWN) TypeMutability.MUTABLE else mutability, context.swCtx.any, null)
+        }
     }
 }
 

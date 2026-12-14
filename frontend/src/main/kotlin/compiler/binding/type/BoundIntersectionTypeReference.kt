@@ -85,6 +85,10 @@ class BoundIntersectionTypeReference private constructor(
         return mapComponents { it.withMutabilityLimitedTo(limitToMutability) }
     }
 
+    override fun withMutabilityParameter(parameter: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.withMutabilityParameter(parameter) }
+    }
+
     override fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
         return mapComponents { it.withTypeArgumentsLimitedTo(limitToMutability) }
     }

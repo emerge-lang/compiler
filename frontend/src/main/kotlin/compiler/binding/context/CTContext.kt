@@ -18,9 +18,12 @@
 
 package compiler.binding.context
 
+import compiler.ast.type.AstMutabilityTypeArgument
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.AstTypeArgument
 import compiler.ast.type.AstWildcardTypeArgument
+import compiler.ast.type.NamedTypeReference
+import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.ast.type.TypeVariance
 import compiler.binding.BoundImportDeclaration
@@ -32,8 +35,11 @@ import compiler.binding.basetype.BoundBaseType
 import compiler.binding.context.effect.EphemeralStateClass
 import compiler.binding.type.BoundTypeArgument
 import compiler.binding.type.BoundTypeParameter
+import compiler.binding.type.GenericTypeReference
+import compiler.binding.type.RootResolvedTypeReference
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.TypeUnification
+import compiler.lexer.IdentifierToken
 import compiler.lexer.Span
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
@@ -121,7 +127,21 @@ interface CTContext {
         return when (ref) {
             is AstSpecificTypeArgument -> BoundTypeArgument(this, ref, ref.variance, resolveType(ref.type))
             is AstWildcardTypeArgument -> BoundTypeArgument(this, ref, TypeVariance.OUT, swCtx.getTopType(ref.span ?: Span.UNKNOWN))
+            is AstMutabilityTypeArgument -> {
+                // see BoundTypeReference.mutabilityCarrier; RootResolvedTypeReference.validate reports a parameter that doesn't resolve
+                val carrier = ref.mutabilityParameter
+                    ?.let(::resolveMutabilityParameter)
+                    ?.let { RootResolvedTypeReference(this, TypeMutability.READONLY, swCtx.any, null).withMutabilityParameter(it) }
+                    ?: BoundTypeReference.mutabilityCarrier(this, ref.mutability ?: TypeMutability.READONLY)
+                BoundTypeArgument(this, ref, TypeVariance.UNSPECIFIED, carrier)
+            }
         }
+    }
+
+    /** @return the mutability parameter `^[name]`, see [BoundTypeParameter.isMutabilityParameter]; `null` if there is none */
+    fun resolveMutabilityParameter(name: IdentifierToken): GenericTypeReference? {
+        val parameter = resolveTypeParameter(name.value)?.takeIf { it.isMutabilityParameter } ?: return null
+        return GenericTypeReference(NamedTypeReference(name), parameter) as? GenericTypeReference
     }
 
     /**

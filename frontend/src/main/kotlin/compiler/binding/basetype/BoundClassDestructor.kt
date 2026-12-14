@@ -53,6 +53,9 @@ class BoundClassDestructor(
             AstAbsoluteTypeReference(classDef.canonicalName, span = generatedSourceLocation),
             classDef,
             classDef.typeParameters?.map { boundTypeParam ->
+                if (boundTypeParam.isMutabilityParameter) {
+                    return@map functionRootContext.resolveTypeArgument(AstMutabilityTypeArgument(null, boundTypeParam.astNode.name, generatedSourceLocation))
+                }
                 val astParamRef = NamedTypeReference(boundTypeParam.astNode.name.value, span = generatedSourceLocation)
                 BoundTypeArgument(
                     functionRootContext,

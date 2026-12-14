@@ -4,6 +4,7 @@ import compiler.InternalCompilerError
 import compiler.ast.expression.IdentifierExpression
 import compiler.ast.expression.MemberAccessExpression
 import compiler.ast.type.AstAbsoluteTypeReference
+import compiler.ast.type.AstMutabilityTypeArgument
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.NamedTypeReference
 import compiler.ast.type.TypeMutability
@@ -105,7 +106,11 @@ class BaseTypeDeclaration(
             AstAbsoluteTypeReference(
                 canonicalName,
                 typeParameters?.map { astTypeParam ->
-                    AstSpecificTypeArgument(TypeVariance.UNSPECIFIED, NamedTypeReference(astTypeParam.name.value, span = span))
+                    if (astTypeParam.isMutabilityParameter) {
+                        AstMutabilityTypeArgument(null, astTypeParam.name, span)
+                    } else {
+                        AstSpecificTypeArgument(TypeVariance.UNSPECIFIED, NamedTypeReference(astTypeParam.name.value, span = span))
+                    }
                 },
                 span = span,
             )

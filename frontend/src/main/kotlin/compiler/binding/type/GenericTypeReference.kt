@@ -12,6 +12,7 @@ import compiler.binding.basetype.BoundBaseType
 import compiler.binding.basetype.BoundBaseTypeMemberVariable
 import compiler.binding.type.BoundUnionTypeReference.Companion.unionedComponents
 import compiler.diagnostic.Diagnosis
+import compiler.diagnostic.MutabilityParameterMisuseDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.handleCyclicInvocation
 import compiler.lexer.Span
@@ -34,6 +35,11 @@ class GenericTypeReference private constructor(
      */
     val isNarrowed: Boolean,
     private val typeVariables: Set<BoundTypeParameter>,
+    /**
+     * `^m T`: a value of [parameter], limited to whatever mutability `^m` stands for; see
+     * [BoundTypeReference.mutabilityParameter]
+     */
+    override val mutabilityParameter: BoundTypeReference? = null,
 ) : BoundTypeReference {
     override val context = parameter.context
 
@@ -41,6 +47,9 @@ class GenericTypeReference private constructor(
         var bound = parameter.bound
         if (givenMutability != null) {
             bound = bound.withMutability(givenMutability)
+        }
+        if (mutabilityParameter != null) {
+            bound = bound.withMutabilityParameter(mutabilityParameter)
         }
         if (isNarrowed) {
             bound = bound.withCombinedNullability(TypeReference.Nullability.NOT_NULLABLE)
@@ -81,10 +90,10 @@ class GenericTypeReference private constructor(
     internal val boundIsDeeplyConst: Boolean get() = throughBound(false) { effectiveBound.isDeeplyConst() }
 
     override fun withMutability(mutability: TypeMutability?): GenericTypeReference {
-        if (mutability == givenMutability) {
+        if (mutability == givenMutability && mutabilityParameter == null) {
             return this
         }
-        return copy(givenMutability = mutability)
+        return copy(givenMutability = mutability, mutabilityParameter = null)
     }
 
     override fun withMutabilityUnionedWith(mutability: TypeMutability?): GenericTypeReference {
@@ -118,7 +127,18 @@ class GenericTypeReference private constructor(
     }
 
     override fun validate(forUsage: TypeUseSite, diagnosis: Diagnosis) {
+        if (parameter.isMutabilityParameter) {
+            diagnosis.add(MutabilityParameterMisuseDiagnostic(
+                "^${parameter.name} is a mutability parameter, not a type; write it in the place of a mutability: ^${parameter.name} Foo",
+                span ?: forUsage.usageLocation,
+            ))
+            return
+        }
         throughBound(Unit) { effectiveBound.validate(forUsage, diagnosis) }
+    }
+
+    override fun withMutabilityParameter(parameter: BoundTypeReference): GenericTypeReference {
+        return copy(givenMutability = null, mutabilityParameter = parameter)
     }
 
     /**
@@ -185,6 +205,11 @@ class GenericTypeReference private constructor(
                     if (viaBound.getErrorsNotIn(carry).none()) {
                         return viaBound
                     }
+                } else if (this.mutabilityParameter is TypeVariable) {
+                    // `^m T` with `^m` being inferred takes a `T` of any mutability, `^m` is that of the value
+                    return this.mutabilityParameter.unify(BoundTypeReference.mutabilityCarrier(context, assigneeType.effectiveBound), assignmentLocation, carry)
+                } else if ((this.mutabilityParameter != null || assigneeType.mutabilityParameter != null) && this.mutabilityParameter != assigneeType.mutabilityParameter) {
+                    // a `T` limited to a mutability parameter is no `T`, and vice versa
                 } else if (assigneeType.assignmentMutability.isAssignableTo(this.assignmentMutability) && (!assigneeType.isNullable || this.isNullable)) {
                     // the same type parameter; an own value of it must not freeze where it may be a token
                     return TokenRule.check(this, assigneeType, assignmentLocation)?.let(carry::plusDiagnostic) ?: carry
@@ -256,13 +281,28 @@ class GenericTypeReference private constructor(
 
     override fun instantiateAllParameters(context: TypeUnification): BoundTypeReference {
         var instantiated = context.getFinalTypeFor(this.parameter)
-        if (givenMutability != null) {
+        if (mutabilityParameter != null) {
+            instantiated = withMutabilityOfParameter(instantiated, mutabilityParameter.instantiateAllParameters(context))
+        } else if (givenMutability != null) {
             instantiated = withGivenMutability(instantiated, givenMutability)
         }
         if (isNarrowed) {
             instantiated = instantiated.withCombinedNullability(TypeReference.Nullability.NOT_NULLABLE)
         }
         return instantiated
+    }
+
+    /**
+     * @return the type of `^m T` when `T` is instantiated to [instantiated], and `^m` to [instantiatedMutabilityParameter]:
+     * the instantiation of `T`, limited to that mutability; or with that mutability parameter, while it is one still
+     */
+    private fun withMutabilityOfParameter(instantiated: BoundTypeReference, instantiatedMutabilityParameter: BoundTypeReference): BoundTypeReference {
+        val stillAParameter = instantiatedMutabilityParameter.mutabilityParameter
+            ?: instantiatedMutabilityParameter.takeIf { it is GenericTypeReference || it is TypeVariable }
+        if (stillAParameter != null) {
+            return instantiated.withMutabilityParameter(stillAParameter)
+        }
+        return instantiated.limitedAsTypeArgument(instantiatedMutabilityParameter.mutability)
     }
 
     /**
@@ -296,7 +336,7 @@ class GenericTypeReference private constructor(
     }
 
     override fun withTypeVariables(variables: Collection<BoundTypeParameter>): BoundTypeReference {
-        val withTypeVariableBound = copy(typeVariables = typeVariables + variables)
+        val withTypeVariableBound = copy(typeVariables = typeVariables + variables, mutabilityParameter = mutabilityParameter?.withTypeVariables(variables))
 
         if (this.parameter !in variables) {
             return withTypeVariableBound
@@ -337,7 +377,8 @@ class GenericTypeReference private constructor(
         givenMutability: TypeMutability? = this.givenMutability,
         isNarrowed: Boolean = this.isNarrowed,
         typeVariables: Set<BoundTypeParameter> = this.typeVariables,
-    ) = GenericTypeReference(parameter, span, givenMutability, isNarrowed, typeVariables)
+        mutabilityParameter: BoundTypeReference? = this.mutabilityParameter,
+    ) = GenericTypeReference(parameter, span, givenMutability, isNarrowed, typeVariables, mutabilityParameter)
 
     override fun toBackendIr(): IrType = IrGenericTypeReferenceImpl(
         parameter.toBackendIr(),
@@ -350,6 +391,7 @@ class GenericTypeReference private constructor(
         if (other !is GenericTypeReference) return false
 
         if (other.parameter != this.parameter) return false
+        if (other.mutabilityParameter != this.mutabilityParameter) return false
         if (other.mutability != this.mutability) return false
         if (other.isNullable != this.isNullable) return false
         if (other.typeVariables != this.typeVariables) return false
@@ -367,7 +409,11 @@ class GenericTypeReference private constructor(
     override fun toString(): String {
         var str = ""
 
-        if (givenMutability != null || mutability != parameter.bound.mutability) {
+        val mutabilityParameterName = (mutabilityParameter as? GenericTypeReference)?.parameter?.name
+            ?: (mutabilityParameter as? TypeVariable)?.parameter?.name
+        if (mutabilityParameterName != null) {
+            str += "^$mutabilityParameterName "
+        } else if (givenMutability != null || mutability != parameter.bound.mutability) {
             str += "$mutability "
         }
 

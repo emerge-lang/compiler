@@ -81,8 +81,12 @@ class BoundMemberVariableReadExpression(
                 .withTypeArgumentsLimitedTo(valueType.mutability.takeUnless { physicalMember!!.isDecorated })
                 .instantiateAllParameters(valueType.inherentTypeBindings)
 
+            val holderMutabilityParameter = valueType.mutabilityParameter
             if (physicalMember!!.isDecorated) {
                 instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
+            } else if (holderMutabilityParameter != null && instantiatedType.mutability == TypeMutability.MUTABLE) {
+                // through a `^m` holder, a mut member is `^m`, as limitedTo makes it read through read and const through const
+                instantiatedType.withMutabilityParameter(holderMutabilityParameter)
             } else {
                 instantiatedType.withMutabilityLimitedTo(valueExpression.type?.mutability)
             }

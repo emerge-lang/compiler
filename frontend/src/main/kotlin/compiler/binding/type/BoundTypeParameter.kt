@@ -1,5 +1,7 @@
 package compiler.binding.type
 
+import compiler.ast.type.TypeVariance
+import compiler.diagnostic.MutabilityParameterMisuseDiagnostic
 import compiler.InternalCompilerError
 import compiler.ast.type.AstIntersectionType
 import compiler.ast.type.AstUnionType
@@ -24,6 +26,9 @@ data class BoundTypeParameter(
     val context: CTContext,
 ) : SemanticallyAnalyzable, DefinitionWithVisibility {
     val name: String = astNode.name.value
+
+    /** see [TypeParameter.isMutabilityParameter] */
+    val isMutabilityParameter: Boolean = astNode.isMutabilityParameter
     override val visibility: BoundVisibility = context.visibility
 
     /**
@@ -79,6 +84,12 @@ data class BoundTypeParameter(
         }
         if (astNode.bound?.isDeclaredOwn == true) {
             diagnosis.ownTypeParameterBound(this)
+        }
+        if (isMutabilityParameter && (astNode.variance != TypeVariance.UNSPECIFIED || astNode.bound != null)) {
+            diagnosis.add(MutabilityParameterMisuseDiagnostic(
+                "The mutability parameter ^$name can have neither a variance nor a bound; it stands for any of read, mut and const",
+                astNode.span,
+            ))
         }
         bound.validate(TypeUseSite.Irrelevant(astNode.name.span, this), diagnosis)
     }

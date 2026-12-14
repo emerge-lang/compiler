@@ -22,9 +22,11 @@ class RootResolvedTypeReference private constructor(
     internal val explicitMutability: TypeMutability?,
     val baseType: BoundBaseType,
     val arguments: List<BoundTypeArgument>?,
+    override val mutabilityParameter: BoundTypeReference? = null,
 ) : BoundTypeReference {
     override val isNullable = false
-    override val mutability get() = if (baseType.isConst) TypeMutability.IMMUTABLE else (explicitMutability ?: original?.mutability ?: TypeMutability.READONLY)
+    // `^m X` can be used as anything that is assignable to all of `read X`, `mut X` and `const X`: as a `read X`
+    override val mutability get() = if (baseType.isConst) TypeMutability.IMMUTABLE else if (mutabilityParameter != null) TypeMutability.READONLY else (explicitMutability ?: original?.mutability ?: TypeMutability.READONLY)
     override val assignmentMutability get() = if (baseType.isConst) TypeMutability.OWN else mutability
     override val simpleName = original?.simpleName ?: baseType.simpleName
     override val span = original?.span ?: (original as? NamedTypeReference)?.declaringNameToken?.span
@@ -141,7 +143,7 @@ class RootResolvedTypeReference private constructor(
             return this
         }
 
-        return RootResolvedTypeReference(context, original, true, explicitMutability, baseType, limitedArguments)
+        return RootResolvedTypeReference(context, original, true, explicitMutability, baseType, limitedArguments, mutabilityParameter)
     }
 
     override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean): Boolean {
@@ -174,8 +176,15 @@ class RootResolvedTypeReference private constructor(
         return this
     }
 
+    override fun withMutabilityParameter(parameter: BoundTypeReference): RootResolvedTypeReference {
+        if (baseType.isConst) {
+            return this
+        }
+        return RootResolvedTypeReference(context, original, true, null, baseType, arguments, parameter)
+    }
+
     override fun defaultMutabilityTo(mutability: TypeMutability?): RootResolvedTypeReference {
-        if (mutability == null || original?.mutability != null || explicitMutability != null) {
+        if (mutability == null || original?.mutability != null || explicitMutability != null || mutabilityParameter != null) {
             return this
         }
 
@@ -190,6 +199,7 @@ class RootResolvedTypeReference private constructor(
     }
 
     override fun validate(forUsage: TypeUseSite, diagnosis: Diagnosis) {
+        validateMutabilityParameters(forUsage, diagnosis)
         arguments?.forEach { it.validate(forUsage.deriveIrrelevant(), diagnosis) }
         inherentTypeBindings.diagnostics.forEach(diagnosis::add)
         baseType.validateAccessFrom(forUsage.usageLocation, diagnosis)
@@ -200,6 +210,36 @@ class RootResolvedTypeReference private constructor(
         forUsage.exposedBy?.let { exposer ->
             if (exposer.visibility.isPossiblyBroaderThan(baseType.visibility)) {
                 diagnosis.hiddenTypeExposed(baseType, exposer, span ?: Span.UNKNOWN)
+            }
+        }
+    }
+
+    /**
+     * A mutability parameter (`^m`) is written in the place of a mutability and takes a mutability as its type
+     * argument; a type parameter takes a type.
+     */
+    private fun validateMutabilityParameters(forUsage: TypeUseSite, diagnosis: Diagnosis) {
+        val writtenMutabilityParameter = (original as? NamedTypeReference)?.mutabilityParameter
+        if (writtenMutabilityParameter != null && mutabilityParameter == null && !baseType.isConst) {
+            diagnosis.add(MutabilityParameterMisuseDiagnostic("There is no mutability parameter ^${writtenMutabilityParameter.value} here", writtenMutabilityParameter.span))
+        }
+        val parameters = baseType.typeParameters ?: return
+        arguments?.zip(parameters)?.forEach { (argument, parameter) ->
+            val node = argument.astNode
+            val reportAt = node.span ?: span ?: forUsage.usageLocation
+            when {
+                parameter.isMutabilityParameter && node !is AstMutabilityTypeArgument -> diagnosis.add(MutabilityParameterMisuseDiagnostic(
+                    "^${parameter.name} is a mutability parameter of ${baseType.simpleName}; its type argument is a mutability, e.g. mut",
+                    reportAt,
+                ))
+                !parameter.isMutabilityParameter && node is AstMutabilityTypeArgument -> diagnosis.add(MutabilityParameterMisuseDiagnostic(
+                    "${parameter.name} is a type parameter of ${baseType.simpleName}; its type argument is a type, not a mutability",
+                    reportAt,
+                ))
+                node is AstMutabilityTypeArgument && node.mutabilityParameter != null && argument.type.mutabilityParameter == null -> diagnosis.add(MutabilityParameterMisuseDiagnostic(
+                    "There is no mutability parameter ^${node.mutabilityParameter.value} here",
+                    node.mutabilityParameter.span,
+                ))
             }
         }
     }
@@ -345,6 +385,7 @@ class RootResolvedTypeReference private constructor(
             explicitMutability,
             baseType,
             arguments?.map { it.withTypeVariables(variables) },
+            mutabilityParameter?.withTypeVariables(variables),
         )
     }
 
@@ -359,7 +400,23 @@ class RootResolvedTypeReference private constructor(
                 }
 
                 // the modifiers must be compatible
-                if (!(assigneeType.assignmentMutability isAssignableTo this.assignmentMutability)) {
+                val mutabilityParameter = this.mutabilityParameter
+                var carry = carry
+                if (mutabilityParameter is TypeVariable) {
+                    // being inferred: it takes the mutability of the value
+                    carry = mutabilityParameter.unify(BoundTypeReference.mutabilityCarrier(context, assigneeType), assignmentLocation, carry)
+                } else if (mutabilityParameter != null && !baseType.isConst) {
+                    // `^m X` takes a value only if it fits whatever `^m` is
+                    val assigneeParameter = assigneeType.mutabilityParameter
+                    val fits = assigneeType.assignmentMutability == TypeMutability.OWN
+                        || assigneeType.baseType == context.swCtx.nothing
+                        || (assigneeParameter is GenericTypeReference && mutabilityParameter is GenericTypeReference && assigneeParameter.parameter == mutabilityParameter.parameter)
+                    if (!fits) {
+                        return carry.plusDiagnostic(
+                            ValueNotAssignableDiagnostic(this, assigneeType, "cannot assign a ${assigneeType.mutability} value to a reference whose mutability is the parameter ^${(mutabilityParameter as? GenericTypeReference)?.parameter?.name}: it might be any of read, mut and const", assignmentLocation)
+                        )
+                    }
+                } else if (!(assigneeType.assignmentMutability isAssignableTo this.assignmentMutability)) {
                     return carry.plusDiagnostic(
                         ValueNotAssignableDiagnostic(this, assigneeType, "cannot assign a ${assigneeType.mutability} value to a ${this.mutability} reference", assignmentLocation)
                     )
@@ -426,25 +483,34 @@ class RootResolvedTypeReference private constructor(
     }
 
     override fun instantiateFreeVariables(context: TypeUnification): RootResolvedTypeReference {
-        return RootResolvedTypeReference(
-            this.context,
-            original,
-            true,
-            explicitMutability,
-            baseType,
+        return withInstantiatedMutabilityParameter(
+            mutabilityParameter?.instantiateFreeVariables(context),
             arguments?.map { it.instantiateFreeVariables(context) },
         )
     }
 
     override fun instantiateAllParameters(context: TypeUnification): RootResolvedTypeReference {
-        return RootResolvedTypeReference(
-            this.context,
-            original,
-            true,
-            explicitMutability,
-            baseType,
+        return withInstantiatedMutabilityParameter(
+            mutabilityParameter?.instantiateAllParameters(context),
             arguments?.map { it.instantiateAllParameters(context) },
         )
+    }
+
+    /**
+     * @param instantiatedParameter what the [mutabilityParameter] is instantiated with: a type parameter still, or a
+     * carrier of a mutability (see [BoundTypeReference.mutabilityCarrier])
+     */
+    private fun withInstantiatedMutabilityParameter(instantiatedParameter: BoundTypeReference?, instantiatedArguments: List<BoundTypeArgument>?): RootResolvedTypeReference {
+        if (instantiatedParameter == null) {
+            return RootResolvedTypeReference(this.context, original, true, explicitMutability, baseType, instantiatedArguments)
+        }
+        val stillAParameter = instantiatedParameter.mutabilityParameter
+            ?: instantiatedParameter.takeIf { it is GenericTypeReference || it is TypeVariable }
+        if (stillAParameter != null) {
+            return RootResolvedTypeReference(this.context, original, true, null, baseType, instantiatedArguments, stillAParameter)
+        }
+        val mutability = instantiatedParameter.mutability.let { if (it == TypeMutability.OWN) TypeMutability.MUTABLE else it }
+        return RootResolvedTypeReference(this.context, original, true, mutability, baseType, instantiatedArguments)
     }
 
     override fun collectBaseTypes(into: MutableSet<BoundBaseType>) {
@@ -453,18 +519,20 @@ class RootResolvedTypeReference private constructor(
     }
 
     override fun asAstReference(): AstSimpleTypeReference {
+        val mutabilityParameterName = (mutabilityParameter as? GenericTypeReference)?.parameter?.astNode?.name
         return original.takeUnless { modifiedSinceOriginal } ?: NamedTypeReference(
             simpleName,
             TypeReference.Nullability.of(this),
-            mutability,
+            if (mutabilityParameterName != null) null else mutability,
             null,
             arguments?.map { it.astNode },
             span,
+            mutabilityParameterName,
         )
     }
 
     private val _string: String by lazy {
-        var str = mutability.toString()
+        var str = (mutabilityParameter as? GenericTypeReference)?.let { "^${it.parameter.name}" } ?: mutability.toString()
         str += " "
 
         str += when {
@@ -506,6 +574,7 @@ class RootResolvedTypeReference private constructor(
         other as RootResolvedTypeReference
 
         if (mutability != other.mutability) return false
+        if (mutabilityParameter != other.mutabilityParameter) return false
         return equalsExceptMutability(other)
     }
 
@@ -520,6 +589,7 @@ class RootResolvedTypeReference private constructor(
         var result = baseType.hashCode()
         result = 31 * result + arguments.hashCode()
         result = 31 * result + mutability.hashCode()
+        result = 31 * result + (mutabilityParameter?.hashCode() ?: 0)
         return result
     }
 
