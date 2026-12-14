@@ -76,7 +76,7 @@ mentions a type which may be a token may be one itself. That is decided per inst
 5. **Interfaces.** Every implementer of a `token interface` is a token class or a token interface, and has to say
    so. No token type inherits from `NonToken`.
 6. **Closures.** A closure that captures a token is a token. _Not implemented:_ it comes with function types
-   ([roadmap](../roadmap.md) item 13).
+   ([roadmap](../roadmap.md) item 10).
 
 ### What the rules guarantee
 
@@ -284,7 +284,7 @@ other state. By rule 1 no cell is ever `const`, by rule 2 every class holding on
 **`Lazy` is not a token class,** and not built on `Cell`: a class with a lazy member has to stay freezable and
 assignable to `NonToken`. It can be, because the time of the first call does not show in the value: the value is
 `const`, and the initializer captures only `const` data and no token: it is a `const` object of a class that is no
-token. `LazyInitializer` stands in for a function type until there are closures (roadmap item 13); those need
+token. `LazyInitializer` stands in for a function type until there are closures (roadmap item 10); those need
 function types that can say the same of what a closure captures.
 
 If the initializer throws, the exception propagates and the next access runs it again. An initializer that
@@ -293,10 +293,8 @@ accesses the value it is computing is a panic.
 ## Known gaps
 
 * Rule 6 is missing, as there are no closures yet.
-* The flag of a unique class is a global variable of the declaring file, named `__<Class>_taken`. Code in that
-  file can name and reset it until identifiers starting with `__` are rejected in user code (roadmap item 38).
 * `take` is not thread-safe, and the flag is per thread in the LLVM backend, which does not matter as long as
-  there is one thread (roadmap item 23).
+  there is one thread (roadmap item 18).
 * Anyone with a `mut` reference to a throwable can call `setStackTrace`, and so give it a trace that is not its own.
 * A `StackTraceCollector` reveals where code is in memory, which overlaps with what `AddressSpace` stands for.
 * The noop platform, which the frontend tests compile against, declares the platform tokens without

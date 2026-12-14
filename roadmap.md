@@ -20,7 +20,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       not-null assertion and member access are chained onto it. Assigning it to a variable first doesn't leak
    3. autoboxes leak at conversion sites that have no owner: a box (`S32Box`, `ArrayBox`, ...) created for the result
       of an `if`/`try` branch or a `?:`, or for a temporary whose declared type differs from the value's, is never
-      dropped. An `ArrayBox` keeps its array object alive with it, but never dangles (see item 38 for one that
+      dropped. An `ArrayBox` keeps its array object alive with it, but never dangles (see item 26 for one that
       does). Assignments, returns and invocation results move or drop their boxes correctly, and so do call
       arguments boxed from an array
    4. a primitive boxed for a call argument of a generic parameter type is never dropped: `consume::<S32>(i)` for
@@ -61,6 +61,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * if emerge ecosystem/libraries are already a thing: manage dependencies
 8. improve type inference: e.g. given `var x: Array<mut Foo?>`, writing `set x = Array.new(10, null)` gives an error
     because the `null` stays typed as `Nothing` and doesn't react to the `mut Foo?` type from the slot.
+    * the explicit type arguments of a call give its arguments their expected types only where there is a single
+      overload: with several, a numeric literal argument takes a type only from parameters declared with a numeric
+      type (`inferTypesOfNumericLiteralArguments`)
 9. a file-private class having a default-visibility member of another file-private class, that should be fine.
    Right now, emits an error (see e.g. LinkedList.em class Node)
 10. Function types
@@ -100,15 +103,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * for this, the logic to determine where reference counts are needed must move from the LLVM backend to
       the frontend; the frontend has the tools to deal with the complexity, the backend doesn't. Especially
       temporary values are BAD offenders
-14. ~~fix loophole in the typesystem: a type parameter could be bound to an `own` type
-    (`Array.new::<own Foo>(20, Foo())`, `Box<own Foo>`, `fn g<T>(x: T) -> T` called with an `own`
-    value), though generic code makes any number of references to a value of type `T`~~
-    Type parameters are never bound to an `own` type now: it is an error as a type argument or in the bound of
-    a type parameter, and where inference only has `own` values for a type parameter it picks the mutability
-    the bound or the expected type ask for, `mut` otherwise. `own T` on a parameter or return type is still
-    an `own` reference to a value of the type argument.
-
-    What remains: generic code can't hand an `own` value through and keep it `own`
+14. generic code can't hand an `own` value through and keep it `own`. Type parameters are never bound to an `own`
+    type, as generic code makes any number of references to a value of type `T`; `own T` on a parameter or return
+    type is an `own` reference to a value of the type argument (see [docs/freezing.md](docs/freezing.md))
     * `Array.slice`, `Array.sliceOrPanic` and `Array.getAtIndex` with a range are declared
       `fn slice<A : read Array<out Any?>>(capture self: A, ...) -> A`; the slice of an `own` array used to be
       `own` and is `mut` now, so it can't become a `const` array anymore. Same for every function of the shape
@@ -122,9 +119,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       * make `own` a property of the variable/parameter/return value instead of the type, like `borrow`; then
         the question doesn't come up in the type system at all, but every expression has to carry it
     * a container that holds `own` values (`Channel<T>`, `Mutex<T>` with `fn take(self: mut _) -> own T`)
-      can take them through a parameter typed `own T`, but can't be implemented in emerge: member variables
-      can't be `own`, and a `T` read from one isn't. Needs `own` member variables with a take/swap
-      operation, or intrinsics
+      can take them through a parameter typed `own T` into an owned slot, but can't give them back as `own`: a `T`
+      read from a slot is one more reference to it. Needs an operation that takes a value out of a slot, swapping
+      something else in, or intrinsics; the same as moving owned elements (item 29)
     * a variable declared without a type and initialized from such a call is `read`, not `const` as it is for an
       `own` initializer: `y = g(Foo())` is a `mut Foo` joined with the `const` of the declaration. The expected
       type only takes part in inference when the variable has a declared type
@@ -246,7 +243,10 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       a `read` receiver could be one implicitly
     * moving owned elements: `Array.copy` copies references, so shifting the elements of an `ArrayList` shares them
       for a moment; an intrinsic `Array.move` would keep the array the only owner
-    * closures: capturing into an own object graph
+    * closures: capturing into an own object graph (item 10)
+    * `InMemoryPrintStream.copyToByteArray` copies the bytes; a stream handed over as `own` could give its bytes
+      frozen instead (TODO in `inmemory.em`). `copyToArrayOfConst` is a function of its own because only an
+      `ArrayList` of `const` elements can be copied into an `own` array
 
 ## Future features
 
