@@ -2,14 +2,15 @@ package emerge.core.range
 
 import emerge.platform.panic
 
-export class ArrayRange<Element> : SizedRange<Element> & RandomAccessRange<Element> & BidirectionalRange<Element> {
-    array: read Array<Element> = init
+// the elements of an array, as they are read through a reference of mutability ^m to it
+export class ArrayRange<^m, Element> : SizedRange<^m Element> & RandomAccessRange<^m Element> & BidirectionalRange<^m Element> {
+    ref array: ^m Array<Element> = init
     var frontIndex: UWord = 0
     var backIndexPlus1: UWord = self.array.size
 
     export override get fn size(self) = self.backIndexPlus1 - self.frontIndex
 
-    export override get fn front(self) -> Element {
+    export override get fn front(self) -> ^m Element {
         if self.isEmpty {
             throw EmptyRangeException()
         }
@@ -17,7 +18,7 @@ export class ArrayRange<Element> : SizedRange<Element> & RandomAccessRange<Eleme
         return self.array.getOrPanic(self.frontIndex)
     }
 
-    export override get fn back(self) -> Element {
+    export override get fn back(self) -> ^m Element {
         if self.isEmpty {
             throw EmptyRangeException()
         }
@@ -43,7 +44,7 @@ export class ArrayRange<Element> : SizedRange<Element> & RandomAccessRange<Eleme
         set self.backIndexPlus1 = self.backIndexPlus1 - 1
     }
 
-    export override fn getAtIndex(self, index: UWord) -> Element {
+    export override fn getAtIndex(self, index: UWord) -> ^m Element {
         actualIndex = self.frontIndex + index
         if actualIndex >= self.backIndexPlus1 or actualIndex >= self.array.size {
             throw EmptyRangeException()

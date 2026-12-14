@@ -810,7 +810,7 @@ class ClassErrors : FreeSpec({
                     class Box<T> {
                         v: T = init
                         fn holds(self, borrow value: Any?) -> Bool = value is T
-                        fn rewrap(self) -> Box<T> = Box(self.v)
+                        fn rewrap(self: mut _) -> Box<T> = Box(self.v)
                     }
                 """.trimIndent())
                     .shouldHaveNoDiagnostics()

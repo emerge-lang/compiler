@@ -99,6 +99,14 @@ class BoundUnionTypeReference private constructor(
         return mapComponents { it.withTypeArgumentsLimitedTo(limitToMutability) }
     }
 
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.limitedThrough(carrier) }
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.withParametersLimitedThrough(parameters, carrier) }
+    }
+
     override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
         return mapComponents { it.limitedAsTypeArgument(limitToMutability) }
     }

@@ -68,9 +68,9 @@ export class LinkedList<Element> : List<Element> {
         }
     }
 
-    private fn getNodeAtIndex(self, index: UWord) -> read Node<Element> {
+    private fn getNodeAtIndex<^m>(self: ^m _, index: UWord) -> ^m Node<Element> {
         var nodesRemaining = index
-        var carryNode: read _ = self.head
+        var carryNode = self.head
         while not isNull(carryNode) and nodesRemaining > 0 {
             set carryNode = carryNode.next ?: break
             set nodesRemaining = nodesRemaining - 1
@@ -90,7 +90,7 @@ export class LinkedList<Element> : List<Element> {
         return carryNode ?: throw LinkedListIndexOutOfBoundsError(index)
     }
 
-    export override operator fn getAtIndex(self, index: UWord) -> Element {
+    export override operator fn getAtIndex<^m>(self: ^m _, index: UWord) -> ^m Element {
         return self.getNodeAtIndex(index).value
     }
 
@@ -124,7 +124,7 @@ export class LinkedList<Element> : List<Element> {
         return nodeToRemove.value
     }
 
-    export override fn asRange(capture self) -> mut SizedRange<Element> {
+    export override fn asRange<^m>(capture self: ^m _) -> mut SizedRange<^m Element> {
         return LinkedListRange(self)
     }
 
@@ -146,13 +146,14 @@ private class LinkedListIndexOutOfBoundsError : Error {
     }
 }
 
-private class LinkedListRange<Element> : SizedRange<Element> {
-    private list: LinkedList<Element> = init
+// the elements of a list, as they are read through a reference of mutability ^m to it
+private class LinkedListRange<^m, Element> : SizedRange<^m Element> {
+    ref private list: ^m LinkedList<Element> = init
     private version = self.list.version
-    private var head: Node<Element>? = self.list.head
+    ref private var head: ^m Node<Element>? = self.list.head
     private var remainingSize: UWord = self.list.size
 
-    export override get fn front(self) -> Element {
+    export override get fn front(self) -> ^m Element {
         self.checkNotModified()
         head = self.head ?: throw EmptyRangeException()
         return head.value

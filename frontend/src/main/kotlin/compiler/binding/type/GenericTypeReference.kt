@@ -105,15 +105,34 @@ class GenericTypeReference private constructor(
         return copy(givenMutability = combinedMutability)
     }
 
-    override fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): GenericTypeReference {
-        val limitedMutability = mutability.limitedTo(limitToMutability)
-        if (limitedMutability == mutability) {
+    override fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): GenericTypeReference = limitedAsTypeArgument(limitToMutability)
+
+    /**
+     * A value of this type parameter as read through a reference of [limitToMutability]: whatever the parameter is
+     * instantiated with, limited to that, unless it is a ref one (see [withMutabilityOfParameter]). That is a value of
+     * the parameter with a carrier of the mutability as its [mutabilityParameter]; not a value of the parameter.
+     */
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): GenericTypeReference {
+        if (limitToMutability != TypeMutability.READONLY && limitToMutability != TypeMutability.IMMUTABLE) {
             return this
         }
-        return copy(givenMutability = limitedMutability)
+        if (boundIsDeeplyConst || mutabilityParameter?.let { it.isMutabilityCarrier && it.mutability.isAssignableTo(limitToMutability) } == true) {
+            return this
+        }
+        return withMutabilityParameter(BoundTypeReference.mutabilityCarrier(context, limitToMutability))
     }
 
-    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference = this
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        val parameter = carrier.mutabilityParameter ?: return limitedAsTypeArgument(carrier.mutability)
+        if (boundIsDeeplyConst || mutabilityParameter != null) {
+            return this
+        }
+        return withMutabilityParameter(parameter)
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        return if (parameter in parameters) limitedThrough(carrier) else this
+    }
 
     override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = !hasTypeVariables && boundIsDeeplyConst
     override val cannotChangeThrough get() = !hasTypeVariables && boundIsDeeplyConst
@@ -209,7 +228,7 @@ class GenericTypeReference private constructor(
                 } else if (this.mutabilityParameter is TypeVariable) {
                     // `^m T` with `^m` being inferred takes a `T` of any mutability, `^m` is that of the value
                     return this.mutabilityParameter.unify(BoundTypeReference.mutabilityCarrier(context, assigneeType.effectiveBound), assignmentLocation, carry)
-                } else if ((this.mutabilityParameter != null || assigneeType.mutabilityParameter != null) && this.mutabilityParameter != assigneeType.mutabilityParameter) {
+                } else if (!acceptsViewOf(assigneeType)) {
                     // a `T` limited to a mutability parameter is no `T`, and vice versa
                 } else if (assigneeType.assignmentMutability.isAssignableTo(this.assignmentMutability) && (!assigneeType.isNullable || this.isNullable)) {
                     // the same type parameter; an own value of it must not freeze where it may be a token
@@ -233,6 +252,33 @@ class GenericTypeReference private constructor(
             is BoundUnionTypeReference -> return assigneeType.flippedUnify(this, assignmentLocation, carry)
         }
     }
+
+    /**
+     * Whether a value of [other] - a reference to the same type parameter - is one of this view of it (see
+     * [limitedAsTypeArgument]): any value of the parameter is one of it, read; a view of a mutability is one of the
+     * views of the mutabilities it is assignable to; one of a mutability parameter only of that same parameter. A
+     * view is a value of the parameter with the mutability it is limited to, so it is one of `read T`, too.
+     */
+    private fun acceptsViewOf(other: GenericTypeReference): Boolean {
+        val own = mutabilityParameter
+        val others = other.mutabilityParameter
+        if (own?.mutabilityDenoted == others?.mutabilityDenoted) {
+            return true
+        }
+        if (own == null && others != null) {
+            val viewMutability = if (others.isMutabilityCarrier) others.mutability else TypeMutability.READONLY
+            return givenMutability != null && viewMutability.isAssignableTo(givenMutability)
+        }
+        if (own == null || !own.isMutabilityCarrier) {
+            return false
+        }
+        if (others == null) {
+            return own.mutability == TypeMutability.READONLY
+        }
+        return others.isMutabilityCarrier && others.mutability.isAssignableTo(own.mutability)
+    }
+
+    override val mutabilityDenoted: Any get() = mutabilityParameter?.mutabilityDenoted ?: parameter
 
     override fun defaultMutabilityTo(mutability: TypeMutability?): GenericTypeReference {
         /*
@@ -298,12 +344,7 @@ class GenericTypeReference private constructor(
      * the instantiation of `T`, limited to that mutability; or with that mutability parameter, while it is one still
      */
     private fun withMutabilityOfParameter(instantiated: BoundTypeReference, instantiatedMutabilityParameter: BoundTypeReference): BoundTypeReference {
-        val stillAParameter = instantiatedMutabilityParameter.mutabilityParameter
-            ?: instantiatedMutabilityParameter.takeIf { it is GenericTypeReference || it is TypeVariable }
-        if (stillAParameter != null) {
-            return instantiated.withMutabilityParameter(stillAParameter)
-        }
-        return instantiated.limitedAsTypeArgument(instantiatedMutabilityParameter.mutability)
+        return instantiated.limitedThrough(BoundTypeReference.asMutabilityCarrier(context, instantiatedMutabilityParameter))
     }
 
     /**
@@ -392,7 +433,7 @@ class GenericTypeReference private constructor(
         if (other !is GenericTypeReference) return false
 
         if (other.parameter != this.parameter) return false
-        if (other.mutabilityParameter != this.mutabilityParameter) return false
+        if (other.mutabilityParameter?.mutabilityDenoted != this.mutabilityParameter?.mutabilityDenoted) return false
         if (other.mutability != this.mutability) return false
         if (other.isNullable != this.isNullable) return false
         if (other.typeVariables != this.typeVariables) return false

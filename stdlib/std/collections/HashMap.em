@@ -48,7 +48,7 @@ export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key,
         return null
     }
 
-    export override operator fn getAtIndex(self, borrow index: Key) -> Value? {
+    export override operator fn getAtIndex<^m>(self: ^m _, borrow index: Key) -> ^m Value? {
         return self.getEntry(index)?.value
     }
 
@@ -56,7 +56,7 @@ export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key,
         return not isNull(self.getEntry(key))
     }
 
-    private fn getEntry(self, borrow key: Key) -> MapEntry<Key, Value>? {
+    private fn getEntry<^m>(self: ^m _, borrow key: Key) -> ^m MapEntry<Key, Value>? {
         hash = key.hashWith(self.hashAlgorithm)
         bucketIndex = hash.bitwiseAnd(self.buckets.size - 1)
         var bucket = self.buckets[bucketIndex]
@@ -150,7 +150,7 @@ export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key,
 }
 
 export class HashMapRange<Key : const Hashable & Equatable<in Key>, Value> : SizedRange<read MapEntry<Key, Value>> & BidirectionalRange<read MapEntry<Key, Value>> {
-    private map: HashMap<Key, Value> = init
+    ref private map: read HashMap<Key, Value> = init
     private atVersion: UWord = self.map.version
     private var remaining: UWord = self.map._size
     private var frontBucketIndex: UWord = 0

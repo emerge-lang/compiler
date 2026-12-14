@@ -22,6 +22,7 @@ import compiler.ast.AstFunctionAttribute
 import compiler.ast.VariableOwnership
 import compiler.ast.expression.InvocationExpression
 import compiler.ast.expression.MemberAccessExpression
+import compiler.ast.type.SlotOwnership
 import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.binding.AccessorKind
@@ -41,6 +42,7 @@ import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.type.BoundTypeArgument
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.*
 import compiler.diagnostic.Diagnosis.Companion.doWithTransformedFindings
@@ -76,19 +78,15 @@ class BoundMemberVariableReadExpression(
             getterInvocation.type
         } else {
             val rawMemberType = physicalMember!!.type ?: return null
-            // the type arguments of the holder are visible in its type; what the member says concretely isn't
-            val instantiatedType = rawMemberType
-                .withTypeArgumentsLimitedTo(valueType.mutability.takeUnless { physicalMember!!.isDecorated })
-                .instantiateAllParameters(valueType.inherentTypeBindings)
+            val instantiatedType = rawMemberType.instantiateAllParameters(valueType.inherentTypeBindings)
 
-            val holderMutabilityParameter = valueType.mutabilityParameter
-            if (physicalMember!!.isDecorated) {
-                instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
-            } else if (holderMutabilityParameter != null && instantiatedType.mutability == TypeMutability.MUTABLE) {
-                // through a `^m` holder, a mut member is `^m`, as limitedTo makes it read through read and const through const
-                instantiatedType.withMutabilityParameter(holderMutabilityParameter)
-            } else {
-                instantiatedType.withMutabilityLimitedTo(valueExpression.type?.mutability)
+            when {
+                physicalMember!!.isDecorated -> instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
+                // a referred object keeps its mutability, whoever reads it; so does one of a type parameter bound to a ref one
+                physicalMember!!.ownership == SlotOwnership.REF -> instantiatedType
+                instantiatedType is BoundTypeArgument && instantiatedType.ownership == SlotOwnership.REF -> instantiatedType
+                // an owned one has no more mutability than the holder it is read through
+                else -> instantiatedType.limitedThrough(BoundTypeReference.mutabilityCarrier(context, valueType))
             }
         }
 

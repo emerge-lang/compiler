@@ -169,10 +169,7 @@ class TypeVariable private constructor(
         // as GenericTypeReference.instantiateAllParameters: the mutability given to the variable, and `!`, apply
         var instantiated = context.getFinalTypeFor(this.parameter)
         asGeneric.mutabilityParameter?.let { mutabilityParameter ->
-            val instantiatedMutabilityParameter = mutabilityParameter.instantiateFreeVariables(context)
-            instantiated = instantiatedMutabilityParameter.mutabilityParameter?.let(instantiated::withMutabilityParameter)
-                ?: instantiatedMutabilityParameter.takeIf { it is GenericTypeReference || it is TypeVariable }?.let(instantiated::withMutabilityParameter)
-                ?: instantiated.limitedAsTypeArgument(instantiatedMutabilityParameter.mutability)
+            instantiated = instantiated.limitedThrough(BoundTypeReference.asMutabilityCarrier(asGeneric.context, mutabilityParameter.instantiateFreeVariables(context)))
         }
         if (asGeneric.mutabilityParameter == null) asGeneric.givenMutability?.let { givenMutability ->
             val isNoToken = givenMutability == TypeMutability.IMMUTABLE || !instantiated.let { (it as? BoundTypeArgument)?.type ?: it }.mayBeToken

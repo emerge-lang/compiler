@@ -1,6 +1,9 @@
 package compiler.binding.basetype
 
 import compiler.ast.BaseTypeMemberFunctionDeclaration
+import compiler.ast.type.AstSpecificTypeArgument
+import compiler.ast.type.NamedTypeReference
+import compiler.ast.type.TypeVariance
 import compiler.binding.*
 import compiler.binding.context.CTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
@@ -152,9 +155,9 @@ class BoundDeclaredBaseTypeMemberFunction(
             .filter { it.canonicalName.simpleName == this.name }
             .filter { it.parameters.parameters.size == this.parameters.parameters.size }
             .filter { potentialSuperFn ->
-                val supertypeBindings = declaredOnType.superTypes
+                val supertypeBindings = withOwnTypeParametersFor(potentialSuperFn, declaredOnType.superTypes
                     .getParameterizedSupertype(potentialSuperFn.declaredOnType)
-                    .inherentTypeBindings
+                    .inherentTypeBindings)
                 val potentialSuperFnParamTypes = potentialSuperFn.parameterTypes
                     .drop(1) // ignore receiver
                     .asElementNotNullable()
@@ -164,6 +167,28 @@ class BoundDeclaredBaseTypeMemberFunction(
                 selfParameterTypes.asSequence().zip(potentialSuperFnParamTypes.asSequence())
                     .all { (selfParamType, superParamType) -> superParamType == selfParamType }
             }
+    }
+
+    /**
+     * @return [supertypeBindings], plus the type parameters declared on [overridden] bound to those declared on this
+     * function, by position: `fn front<^m>(self: ^m _)` overrides `fn front<^n>(self: ^n _)`. If this function
+     * declares none, the mutability parameters of [overridden] stay as they are: `fn asRange(self) -> own S8Range`
+     * overrides `fn asRange<^m>(self: ^m _) -> mut InputRange<^m S8>` because it is one for any `^m`.
+     */
+    private fun withOwnTypeParametersFor(overridden: BoundFunction, supertypeBindings: TypeUnification): TypeUnification {
+        val (overriddenParameters, ownParameters) = when (declaredTypeParameters.size) {
+            overridden.declaredTypeParameters.size -> Pair(overridden.declaredTypeParameters, declaredTypeParameters)
+            0 -> overridden.declaredTypeParameters.filter { it.isMutabilityParameter }.let { Pair(it, it) }
+            else -> return supertypeBindings
+        }
+        if (overriddenParameters.isEmpty()) {
+            return supertypeBindings
+        }
+        val ownArguments = ownParameters.map { parameter ->
+            val reference = GenericTypeReference(NamedTypeReference(parameter.astNode.name), parameter)
+            BoundTypeArgument(functionRootContext, AstSpecificTypeArgument(TypeVariance.UNSPECIFIED, reference.asAstReference()), TypeVariance.UNSPECIFIED, reference)
+        }
+        return supertypeBindings.mergedWith(TypeUnification.forSubstitution(overriddenParameters, ownArguments)) { _, state, _, _ -> state }
     }
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
@@ -207,10 +232,13 @@ class BoundDeclaredBaseTypeMemberFunction(
                     }
                 }
 
+                val overriddenBindings = withOwnTypeParametersFor(inheritedFn, inheritedFn.supertypeAsDeclared.inherentTypeBindings)
                 val declaredReceiverType = this.receiverType
-                val superReceiverType = inheritedFn.receiverType?.instantiateAllParameters(inheritedFn.supertypeAsDeclared.inherentTypeBindings)
+                val superReceiverType = inheritedFn.receiverType?.instantiateAllParameters(overriddenBindings)
                 if (declaredReceiverType != null && superReceiverType != null) {
-                    val expectedReceiverType = superReceiverType.intersect(lazyImpliedReceiverType())
+                    // `^m Iterable<E>` on the supertype is `^m List<E>` here
+                    val impliedReceiverType = lazyImpliedReceiverType().let { implied -> superReceiverType.mutabilityParameter?.let(implied::withMutabilityParameter) ?: implied }
+                    val expectedReceiverType = superReceiverType.intersect(impliedReceiverType)
                     expectedReceiverType
                         .evaluateAssignabilityTo(declaredReceiverType, declaredReceiverType.span ?: Span.UNKNOWN)
                         ?.let { narrowReceiverError ->
@@ -227,7 +255,7 @@ class BoundDeclaredBaseTypeMemberFunction(
                  */
 
                 val selfReturnType = returnType
-                val superReturnType = inheritedFn.returnType?.instantiateAllParameters(inheritedFn.supertypeAsDeclared.inherentTypeBindings)
+                val superReturnType = inheritedFn.returnType?.instantiateAllParameters(overriddenBindings)
                 if (selfReturnType != null && superReturnType != null) {
                     selfReturnType
                         .evaluateAssignabilityTo(superReturnType, declaration.parsedReturnType?.span ?: declaredAt)

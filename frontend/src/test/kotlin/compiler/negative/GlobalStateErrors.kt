@@ -155,7 +155,7 @@ class GlobalStateErrors : FreeSpec({
                 }
         }
 
-        "member declared mut, accessed through const reference to the object - mutability becomes read" {
+        "member declared mut, accessed through const reference to the object - mutability becomes const" {
             validateModule("""
                 class Box {
                     var n: S32 = 0
@@ -169,7 +169,7 @@ class GlobalStateErrors : FreeSpec({
                 }
             """.trimIndent())
                 .shouldFind<ValueNotAssignableDiagnostic> {
-                    it.sourceType.toString() shouldBe "read testmodule.Box"
+                    it.sourceType.toString() shouldBe "const testmodule.Box"
                     it.targetType.toString() shouldBe "mut testmodule.Box"
                 }
         }

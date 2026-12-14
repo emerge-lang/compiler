@@ -848,7 +848,8 @@ export class Array<Element> : Iterable<Element> {
     export nothrow intrinsic fn new<T>(borrow size: UWord, initialValue: T) -> own Array<T>
     export nothrow intrinsic fn empty<T>() -> own Array<T>
 
-    export nothrow fn copy<T>(borrow source: read Array<out T>, borrow sourceOffset: UWord, borrow dest: mut Array<in T>, borrow destOffset: UWord, borrow length: UWord) {
+    // the elements as read through source
+    export nothrow fn copy<^m, T>(borrow source: ^m Array<out T>, borrow sourceOffset: UWord, borrow dest: mut Array<in ^m T>, borrow destOffset: UWord, borrow length: UWord) {
         sourceEnd = sourceOffset.plusModulo(length)
         if sourceEnd < sourceOffset or sourceEnd > source.size {
             panic("length overflows source")
@@ -865,7 +866,7 @@ export class Array<Element> : Iterable<Element> {
 
         // this is defensive against overlaps in the same array
         // todo: add an optimization for when the two arrays are guaranteed to be distinct
-        tmp: mut _ = Array.new::<T>(length, source.getOrPanic(sourceOffset))
+        tmp: mut _ = Array.new::<^m T>(length, source.getOrPanic(sourceOffset))
         var i = 1 as UWord
         while i < length {
             tmp.setOrPanic(i, source.getOrPanic(sourceOffset.plusModulo(i)))
@@ -878,7 +879,7 @@ export class Array<Element> : Iterable<Element> {
         }
     }
 
-    export override fn asRange(capture self) -> mut ArrayRange<Element> = ArrayRange(self)
+    export override fn asRange<^m>(capture self: ^m _) -> mut ArrayRange<^m, Element> = ArrayRange(self)
     
     // TODO: equals. Due to lack of a Any::equals (and its good that this isn't present!!)
     // this needs the equals fn as a parameter. The signature would be

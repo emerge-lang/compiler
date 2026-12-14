@@ -4,6 +4,7 @@ import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.should
+import io.kotest.matchers.shouldBe
 
 class OwnershipTests : FreeSpec({
     val box = """
@@ -78,6 +79,99 @@ class OwnershipTests : FreeSpec({
                 }
             """.trimIndent())
                 .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+    }
+
+    "reading" - {
+        val holders = """
+            $box
+            class Holder {
+                owned: mut Box = init
+                ref referred: mut Box = init
+            }
+        """.trimIndent()
+
+        "an owned member through a read holder is read" {
+            validateModule("""
+                $holders
+                fn f(h: read Holder) -> mut Box = h.owned
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "an owned member through a const holder is const" {
+            validateModule("""
+                $holders
+                fn f(h: const Holder) -> const Box = h.owned
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a ref member keeps its mutability" {
+            validateModule("""
+                $holders
+                fn f(h: read Holder) -> mut Box = h.referred
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "an owned element through a read array is read" {
+            validateModule("""
+                $box
+                fn f(a: read Array<mut Box>) -> mut Box = a[0]
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "an owned element through a const array is const" {
+            validateModule("""
+                $box
+                fn f(a: const Array<mut Box>) -> const Box = a[0]
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a ref element keeps its mutability" {
+            validateModule("""
+                $box
+                fn f(a: read Array<ref mut Box>) -> mut Box = a[0]
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "an element of a type parameter through a read holder is no value of the parameter" {
+            validateModule("""
+                class Holder<T> {
+                    value: T = init
+                    fn peek(self) -> T = self.value
+                }
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "a getter with a mutability parameter gives the element as read through the receiver" {
+            validateModule("""
+                $box
+                class Holder<T> {
+                    value: T = init
+                    fn peek<^m>(self: ^m _) -> ^m T = self.value
+                }
+                fn f(m: mut Holder<mut Box>, c: const Holder<mut Box>) {
+                    x: mut Box = m.peek()
+                    y: const Box = c.peek()
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "iterating a collection gives the elements as read through it" {
+            validateModule("""
+                $box
+                fn f(m: mut Array<mut Box>, r: read Array<mut Box>) {
+                    mr: mut _ = m.asRange()
+                    x: mut Box = mr.front()
+                    rr: mut _ = r.asRange()
+                    y: mut Box = rr.front()
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    it.sourceType.toString() shouldBe "read testmodule.Box"
+                }
         }
     }
 

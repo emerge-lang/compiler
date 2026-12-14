@@ -288,6 +288,22 @@ class BoundInvocationExpression(
     private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
 
     /**
+     * What a function gives back from the type arguments of its receiver has no more mutability than the receiver it
+     * is invoked on; see [compiler.ast.type.SlotOwnership.OWNED]
+     */
+    private fun limitedThroughReceiver(returnType: BoundTypeReference, candidate: BoundFunction, receiverType: BoundTypeReference?): BoundTypeReference {
+        if (!candidate.declaresReceiver || receiverType == null) {
+            return returnType
+        }
+        val carrier = BoundTypeReference.mutabilityCarrier(context, receiverType)
+        if (carrier.mutabilityParameter == null && carrier.mutability != TypeMutability.READONLY && carrier.mutability != TypeMutability.IMMUTABLE) {
+            return returnType
+        }
+        val parametersOfReceiver = candidate.allTypeParameters.toSet() - candidate.declaredTypeParameters.toSet()
+        return returnType.withParametersLimitedThrough(parametersOfReceiver, carrier)
+    }
+
+    /**
      * A function that is passed an `own` object it may change may store the other arguments in it. So these have to be
      * isolated, see [isIsolatedValue], unless they are that same object.
      * @return [usages], with [ValueUsage.capturesIntoIsolatedGraph] where the arguments have to be isolated
@@ -546,7 +562,9 @@ class BoundInvocationExpression(
                     ?.mapNotNull { it.astNode.span }
                     ?.reduce(Span::rangeTo)
                     ?: declaration.span
-                val returnTypeWithVariables = candidateFn.returnType?.withTypeVariables(candidateFn.allTypeParameters)
+                val returnTypeWithVariables = candidateFn.returnType
+                    ?.let { returnType -> limitedThroughReceiver(returnType, candidateFn, receiverType) }
+                    ?.withTypeVariables(candidateFn.allTypeParameters)
 
                 @Suppress("UNCHECKED_CAST") // the check is right above
                 val rightSideTypes = (candidateFn.parameterTypes as List<BoundTypeReference>)
@@ -605,7 +623,8 @@ class BoundInvocationExpression(
                 OverloadCandidateEvaluation(
                     candidateFn,
                     unification,
-                    returnTypeWithVariables?.instantiateFreeVariables(unification),
+                    // an element a ref slot is instantiated with, read from it, is just a value
+                    returnTypeWithVariables?.instantiateFreeVariables(unification)?.let { if (it is BoundTypeArgument && it.variance == TypeVariance.UNSPECIFIED) it.type else it },
                     indicesOfErroneousParameters,
                     indicesOfParametersWithMismatchingBaseType,
                     inapplicableReason,

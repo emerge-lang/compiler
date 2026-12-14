@@ -56,6 +56,16 @@ class NullableTypeReference private constructor(
         return if (limited === nested) this else rewrap(limited)
     }
 
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        val limited = nested.limitedThrough(carrier)
+        return if (limited === nested) this else rewrap(limited)
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        val mapped = nested.withParametersLimitedThrough(parameters, carrier)
+        return if (mapped === nested) this else rewrap(mapped)
+    }
+
     override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
         val limited = nested.limitedAsTypeArgument(limitToMutability)
         return if (limited === nested) this else rewrap(limited)

@@ -514,7 +514,7 @@ class FreezingErrors : FreeSpec({
                 .shouldFind<ReturnTypeMismatchDiagnostic>()
         }
 
-        "capturing an own value as read ends its lifetime if things could be changed through the reference" {
+        "capturing an own value as read keeps it own, nothing it owns can be changed through the reference" {
             validateModule("""
                 $holder
                 fn test() {
@@ -522,10 +522,7 @@ class FreezingErrors : FreeSpec({
                     r: read Holder<mut Box> = h
                     frozen: const Holder<mut Box> = h
                 }
-            """.trimIndent())
-                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
-                    it.variable.name.value shouldBe "h"
-                }
+            """.trimIndent()) should haveNoDiagnostics()
         }
 
         "capturing an own value as read keeps it own if nothing can be changed through the reference" {
@@ -539,18 +536,14 @@ class FreezingErrors : FreeSpec({
             """.trimIndent()) should haveNoDiagnostics()
         }
 
-        "a read borrow through which things could be changed counts as one that may change the own value" {
+        "nothing owned can be changed through a read borrow" {
             validateModule("""
                 $holder
                 fn f(borrow a: read Holder<mut Inner>, b: mut Box) {
                     a.value.put(b)
                 }
-                fn test(shared: mut Box) {
-                    h: own Holder<mut Inner> = Holder(Inner(Box()))
-                    f(h, shared)
-                }
             """.trimIndent())
-                .shouldFind<ValueNotIsolatedDiagnostic>()
+                .shouldFind<ValueNotAssignableDiagnostic>()
         }
     }
 

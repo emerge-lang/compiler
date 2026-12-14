@@ -124,7 +124,9 @@ class BoundTypeArgument(
 
                 if (this.variance == TypeVariance.OUT) {
                     if (assigneeType.variance == TypeVariance.OUT || assigneeType.variance == TypeVariance.UNSPECIFIED) {
-                        return this.type.unify(assigneeType.type, assignmentLocation, carry)
+                        // a variable takes the ownership along with the type, see instantiateWith
+                        val referredAssignee = assigneeType.takeIf { this.type is TypeVariable && it.ownership == SlotOwnership.REF }
+                        return this.type.unify(referredAssignee ?: assigneeType.type, assignmentLocation, carry)
                     }
 
                     check(assigneeType.variance == TypeVariance.IN)
@@ -236,7 +238,31 @@ class BoundTypeArgument(
         )
     }
 
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        if (ownership == SlotOwnership.REF) {
+            return this
+        }
+        val limited = type.limitedThrough(carrier)
+        return if (limited === type) this else BoundTypeArgument(context, astNode, variance, limited)
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        val mapped = type.withParametersLimitedThrough(parameters, carrier)
+        return if (mapped === type) this else BoundTypeArgument(context, astNode, variance, mapped)
+    }
+
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
+        if (ownership == SlotOwnership.REF) {
+            return this
+        }
+        val limited = type.limitedAsTypeArgument(limitToMutability)
+        return if (limited === type) this else BoundTypeArgument(context, astNode, variance, limited)
+    }
+
     override fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeArgument {
+        if (ownership == SlotOwnership.REF) {
+            return this
+        }
         val newMutability = type.mutability.limitedTo(limitToMutability)
         if (newMutability == type.mutability) {
             return this
@@ -264,7 +290,16 @@ class BoundTypeArgument(
     override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return when (variance) {
             TypeVariance.UNSPECIFIED,
-            TypeVariance.OUT -> type.closestCommonSupertypeWith(other)
+            TypeVariance.OUT -> {
+                val common = type.closestCommonSupertypeWith(other)
+                // referred elements in common are referred ones, too; e.g. the type a variable is inferred to
+                val othersOwnership = (other as? BoundTypeArgument)?.ownership ?: if (other.isNonNullableNothing) ownership else SlotOwnership.OWNED
+                if (ownership == SlotOwnership.REF && othersOwnership == SlotOwnership.REF && common !is BoundTypeArgument) {
+                    BoundTypeArgument(context, AstSpecificTypeArgument(variance, common.asAstReference(), isRef = true), variance, common)
+                } else {
+                    common
+                }
+            }
             TypeVariance.IN -> context.swCtx.any.getBoundReferenceAssertNoTypeParameters(astNode.span ?: Span.UNKNOWN).closestCommonSupertypeWith(other)
         }
     }

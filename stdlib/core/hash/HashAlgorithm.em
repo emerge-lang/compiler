@@ -8,7 +8,7 @@ export interface HashAlgorithm<R> : const Any {
     export fn newState(self) -> own HashState<R>
 }
 
-export fn hashWith<R>(self: Hashable, algo: HashAlgorithm<R>) -> R {
+export fn hashWith<R : const Any>(self: Hashable, algo: HashAlgorithm<R>) -> R {
     state: mut HashState<R> = algo.newState()
     state.add(self)
     return state.hashValue

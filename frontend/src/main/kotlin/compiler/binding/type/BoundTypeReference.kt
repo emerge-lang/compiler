@@ -166,6 +166,29 @@ sealed interface BoundTypeReference {
     fun withMutabilityParameter(parameter: BoundTypeReference): BoundTypeReference = this
 
     /**
+     * Of a mutability parameter, or of a carrier (see [mutabilityCarrier]): the mutability it stands for, or the
+     * [BoundTypeParameter] if that is a mutability parameter. Equal for all the forms of the same one.
+     */
+    val mutabilityDenoted: Any get() = mutabilityParameter?.mutabilityDenoted ?: mutability
+
+    /** whether this is the carrier of a concrete mutability, rather than of a mutability parameter, see [mutabilityCarrier] */
+    val isMutabilityCarrier: Boolean get() = mutabilityParameter == null && this !is GenericTypeReference && this !is TypeVariable
+
+    /**
+     * This type as read through a reference that has the mutability [carrier] carries (see [mutabilityCarrier]): like
+     * [limitedAsTypeArgument], and also for a mutability parameter: a mut object read through a `^m` reference is `^m`.
+     * What a slot refers to ([compiler.ast.type.SlotOwnership.REF]) keeps its mutability.
+     */
+    fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference =
+        if (carrier.mutabilityParameter == null) withMutabilityLimitedTo(carrier.mutability) else this
+
+    /**
+     * @return this type with the references to the type parameters [parameters] limited [limitedThrough] [carrier]:
+     * what a function gives back from the type arguments of its receiver has no more mutability than the receiver
+     */
+    fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference = this
+
+    /**
      * Whether every value of this type is `const`, and so is everything reachable from it through its type arguments.
      * A type parameter is if its bound is.
      * @param mayBeRead whether this type itself may also be `read`
@@ -410,6 +433,18 @@ sealed interface BoundTypeReference {
             val any = RootResolvedTypeReference(context, TypeMutability.READONLY, context.swCtx.any, null)
             type.mutabilityParameter?.let { return any.withMutabilityParameter(it) }
             return any.withMutability(type.mutability.let { if (it == TypeMutability.OWN) TypeMutability.MUTABLE else it })
+        }
+
+        /**
+         * @param instantiatedParameter what a mutability parameter is instantiated with: a carrier, or a reference to
+         * a mutability parameter
+         * @return the carrier of that, see [mutabilityCarrier]
+         */
+        fun asMutabilityCarrier(context: CTContext, instantiatedParameter: BoundTypeReference): BoundTypeReference {
+            if (instantiatedParameter is GenericTypeReference || instantiatedParameter is TypeVariable) {
+                return RootResolvedTypeReference(context, TypeMutability.READONLY, context.swCtx.any, null).withMutabilityParameter(instantiatedParameter)
+            }
+            return instantiatedParameter
         }
 
         /** @return the carrier of [mutability], see [mutabilityCarrier] */
