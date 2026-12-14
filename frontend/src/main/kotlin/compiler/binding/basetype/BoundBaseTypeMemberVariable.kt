@@ -34,7 +34,6 @@ import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.MissingTokenModifierDiagnostic
 import compiler.diagnostic.missingTokenModifier
 import compiler.diagnostic.constClassMemberNotConst
-import compiler.diagnostic.decoratedMemberVariablesNotSupported
 import compiler.diagnostic.decoratingMemberVariableWithNonReadType
 import compiler.diagnostic.decoratingMemberVariableWithoutConstructorInitialization
 import compiler.diagnostic.quoteIdentifier
@@ -85,9 +84,6 @@ class BoundBaseTypeMemberVariable(
             annotations.semanticAnalysisPhase1(diagnosis)
             visibility.validateOnElement(this, diagnosis)
             attributes.validate(diagnosis)
-            if (isDecorated) {
-                diagnosis.decoratedMemberVariablesNotSupported(this)
-            }
             if (isDecorated && !entryDeclaration.isConstructorParameterInitialized) {
                 diagnosis.decoratingMemberVariableWithoutConstructorInitialization(this)
             }
@@ -102,7 +98,9 @@ class BoundBaseTypeMemberVariable(
             val typeDef = getTypeDef()
             val declaredType = boundLocalVariableInConstructorCode?.typeAtDeclarationTime
                 ?: entryDeclaration.variableDeclaration.type?.let(typeRootContext::resolveType)
+            // a decorated value is of the mutability of the object, so it is stored as a read one
             type = declaredType?.let(typeDef::narrowMemberVariableType)
+                ?.let { if (isDecorated && it.mutability == TypeMutability.READONLY) it.withMutability(TypeMutability.READONLY) else it }
             if (declaredType != null && type != declaredType && !typeDef.isDeclaredNonToken) {
                 // narrowed, without the class having asked for it
                 diagnosis.missingTokenModifier(typeDef, MissingTokenModifierDiagnostic.Reason.MemberVariable(this))

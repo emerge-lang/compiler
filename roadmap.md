@@ -188,36 +188,19 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 21. parentheses in type notation, to group: `(A & B)?`. Today a nullable intersection can only be written with every
     component nullable, `A? & U?`, from which ofComponents builds `(A & U)?`; that spelling hides that the components
     get narrowed (`U?` with `U : Any?` becomes the component `U!`)
-22. decorated member variables (`decorates value: T = init`) are rejected as not supported yet, as they weren't sound.
-    The constructor ties the mutability of the object, `_M` in its return type `own W & _M`, to that of each
-    decorated value through a parameter typed `X & _M`, and reading a decorated member gives it the mutability of the
-    object. Three things broke that:
-    * a member typed as a type parameter of the class got no such parameter (it's "already generic"), so
-      `mut Holder<const X>` could be constructed from a `const X` and its member read as `mut X`. Tying it like the
-      others, through a parameter typed `T & _M`, is rejected: assigning that parameter to the member typed `T`
-      reports "cannot be proven to be a subtype of T". Not because of the common mutability of intersections (`read T`
-      instantiates to the instance of `T` met with `read`, so it is `T` for a read bound); not looked into yet, but
-      likely why the shortcut was added
-    * a constructor call assigned to a `mut W` right away (`w: mut W = W(constX)`) is accepted, where the same
-      signature as an intrinsic function (`fn ctor<_M, _V : X & _M>(v: _V) -> W & _M`) isn't; not looked into yet
-    * writes to a decorated `var` member take the declared type, not the mutability of the object: a `read X` can
-      be written into a `mut W` and read back as `mut X`
-
-    `_M` likely wants to be a mutability-only parameter rather than an intersection component. The tests in
-    `ClassErrors` ("decorated members") and `DecoratorMutabilityTests` describe the intended behaviour
-23. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
+22. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
     slice's size, so the rest of the base array can be freed. `U64.toString` returns a slice of its 21-byte buffer,
     keeping the entire buffer alive for as long as the string lives
-24. various optimizations collected over time
+23. various optimizations collected over time
     * static dispatch for mixed-in functions when the concrete type of the mixed-in object is known
       at compile time
-25. runtime type information is allocated per call: a generic function calling another generic function with
+24. runtime type information is allocated per call: a generic function calling another generic function with
     a type argument that mentions its own type parameters (`Array<T>`, `T?`) builds `NamedType`/`TypeArgument`
     objects on every call (`lowerReifiedType` in the LLVM backend). Cache them per call site, or intern
     structurally equal types
-26. if interfaces ever get default method implementations, their type parameters need runtime type information
+25. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-27. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
+26. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
     freed twice (valgrind: invalid reads, writes and frees in the destructors):
     ```
     interface Source<T : const Any?> : const NonToken {
@@ -234,7 +217,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     ```
     The box held by `c.v` loses one reference too many; the same shape with a boxed `S32` has no invalid accesses
 
-28. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
+27. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
     the code after it:
     ```
     x: S32
@@ -248,7 +231,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     The joins after branches can leave such branches out per `EphemeralStateClass` (`joinsOnlyBranchesThatCompleteNormally`,
     built for the smart casts). `VariableInitialization` (and maybe other classes) could opt in, too; it changes
     existing analyses, so it needs its own tests.
-29. Diagnostic clarity
+28. Diagnostic clarity
     1. superfluous warning: given `Class X { y: S32 = 0 }`, `x: X?`, then `z: S32 = x.y ?: 1` produces two diagnostics:
        an error that `x` may be null: correct  
        a warning that `.y` is never null and thus the `?: 1` would be superfluous  

@@ -36,7 +36,7 @@ import compiler.diagnostic.UndeclaredOverrideDiagnostic
 import compiler.diagnostic.UndefinedIdentifierDiagnostic
 import compiler.diagnostic.UnknownTypeDiagnostic
 import compiler.diagnostic.UnsupportedDeclarationSiteVarianceDiagnostic
-import compiler.diagnostic.UnsupportedFeatureDiagnostic
+import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.UseOfUninitializedClassMemberVariableDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.lexer.Keyword
@@ -126,24 +126,65 @@ class ClassErrors : FreeSpec({
         }
 
         "decorated members" - {
-            // the constructor doesn't tie the mutability of the object to that of a decorated value typed as a type
-            // parameter (T & _M is read T & read _M), nor to a const one when the object is assigned to a mut
-            // reference right away, and writes to decorated members don't take the mutability of the object
-            "are not supported yet" - {
-                "of a class type" {
+            "the object has the mutability of the decorated value" - {
+                val w = """
+                    class X {
+                        var n: S32 = 0
+                    }
+                    class W {
+                        decorates var value: X = init
+                    }
+                """.trimIndent()
+
+                "a mut one makes a mut object, through which it is mut" {
                     validateModule("""
-                        class X {}
-                        class W {
-                            decorates value: X = init
+                        $w
+                        fn make(x: mut X) -> mut X {
+                            w: mut W = W(x)
+                            return w.value
                         }
+                    """.trimIndent()) should haveNoDiagnostics()
+                }
+
+                "a const one makes a const object" {
+                    validateModule("""
+                        $w
                         fn make(c: const X) -> mut W {
                             return W(c)
                         }
                     """.trimIndent())
-                        .shouldFind<UnsupportedFeatureDiagnostic>()
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
                 }
 
-                "of a type parameter" {
+                "also when assigned right away" {
+                    validateModule("""
+                        $w
+                        fn make(c: const X) {
+                            w: mut W = W(c)
+                        }
+                    """.trimIndent())
+                        .shouldFind<ValueNotAssignableDiagnostic>()
+                }
+
+                "through a read object it is read" {
+                    validateModule("""
+                        $w
+                        fn valueOf(w: read W) -> mut X = w.value
+                    """.trimIndent())
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
+                }
+
+                "writing takes the mutability of the object" {
+                    validateModule("""
+                        $w
+                        fn put(w: mut W, r: read X) {
+                            set w.value = r
+                        }
+                    """.trimIndent())
+                        .shouldFind<ValueNotAssignableDiagnostic>()
+                }
+
+                "of a type parameter: a const one stays const" {
                     validateModule("""
                         class X {}
                         class Holder<T> {
@@ -153,7 +194,18 @@ class ClassErrors : FreeSpec({
                             return h.value
                         }
                     """.trimIndent())
-                        .shouldFind<UnsupportedFeatureDiagnostic>()
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
+                }
+
+                "of a type parameter: it is tied, too" {
+                    validateModule("""
+                        class X {}
+                        class Holder<T> {
+                            decorates value: T = init
+                        }
+                        fn make(x: read X) -> mut Holder<read X> = Holder(x)
+                    """.trimIndent())
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
                 }
             }
 

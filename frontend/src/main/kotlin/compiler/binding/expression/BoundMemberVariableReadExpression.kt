@@ -81,7 +81,9 @@ class BoundMemberVariableReadExpression(
             val instantiatedType = rawMemberType.instantiateAllParameters(valueType.inherentTypeBindings)
 
             when {
-                physicalMember!!.isDecorated -> instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
+                // a decorated value is of the mutability of the object; a const one is const anyway
+                physicalMember!!.isDecorated && instantiatedType.mutability != TypeMutability.IMMUTABLE -> instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
+                physicalMember!!.isDecorated -> instantiatedType
                 // a referred object keeps its mutability, whoever reads it; so does one of a type parameter bound to a ref one
                 physicalMember!!.ownership == SlotOwnership.REF -> instantiatedType
                 instantiatedType is BoundTypeArgument && instantiatedType.isReferredInSlot -> instantiatedType.type

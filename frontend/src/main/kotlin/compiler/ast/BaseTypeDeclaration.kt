@@ -233,31 +233,11 @@ class BaseTypeMemberVariableDeclaration(
         val isConstructorParameterInitialized: Boolean = this@BaseTypeMemberVariableDeclaration.isConstructorParameterInitialized
         val isDecorated: Boolean = this@BaseTypeMemberVariableDeclaration.isDecorated
 
-        private var needsCtorTypeParameter: Boolean? = if (!isDecorated || !isConstructorParameterInitialized) false else null
-        private var ctorTypeParameter: BoundTypeParameter? = null
-
-        fun generateTypeParameterForConstructor(
-            contextBeforeCtorFunctionRoot: CTContext,
-            referenceToTypeParameterForDecoratorMutability: BoundTypeReference,
-        ): BoundTypeParameter? {
-            if (needsCtorTypeParameter == false) {
-                return null
-            }
-            val declaredTypeOrAny = variableDeclaration.type ?: AstAbsoluteTypeReference(typeRootContext.swCtx.any.canonicalName, span = variableDeclaration.declaredAt)
-
-            val typeParamBound = declaredTypeOrAny.intersect(referenceToTypeParameterForDecoratorMutability.asAstReference())
-            ctorTypeParameter = BoundTypeParameter(
-                TypeParameter(
-                    TypeVariance.UNSPECIFIED,
-                    IdentifierToken(contextBeforeCtorFunctionRoot.findInternalTypeParameterName(variableDeclaration.name.value), span.deriveGenerated()),
-                    typeParamBound,
-                    span = span.deriveGenerated(),
-                ),
-                contextBeforeCtorFunctionRoot,
-            )
-            needsCtorTypeParameter = true
-            return ctorTypeParameter
-        }
+        /**
+         * The mutability parameter of the constructor that is the mutability of the object being constructed: a
+         * decorated value has to be of that same mutability, see [compiler.binding.basetype.BoundClassConstructor.returnType]
+         */
+        var decoratorMutabilityParameter: IdentifierToken? = null
 
         private var ctorParam: BoundVariable? = null
         /**
@@ -268,21 +248,19 @@ class BaseTypeMemberVariableDeclaration(
             span: Span,
             getTypeDef: () -> BoundBaseType,
         ): BoundVariable? {
-            check(needsCtorTypeParameter != null) { "call ${this::generateTypeParameterForConstructor.name} first" }
-
             if (!isConstructorParameterInitialized) {
                 return null
             }
 
+            val declaredType = variableDeclaration.type
+                ?: AstAbsoluteTypeReference(typeRootContext.swCtx.any.canonicalName, span = span)
             val astNode = variableDeclaration.copy(
                 initializerExpression = null,
                 visibility = null,
-                type = if (needsCtorTypeParameter!!) {
-                    NamedTypeReference(IdentifierToken(ctorTypeParameter!!.name, span))
-                } else {
-                    variableDeclaration.type
-                        ?: AstAbsoluteTypeReference(typeRootContext.swCtx.any.canonicalName, span = span)
-                },
+                type = decoratorMutabilityParameter
+                    ?.takeIf { isDecorated && declaredType is NamedTypeReference }
+                    ?.let { (declaredType as NamedTypeReference).copy(mutabilityParameter = it) }
+                    ?: declaredType,
             )
             ctorParam = astNode.bindToAsConstructorParameter(contextInCtor) { getTypeDef().narrowMemberVariableType(it) }
             return ctorParam
@@ -369,27 +347,13 @@ class BaseTypeConstructorDeclaration(
         val additionalTypeParamsForDecoratedMembers = mutableListOf<BoundTypeParameter>()
         val typeRootContextWithAllCtorTypeParameters: CTContext
         if (memberVariableBinders.any { it.isDecorated }) {
+            val name = IdentifierToken(typeRootContext.findInternalTypeParameterName("M"), ctorGeneratedSpan)
             typeParameterForDecoratorMutability = BoundTypeParameter(
-                TypeParameter(
-                    TypeVariance.UNSPECIFIED,
-                    IdentifierToken(typeRootContext.findInternalTypeParameterName("M"), ctorGeneratedSpan),
-                    null,
-                    ctorGeneratedSpan,
-                ),
+                TypeParameter(TypeVariance.UNSPECIFIED, name, null, ctorGeneratedSpan, isMutabilityParameter = true),
                 typeRootContext,
             )
-            val refToTypeParameterForDecoratorMutability = GenericTypeReference(
-                NamedTypeReference(IdentifierToken(typeParameterForDecoratorMutability.name, ctorGeneratedSpan)),
-                typeParameterForDecoratorMutability
-            )
-            var contextCarry = typeParameterForDecoratorMutability.modifiedContext
-            for (binder in memberVariableBinders) {
-                val typeParam = binder.generateTypeParameterForConstructor(contextCarry, refToTypeParameterForDecoratorMutability)
-                    ?: continue
-                contextCarry = typeParam.modifiedContext
-                additionalTypeParamsForDecoratedMembers.add(typeParam)
-            }
-            typeRootContextWithAllCtorTypeParameters = contextCarry
+            memberVariableBinders.forEach { it.decoratorMutabilityParameter = name }
+            typeRootContextWithAllCtorTypeParameters = typeParameterForDecoratorMutability.modifiedContext
         } else {
             typeParameterForDecoratorMutability = null
             typeRootContextWithAllCtorTypeParameters = typeRootContext

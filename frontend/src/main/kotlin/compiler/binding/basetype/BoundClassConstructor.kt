@@ -87,7 +87,8 @@ class BoundClassConstructor(
             return@lazy ownSelfBaseTypeRef
         }
 
-        ownSelfBaseTypeRef.intersect(GenericTypeReference(
+        // the object has the mutability of the values it decorates
+        ownSelfBaseTypeRef.withMutabilityParameter(GenericTypeReference(
             NamedTypeReference(IdentifierToken(typeParameterForDecoratorMutability.name, generatedSourceLocation)),
             typeParameterForDecoratorMutability,
         ))

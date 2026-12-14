@@ -122,8 +122,18 @@ class BoundObjectMemberAssignmentStatement(
         val targetObjectTypeBindings = targetObjectExpression.type?.inherentTypeBindings
             ?: return null
 
-        return contextualType?.instantiateAllParametersForWriting(targetObjectTypeBindings)
+        val instantiated = contextualType?.instantiateAllParametersForWriting(targetObjectTypeBindings)
+        if (physicalMembers.any { it.isDecorated } && !isInitializationByConstructor) {
+            // a decorated value is of the mutability of the object, see BoundClassConstructor.returnType
+            val objectMutability = targetObjectExpression.type?.mutability?.let { if (it == TypeMutability.OWN) TypeMutability.MUTABLE else it }
+            return instantiated?.withMutability(objectMutability)
+        }
+        return instantiated
     }
+
+    // the constructor takes the decorated values with the mutability of the object it makes
+    private val isInitializationByConstructor: Boolean get() =
+        ((targetObjectExpression as? BoundIdentifierExpression)?.referral as? BoundIdentifierExpression.ReferringVariable)?.variable?.isSelfOfConstructor == true
 
     override val assignedValueUsage: ValueUsage get() = setterInvocation.argumentUsages.singleOrNull()?.takeIf { physicalMembers.isEmpty() } ?: CreateReferenceValueUsage(
         assignmentTargetType,
