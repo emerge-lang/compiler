@@ -1,5 +1,6 @@
 package compiler.binding.basetype
 
+import compiler.ast.type.SlotOwnership
 import compiler.ast.BaseTypeConstructorDeclaration
 import compiler.ast.type.AstAbsoluteTypeReference
 import compiler.ast.type.NamedTypeReference
@@ -55,6 +56,11 @@ class BoundClassConstructor(
     override val parentContext = fileContextWithDeclaredTypeParameters
 
     val classDef: BoundBaseType by lazy(getClassDef)
+
+    /** whether [parameter] initializes a member variable that refers to its object, see [compiler.ast.type.SlotOwnership] */
+    fun initializesReferringMember(parameter: BoundParameter): Boolean = classDef.memberVariables.any {
+        it.isConstructorParameterInitialized && it.name == parameter.name && it.ownership == SlotOwnership.REF
+    }
     private val generatedSourceLocation = entryDeclaration.span.deriveGenerated()
     override val canonicalName: CanonicalElementName.Function by lazy {
         CanonicalElementName.Function(classDef.canonicalName, "\$constructor")

@@ -259,16 +259,20 @@ class BoundInvocationExpression(
             val resultMustBeIsolated = resultMustBeIsolated
             val plainUsages = candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
                 .map { (parameter, argument) ->
+                    val parameterType = parameter.typeAtDeclarationTime
+                        ?.withTypeVariables(candidate.allTypeParameters)
+                        ?.instantiateFreeVariables(chosenOverload!!.unification)
+                    // only what goes into an owned slot becomes part of the result
+                    val isReferred = parameterType?.isReferredInSlot == true || (candidate as? BoundClassConstructor)?.initializesReferringMember(parameter) == true
                     argument to CreateReferenceValueUsage(
-                        parameter.typeAtDeclarationTime
-                            ?.withTypeVariables(candidate.allTypeParameters)
-                            ?.instantiateFreeVariables(chosenOverload!!.unification),
+                        parameterType,
                         parameter.declaration.span,
                         parameter.ownershipAtDeclarationTime,
                         isInvocationArgument = true,
-                        capturesIntoIsolatedGraph = resultMustBeIsolated,
+                        capturesIntoIsolatedGraph = resultMustBeIsolated && !isReferred,
                     )
                 }
+            notIsolatedArgument = plainUsages.firstOrNull { (argument, usage) -> usage.capturesIntoIsolatedGraph && !isIsolatedValue(argument, usage) }?.first
             val usages = checkArgumentsAlongsideMutableOwnObjects(plainUsages, diagnosis)
             derivationOfBorrowedArguments = usages
                 .filter { (_, usage) ->
@@ -276,7 +280,6 @@ class BoundInvocationExpression(
                 }
                 .flatMap { (argument, _) -> argument.ownDerivation }
                 .toSet()
-            notIsolatedArgument = usages.firstOrNull { (argument, usage) -> resultMustBeIsolated && !isIsolatedValue(argument, usage) }?.first
             if (operandUsagesAppliedByCaller) {
                 operandUsages = usages.toMap()
             } else {
@@ -325,6 +328,10 @@ class BoundInvocationExpression(
         val ownVariables = mutableOwnObjects.flatMap { it.ownDerivation }.toSet()
         val ownObjectDescription = describeOwnObjectGraph(ownVariables)
         return usages.map { (argument, usage) ->
+            if (usage.usedAsType?.isReferredInSlot == true) {
+                // it can go into referring slots only
+                return@map argument to usage
+            }
             val isolatingUsage = usage.copy(capturesIntoIsolatedGraph = true)
             val isSameObject = argument.ownDerivation.any { it in ownVariables }
             if (!isSameObject && !isIsolatedValue(argument, isolatingUsage)) {

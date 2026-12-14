@@ -171,6 +171,12 @@ sealed interface BoundTypeReference {
      */
     val mutabilityDenoted: Any get() = mutabilityParameter?.mutabilityDenoted ?: mutability
 
+    /**
+     * As the type of a slot: whether the object in it is referred to rather than owned, see
+     * [compiler.ast.type.SlotOwnership]; e.g. a parameter of type `T` with `T` bound to `ref mut Box`
+     */
+    val isReferredInSlot: Boolean get() = false
+
     /** whether this is the carrier of a concrete mutability, rather than of a mutability parameter, see [mutabilityCarrier] */
     val isMutabilityCarrier: Boolean get() = mutabilityParameter == null && this !is GenericTypeReference && this !is TypeVariable
 

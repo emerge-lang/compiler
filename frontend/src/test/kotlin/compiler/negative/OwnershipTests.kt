@@ -1,7 +1,9 @@
 package compiler.compiler.negative
 
+import compiler.diagnostic.NotIsolatedArgumentDiagnostic
 import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
+import compiler.diagnostic.ValueNotIsolatedDiagnostic
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
@@ -172,6 +174,125 @@ class OwnershipTests : FreeSpec({
                 .shouldFind<ValueNotAssignableDiagnostic> {
                     it.sourceType.toString() shouldBe "read testmodule.Box"
                 }
+        }
+    }
+
+    "isolation is needed only for owned slots" - {
+        val holders = """
+            $box
+            class Owning {
+                var box: mut Box = init
+            }
+            class Referring {
+                ref var box: mut Box = init
+            }
+            class Holder<T> {
+                var value: T = init
+                fn put(self: mut _, v: T) {
+                    set self.value = v
+                }
+            }
+        """.trimIndent()
+
+        "constructing with a shared value for an owned member" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    o: const Owning = Owning(shared)
+                }
+            """.trimIndent())
+                .shouldFind<NotIsolatedArgumentDiagnostic>()
+        }
+
+        "constructing with a shared value for a ref member" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    r: const Referring = Referring(shared)
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "constructing with a shared value for a type parameter bound to a ref one" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    h: own Holder<ref mut Box> = Holder::<ref mut Box>(shared)
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "constructing with a shared value for a type parameter bound to an owned one" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    o: own Holder<mut Box> = Holder(shared)
+                }
+            """.trimIndent())
+                .shouldFind<NotIsolatedArgumentDiagnostic>()
+        }
+
+        "storing a shared value into a ref member of an own object" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    r: own Referring = Referring(Box())
+                    set r.box = shared
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "storing a shared value into an owned member of an own object" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    o: own Owning = Owning(Box())
+                    set o.box = shared
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotIsolatedDiagnostic>()
+        }
+
+        "passing a shared value along with an own object, for a ref slot" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    r: own Holder<ref mut Box> = Holder::<ref mut Box>(Box())
+                    r.put(shared)
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "passing a shared value along with an own object, for an owned slot" {
+            validateModule("""
+                $holders
+                fn test(shared: mut Box) {
+                    o: own Holder<mut Box> = Holder(Box())
+                    o.put(shared)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotIsolatedDiagnostic>()
+        }
+
+        "an array literal of shared values for ref elements" {
+            validateModule("""
+                $box
+                fn test(shared: mut Box) {
+                    a: own Array<ref mut Box> = [shared]
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a referred object can be captured out of an own object" {
+            validateModule("""
+                $holders
+                fn test() -> mut Box {
+                    r: own Referring = Referring(Box())
+                    keep: mut Box = r.box
+                    frozen: const Referring = r
+                    return keep
+                }
+            """.trimIndent()) should haveNoDiagnostics()
         }
     }
 

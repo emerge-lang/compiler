@@ -84,7 +84,7 @@ class BoundMemberVariableReadExpression(
                 physicalMember!!.isDecorated -> instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
                 // a referred object keeps its mutability, whoever reads it; so does one of a type parameter bound to a ref one
                 physicalMember!!.ownership == SlotOwnership.REF -> instantiatedType
-                instantiatedType is BoundTypeArgument && instantiatedType.ownership == SlotOwnership.REF -> instantiatedType
+                instantiatedType is BoundTypeArgument && instantiatedType.isReferredInSlot -> instantiatedType.type
                 // an owned one has no more mutability than the holder it is read through
                 else -> instantiatedType.limitedThrough(BoundTypeReference.mutabilityCarrier(context, valueType))
             }
@@ -117,12 +117,19 @@ class BoundMemberVariableReadExpression(
 
     override val implications: List<BoundExpression.ResultImplication> get() = VariableTypeRefinement.nonNullImplications(this)
 
+    /** whether the member is of a type parameter that is bound to a `ref` type argument, see [compiler.ast.type.SlotOwnership] */
+    private val isReadFromReferringSlot: Boolean get() {
+        val valueType = valueExpression.type ?: return false
+        return physicalMember?.type?.instantiateAllParameters(valueType.inherentTypeBindings)?.isReferredInSlot == true
+    }
+
     override val ownDerivation: Set<BoundVariable> get() {
         if (physicalMember == null) {
             return getterInvocation.ownDerivation
         }
         val holderDerivation = valueExpression.ownDerivation
-        if (holderDerivation.isEmpty() || type?.cannotChangeThrough != false) {
+        // a referred object isn't part of the holder's object graph
+        if (holderDerivation.isEmpty() || type?.cannotChangeThrough != false || physicalMember!!.ownership == SlotOwnership.REF || isReadFromReferringSlot) {
             return emptySet()
         }
         return holderDerivation

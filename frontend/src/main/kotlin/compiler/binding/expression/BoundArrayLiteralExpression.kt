@@ -1,5 +1,6 @@
 package compiler.binding.expression
 
+import compiler.ast.type.SlotOwnership
 import compiler.ast.VariableOwnership
 import compiler.ast.expression.ArrayLiteralExpression
 import compiler.ast.type.AstSpecificTypeArgument
@@ -38,6 +39,7 @@ class BoundArrayLiteralExpression(
 
     private var expectedEvaluationResultType: BoundTypeReference? = null
     private var expectedElementType: BoundTypeReference? = null
+    private var expectedElementsReferred = false
     override var type: BoundTypeReference? = null
         private set
 
@@ -77,7 +79,7 @@ class BoundArrayLiteralExpression(
             arrayType,
             listOf(BoundTypeArgument(
                 context,
-                AstSpecificTypeArgument(TypeVariance.UNSPECIFIED, NamedTypeReference(BoundTypeReference.NAME_REQUESTING_TYPE_INFERENCE)),
+                AstSpecificTypeArgument(TypeVariance.UNSPECIFIED, NamedTypeReference(BoundTypeReference.NAME_REQUESTING_TYPE_INFERENCE), isRef = expectedElementsReferred),
                 TypeVariance.UNSPECIFIED,
                 elementType,
             ))
@@ -86,7 +88,7 @@ class BoundArrayLiteralExpression(
         expectedEvaluationResultType?.let {
             // the new array is own if its elements are isolated; it fits any expected mutability then
             val isolatingUsage = CreateReferenceValueUsage(elementType, elementUsageSpan, VariableOwnership.CAPTURED, capturesIntoIsolatedGraph = true)
-            val notIsolatedElement = elements.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }
+            val notIsolatedElement = elements.takeUnless { expectedElementsReferred }?.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }
             val mutability = when {
                 notIsolatedElement == null -> TypeMutability.OWN
                 it.mutability == TypeMutability.OWN || it.mutability == TypeMutability.IMMUTABLE -> {
@@ -102,7 +104,7 @@ class BoundArrayLiteralExpression(
             elementType,
             elementUsageSpan,
             VariableOwnership.CAPTURED,
-            capturesIntoIsolatedGraph = type?.mutability.let { it == TypeMutability.OWN || it == TypeMutability.IMMUTABLE },
+            capturesIntoIsolatedGraph = !expectedElementsReferred && type?.mutability.let { it == TypeMutability.OWN || it == TypeMutability.IMMUTABLE },
         )
         elements.forEach {
             it.setEvaluationResultUsage(valueUsage)
@@ -141,6 +143,7 @@ class BoundArrayLiteralExpression(
             return
         }
 
+        expectedElementsReferred = type.arguments?.firstOrNull()?.ownership == SlotOwnership.REF
         expectedElementType = type.arguments?.firstOrNull()?.type ?: return
         elements.forEach { it.setExpectedEvaluationResultType(expectedElementType!!, diagnosis) }
     }

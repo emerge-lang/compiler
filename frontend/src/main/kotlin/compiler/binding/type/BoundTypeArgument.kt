@@ -29,6 +29,7 @@ class BoundTypeArgument(
     /** see [SlotOwnership] */
     val ownership: SlotOwnership get() = if ((astNode as? AstSpecificTypeArgument)?.isRef == true) SlotOwnership.REF else SlotOwnership.OWNED
 
+    override val isReferredInSlot get() = ownership == SlotOwnership.REF
     override val isNullable get() = type.isNullable
     override val mutability get() = type.mutability
     override val assignmentMutability get() = type.assignmentMutability

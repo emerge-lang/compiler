@@ -20,6 +20,7 @@ class NullableTypeReference private constructor(
     override val baseTypeOfLowerBound get() = nested.baseTypeOfLowerBound
     override val span get() = nested.span
     override val isNullable = true
+    override val isReferredInSlot get() = nested.isReferredInSlot
     override val isNonNullableNothing = false
     override val isPartiallyUnresolved get()= nested.isPartiallyUnresolved
     override val isErroneous get()= nested.isErroneous

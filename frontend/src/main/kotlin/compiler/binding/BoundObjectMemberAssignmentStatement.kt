@@ -1,5 +1,6 @@
 package compiler.binding
 
+import compiler.ast.type.SlotOwnership
 import compiler.ast.AssignmentStatement
 import compiler.ast.AstFunctionAttribute
 import compiler.ast.VariableOwnership
@@ -133,6 +134,8 @@ class BoundObjectMemberAssignmentStatement(
 
     /** whether the value is stored in an `own` object, so it has to be isolated; see [BoundExpression.ownDerivation] */
     private val storesIntoOwnObject: Boolean get() = physicalMembers.isNotEmpty()
+        && physicalMembers.none { it.ownership == SlotOwnership.REF }
+        && assignmentTargetType?.isReferredInSlot != true
         && targetObjectExpression.ownDerivation.isNotEmpty()
         && targetObjectExpression.type?.holdsOnlyConst() != true
 
