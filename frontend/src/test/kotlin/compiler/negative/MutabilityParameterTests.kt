@@ -196,6 +196,13 @@ class MutabilityParameterTests : FreeSpec({
                 .shouldFind<MutabilityParameterMisuseDiagnostic>()
         }
 
+        "one that doesn't exist, on a type parameter" {
+            validateModule("""
+                fn f<T>(t: ^q T) {}
+            """.trimIndent())
+                .shouldFind<MutabilityParameterMisuseDiagnostic>()
+        }
+
         "with a variance" {
             validateModule("""
                 fn f<in ^m>() {}

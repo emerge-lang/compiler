@@ -87,8 +87,8 @@ mentions a type which may be a token may be one itself. That is decided per inst
   [the trust boundary](#the-trust-boundary).
 
 Rule 3 is what makes this hold. Without it, a token could sit behind a field of type `NonToken` in a class that
-freezes, and stay usable there: a `mut` field read through a `const` reference is `read`
-(`TypeMutability.limitedTo`), and `const` widens to `read`.
+freezes, and stay usable there: a `ref` field keeps its mutability when read through a `const` reference (see
+[freezing.md](freezing.md)), and an owned one freezes along with its holder, which rule 1 forbids for a token.
 
 Subtyping stays one transitive relation: a token class that implements `Iterator<T>` is a subtype of it, `self`
 in `Iterator<T>` may be a token, and nothing needs an exception for the receiver of a call.

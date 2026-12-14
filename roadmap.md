@@ -239,6 +239,17 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     2. with only a getter defined for a virtual property, `set o.v` should report that `v` is readonly, not that "X does not have a member named v".
     3. suppress "does not override anything" if the function signature contains erroneous types
     4. suppress "intersection can be simplified" if any of the intersected types has or contains an erroneous type
+29. freezing and ownership (see [docs/freezing.md](docs/freezing.md)), left for later:
+    * a constructor call doesn't infer `ref` from the type it is assigned to: `h: own Holder<ref mut Box> = Holder(b)`
+      needs `Holder::<ref mut Box>(b)`
+    * a getter returning `T` from a `read` receiver needs a mutability parameter, `fn get<^m>(self: ^m _) -> ^m T`;
+      a `read` receiver could be one implicitly
+    * moving owned elements: `Array.copy` copies references, so shifting the elements of an `ArrayList` shares them
+      for a moment; an intrinsic `Array.move` would keep the array the only owner
+    * `own` values in generic code: `fn mk<T>(capture v: T) -> own Array<T>` can't be written, as a `T` may be shared;
+      an ownership-generic `Array<any T>`, borrowed locals, an isolation block and a freeze checked at runtime were
+      considered
+    * closures: capturing into an own object graph
 
 ## Future features
 

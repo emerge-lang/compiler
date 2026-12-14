@@ -1,5 +1,6 @@
 package compiler.binding.type
 
+import compiler.lexer.IdentifierToken
 import compiler.ast.type.SlotOwnership
 import compiler.InternalCompilerError
 import compiler.ast.type.AstSpecificTypeArgument
@@ -41,6 +42,8 @@ class GenericTypeReference private constructor(
      * [BoundTypeReference.mutabilityParameter]
      */
     override val mutabilityParameter: BoundTypeReference? = null,
+    /** a `^q` written on this reference that doesn't resolve to a mutability parameter; reported by [validate] */
+    private val unresolvedMutabilityParameter: IdentifierToken? = null,
 ) : BoundTypeReference {
     override val context = parameter.context
 
@@ -153,6 +156,9 @@ class GenericTypeReference private constructor(
                 span ?: forUsage.usageLocation,
             ))
             return
+        }
+        unresolvedMutabilityParameter?.let {
+            diagnosis.add(MutabilityParameterMisuseDiagnostic("There is no mutability parameter ^${it.value} here", it.span))
         }
         throughBound(Unit) { effectiveBound.validate(forUsage, diagnosis) }
     }
@@ -420,7 +426,10 @@ class GenericTypeReference private constructor(
         isNarrowed: Boolean = this.isNarrowed,
         typeVariables: Set<BoundTypeParameter> = this.typeVariables,
         mutabilityParameter: BoundTypeReference? = this.mutabilityParameter,
-    ) = GenericTypeReference(parameter, span, givenMutability, isNarrowed, typeVariables, mutabilityParameter)
+        unresolvedMutabilityParameter: IdentifierToken? = this.unresolvedMutabilityParameter,
+    ) = GenericTypeReference(parameter, span, givenMutability, isNarrowed, typeVariables, mutabilityParameter, unresolvedMutabilityParameter)
+
+    fun withUnresolvedMutabilityParameter(name: IdentifierToken) = copy(unresolvedMutabilityParameter = name)
 
     override fun toBackendIr(): IrType = IrGenericTypeReferenceImpl(
         parameter.toBackendIr(),

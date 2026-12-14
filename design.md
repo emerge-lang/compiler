@@ -62,7 +62,7 @@ One statement per line. `;` only used to separate multiple statements on one lin
 * immutable
 * for composite types can be specified granularly: `mutable Array<readonly Foo>`
 
-Those are transitive as in D; see below for variable declaration and aissgnments to variables.
+Those are transitive as in D for what an object owns: a slot (a member variable or a type argument) owns its object unless it is declared `ref`, and an owned object is read with no more mutability than its holder and freezes along with it. `own` and mutability parameters (`^m`) are described in [docs/freezing.md](docs/freezing.md). See below for variable declaration and aissgnments to variables.
 
 Values of modified Types can be converterted to an other type according to this table. The letfomst column shows the source type, the headings show the target type.
 
