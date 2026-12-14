@@ -90,7 +90,7 @@ export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key,
         return null
     }
 
-    export override fn asRange(capture self) -> mut HashMapRange<Key, Value> = HashMapRange(self)
+    export override fn asRange(capture self) -> own HashMapRange<Key, Value> = HashMapRange(self)
 
     export override get fn size(self) -> UWord = self._size
     

@@ -77,19 +77,21 @@ class CastErrors : FreeSpec({
             .shouldHaveNoDiagnostics()
     }
 
-    "type arguments cannot be mut or const, objects don't know the mutability of the references they hold" - {
+    "owned type arguments can be of any mutability, the runtime knows it and what they hold freezes along with them" {
+        validateModule("""
+            $declarations
+            fn a(x: read Any) -> Array<mut Foo> = x as Array<mut Foo>
+            fn d(x: Array<out Foo>) -> Array<const Bar> = x as Array<const Bar>
+            fn r(x: read Any) -> Array<ref const Foo> = x as Array<ref const Foo>
+        """.trimIndent())
+            .shouldHaveNoDiagnostics()
+    }
+
+    "ref type arguments cannot be mut, objects don't know whether they own what they hold" - {
         "mut" {
             validateModule("""
                 $declarations
-                fn a(x: read Any) -> Array<mut Foo> = x as Array<mut Foo>
-            """.trimIndent())
-                .shouldFind<TypeArgumentMutabilityNotCheckableDiagnostic>()
-        }
-
-        "const" {
-            validateModule("""
-                $declarations
-                fn d(x: Array<out Foo>) -> Array<const Bar> = x as Array<const Bar>
+                fn a(x: read Any) -> Array<ref mut Foo> = x as Array<ref mut Foo>
             """.trimIndent())
                 .shouldFind<TypeArgumentMutabilityNotCheckableDiagnostic>()
         }
@@ -97,7 +99,7 @@ class CastErrors : FreeSpec({
         "deeper down" {
             validateModule("""
                 $declarations
-                fn e(x: read Any) -> Array<Array<mut Foo>> = x as Array<Array<mut Foo>>
+                fn e(x: read Any) -> Array<Array<ref mut Foo>> = x as Array<Array<ref mut Foo>>
             """.trimIndent())
                 .shouldFind<TypeArgumentMutabilityNotCheckableDiagnostic>()
         }
@@ -105,7 +107,7 @@ class CastErrors : FreeSpec({
         "in a type check" {
             validateModule("""
                 $declarations
-                fn f(x: read Any) -> Bool = x is Array<mut Foo>
+                fn f(x: read Any) -> Bool = x is Array<ref mut Foo>
             """.trimIndent())
                 .shouldFind<TypeArgumentMutabilityNotCheckableDiagnostic>()
         }

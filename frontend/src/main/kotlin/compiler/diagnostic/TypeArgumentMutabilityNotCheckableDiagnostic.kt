@@ -9,6 +9,6 @@ class TypeArgumentMutabilityNotCheckableDiagnostic(
     span: Span,
 ) : Diagnostic(
     Severity.ERROR,
-    "The type argument $typeArgument cannot be checked: objects don't know the mutability of the references they hold. A type check or cast can only give read type arguments.",
+    "The type argument $typeArgument cannot be checked: objects don't know whether they own or refer to what they hold, and what they own may have been frozen along with them. A type check or cast can only give ref type arguments that are read or const.",
     span,
 )

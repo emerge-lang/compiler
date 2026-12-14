@@ -20,19 +20,19 @@ fn lit<T>(capture a: T, capture b: T) -> mut Array<T> = [a, b]
 class GenHolder<T> {
     v: T = init
 
-    fn arr(self) -> mut Array<T> = Array.new::<T>(2, self.v)
+    fn arr<^m>(self: ^m _) -> mut Array<^m T> = Array.new::<^m T>(2, self.v)
 }
 
 fn holderOf<T>(capture v: T) -> mut GenHolder<T> = GenHolder(v)
 
 interface Maker<R> {
-    fn make(self) -> Array<R>
+    fn make<^m>(self: ^m _) -> Array<^m R>
 }
 
 class M<U> : Maker<U> {
     seed: U = init
 
-    override fn make(self) -> Array<U> = Array.new::<U>(2, self.seed)
+    override fn make<^m>(self: ^m _) -> Array<^m U> = Array.new::<^m U>(2, self.seed)
 }
 
 fn viaMaker(borrow maker: read Maker<S32>) -> S32 {

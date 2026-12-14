@@ -879,7 +879,7 @@ export class Array<Element> : Iterable<Element> {
         }
     }
 
-    export override fn asRange<^m>(capture self: ^m _) -> mut ArrayRange<^m, Element> = ArrayRange(self)
+    export override fn asRange<^m>(capture self: ^m _) -> own ArrayRange<^m, Element> = ArrayRange(self)
     
     // TODO: equals. Due to lack of a Any::equals (and its good that this isn't present!!)
     // this needs the equals fn as a parameter. The signature would be

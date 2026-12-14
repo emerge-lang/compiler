@@ -195,13 +195,13 @@ fn varianceTests(stdout: mut PrintStream) {
     stdout.println("-- copy")
     copyInts: Array<S32> = [7, 8, 9]
     copyAny: mut Array<Any> = Array.new::<Any>(3, 0 as S32)
-    Array.copy::<S32>(copyInts, 0, copyAny, 0, 3)
+    Array.copy::<read, S32>(copyInts, 0, copyAny, 0, 3)
     stdout.println((copyAny[0] as S32).toString())
     stdout.println((copyAny[2] as S32).toString())
 
     nullableSource: Array<S32?> = [100, null, 300]
     nullableDest: mut Array<S32?> = Array.new::<S32?>(3, null)
-    Array.copy::<S32?>(nullableSource, 0, nullableDest, 0, 3)
+    Array.copy::<read, S32?>(nullableSource, 0, nullableDest, 0, 3)
     stdout.println(nullableDest[0]!!.toString())
     if isNull(nullableDest[1]) {
         stdout.println("null")

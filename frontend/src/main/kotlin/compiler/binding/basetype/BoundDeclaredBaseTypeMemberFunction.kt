@@ -191,6 +191,35 @@ class BoundDeclaredBaseTypeMemberFunction(
         return supertypeBindings.mergedWith(TypeUnification.forSubstitution(overriddenParameters, ownArguments)) { _, state, _, _ -> state }
     }
 
+    private fun validateTypeParametersAgainst(overridden: InheritedBoundMemberFunction, overriddenBindings: TypeUnification, diagnosis: Diagnosis) {
+        if (declaredTypeParameters.isEmpty()) {
+            return
+        }
+        if (declaredTypeParameters.size != overridden.declaredTypeParameters.size) {
+            diagnosis.add(OverrideTypeParametersMismatchDiagnostic(
+                "This override declares ${declaredTypeParameters.size} type parameters, the overridden function ${overridden.declaredTypeParameters.size}",
+                declaredTypeParameters.first().astNode.name.span,
+            ))
+            return
+        }
+        for ((own, inherited) in declaredTypeParameters.zip(overridden.declaredTypeParameters)) {
+            if (own.isMutabilityParameter != inherited.isMutabilityParameter) {
+                diagnosis.add(OverrideTypeParametersMismatchDiagnostic(
+                    "${own.name} is ${if (own.isMutabilityParameter) "" else "not "}a mutability parameter, ${inherited.name} on the overridden function is${if (inherited.isMutabilityParameter) "" else " not"}",
+                    own.astNode.name.span,
+                ))
+                continue
+            }
+            val span = own.astNode.bound?.span ?: own.astNode.name.span
+            inherited.bound.instantiateAllParameters(overriddenBindings).evaluateAssignabilityTo(own.bound, span)?.let { narrowing ->
+                diagnosis.add(OverrideTypeParametersMismatchDiagnostic(
+                    "The bound of ${own.name} must take everything the bound on the overridden function does: ${narrowing.message}",
+                    span,
+                ))
+            }
+        }
+    }
+
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
             super.semanticAnalysisPhase2(diagnosis)
@@ -233,6 +262,7 @@ class BoundDeclaredBaseTypeMemberFunction(
                 }
 
                 val overriddenBindings = withOwnTypeParametersFor(inheritedFn, inheritedFn.supertypeAsDeclared.inherentTypeBindings)
+                validateTypeParametersAgainst(inheritedFn, overriddenBindings, diagnosis)
                 val declaredReceiverType = this.receiverType
                 val superReceiverType = inheritedFn.receiverType?.instantiateAllParameters(overriddenBindings)
                 if (declaredReceiverType != null && superReceiverType != null) {

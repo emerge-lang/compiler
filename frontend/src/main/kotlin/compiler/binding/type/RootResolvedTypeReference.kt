@@ -181,12 +181,14 @@ class RootResolvedTypeReference private constructor(
                 || (argument.ownership == SlotOwnership.OWNED && !argument.type.isOrIntersectsGenericTypeReference && argument.type.withMutability(TypeMutability.READONLY).cannotChangeThrough)
         }
 
+    // the runtime knows the mutability of a type argument, not whether the object owns what it holds; what it owns is
+    // read through it with no more mutability than it has, what it refers to keeps the mutability of the type argument
     override fun firstTypeArgumentNotCheckableAtRuntime(): BoundTypeReference? = (arguments ?: emptyList()).asSequence()
         .filter { it.variance != TypeVariance.IN && it.astNode !is AstWildcardTypeArgument }
-        .map { it.type }
-        .firstNotNullOfOrNull { argumentType ->
+        .firstNotNullOfOrNull { argument ->
+            val argumentType = argument.type
             val nonNullable = (argumentType as? NullableTypeReference)?.nested ?: argumentType
-            val itselfIsCheckable = nonNullable !is RootResolvedTypeReference || nonNullable.baseType.isConst || nonNullable.mutability == TypeMutability.READONLY
+            val itselfIsCheckable = argument.ownership == SlotOwnership.OWNED || nonNullable !is RootResolvedTypeReference || nonNullable.baseType.isConst || nonNullable.mutability == TypeMutability.READONLY || nonNullable.mutability == TypeMutability.IMMUTABLE
             if (itselfIsCheckable) argumentType.firstTypeArgumentNotCheckableAtRuntime() else argumentType
         }
 

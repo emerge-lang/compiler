@@ -16,13 +16,13 @@ class S8Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> S8Box = identityCopy(self)
+    export override fn copy(self) -> S8Box = identityCopy(self)
 }
 
 // holds an array when it is referenced as one of the supertypes of Array, e.g. Any or Iterable.
 // It is a token class as the array may hold tokens.
 token class ArrayBox {
-    value: Array<out Any?> = init
+    ref value: Array<out Any?> = init
 }
 
 class U8Box : Hashable & Printable & Copyable {
@@ -36,7 +36,7 @@ class U8Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> U8Box = identityCopy(self)
+    export override fn copy(self) -> U8Box = identityCopy(self)
 }
 
 class S16Box : Hashable & Printable & Copyable {
@@ -50,7 +50,7 @@ class S16Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> S16Box = identityCopy(self)
+    export override fn copy(self) -> S16Box = identityCopy(self)
 }
 
 class U16Box : Hashable & Printable & Copyable {
@@ -64,7 +64,7 @@ class U16Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> U16Box = identityCopy(self)
+    export override fn copy(self) -> U16Box = identityCopy(self)
 }
 
 class S32Box : Hashable & Printable & Copyable {
@@ -78,7 +78,7 @@ class S32Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> S32Box = identityCopy(self)
+    export override fn copy(self) -> S32Box = identityCopy(self)
 }
 
 class U32Box : Hashable & Printable & Copyable {
@@ -92,7 +92,7 @@ class U32Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> U32Box = identityCopy(self)
+    export override fn copy(self) -> U32Box = identityCopy(self)
 }
 
 class S64Box : Hashable & Printable & Copyable {
@@ -106,7 +106,7 @@ class S64Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> S64Box = identityCopy(self)
+    export override fn copy(self) -> S64Box = identityCopy(self)
 }
 
 class U64Box : Hashable & Printable & Copyable {
@@ -120,7 +120,7 @@ class U64Box : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> U64Box = identityCopy(self)
+    export override fn copy(self) -> U64Box = identityCopy(self)
 }
 
 class F32Box {
@@ -142,7 +142,7 @@ class SWordBox : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> SWordBox = identityCopy(self)
+    export override fn copy(self) -> SWordBox = identityCopy(self)
 }
 
 class UWordBox : Hashable & Printable & Copyable {
@@ -156,7 +156,7 @@ class UWordBox : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> UWordBox = identityCopy(self)
+    export override fn copy(self) -> UWordBox = identityCopy(self)
 }
 
 class BoolBox : Hashable & Printable & Copyable {
@@ -170,7 +170,7 @@ class BoolBox : Hashable & Printable & Copyable {
         self.value.printTo(stream)
     }
 
-    export override fn copy<_>(self) -> BoolBox = identityCopy(self)
+    export override fn copy(self) -> BoolBox = identityCopy(self)
 }
 
 class ReflectionBaseTypeBox {

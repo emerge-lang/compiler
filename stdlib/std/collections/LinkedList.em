@@ -5,7 +5,8 @@ import emerge.core.safemath.{plusModulo}
 
 export class LinkedList<Element> : List<Element> {
     private var head: mut Node<Element>? = null
-    private var tail: mut Node<Element>? = null
+    // the last node of the chain that starts at head
+    ref private var tail: mut Node<Element>? = null
     private var _size: UWord = 0
     private var version: UWord = 0
 
@@ -124,7 +125,7 @@ export class LinkedList<Element> : List<Element> {
         return nodeToRemove.value
     }
 
-    export override fn asRange<^m>(capture self: ^m _) -> mut SizedRange<^m Element> {
+    export override fn asRange<^m>(capture self: ^m _) -> own SizedRange<^m Element> {
         return LinkedListRange(self)
     }
 

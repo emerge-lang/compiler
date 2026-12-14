@@ -73,7 +73,7 @@ export class ArrayList<X : Any> : List<X> {
         return self.storage.getOrPanic(index) ?: panic("null value shouldn't be present!")
     }
 
-    export override fn asRange<^m>(capture self: ^m _) -> mut SizedRange<^m X> & RandomAccessRange<^m X> & BidirectionalRange<^m X> = ArrayListRange(self)
+    export override fn asRange<^m>(capture self: ^m _) -> own SizedRange<^m X> & RandomAccessRange<^m X> & BidirectionalRange<^m X> = ArrayListRange(self)
 
     // the array holds the same elements as this list, so it is only own if they are const; see copyToArrayOfConst
     export fn copyToArray<^m>(self: ^m _) -> mut Array<^m X> {

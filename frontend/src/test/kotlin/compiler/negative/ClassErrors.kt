@@ -16,6 +16,7 @@ import compiler.diagnostic.IllegalSupertypeDiagnostic
 import compiler.diagnostic.ImmediateVariantTypeArgumentOnSupertypeDiagnostic
 import compiler.diagnostic.ImmediateWildcardTypeArgumentOnSupertypeDiagnostic
 import compiler.diagnostic.IncompatibleReturnTypeOnOverrideDiagnostic
+import compiler.diagnostic.OverrideTypeParametersMismatchDiagnostic
 import compiler.diagnostic.MissingFunctionBodyDiagnostic
 import compiler.diagnostic.MultipleClassConstructorsDiagnostic
 import compiler.diagnostic.MutabilityOnSupertypeDiagnostic
@@ -1194,6 +1195,69 @@ class ClassErrors : FreeSpec({
                 }
             """.trimIndent())
                 .shouldFind<IncompatibleReturnTypeOnOverrideDiagnostic>()
+        }
+
+        "with type parameters of its own" - {
+            "matched by position" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self, t: T) -> T
+                    }
+                    class C : I {
+                        override fn m<U>(self, t: U) -> U = t
+                    }
+                """.trimIndent()) should haveNoDiagnostics()
+            }
+
+            "a different number" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self, t: T) -> T
+                    }
+                    class C : I {
+                        override fn m<U, V>(self, t: U) -> U = t
+                    }
+                """.trimIndent())
+                    .shouldFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+            }
+
+            "a narrower bound" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self, t: T) -> T
+                    }
+                    class C : I {
+                        override fn m<U : S32>(self, t: U) -> U = t
+                    }
+                """.trimIndent())
+                    .shouldFind<OverrideTypeParametersMismatchDiagnostic>()
+            }
+
+            "a mutability parameter for a type parameter" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self) -> UWord
+                    }
+                    class C : I {
+                        override fn m<^n>(self: ^n _) -> UWord = 0
+                    }
+                """.trimIndent())
+                    .shouldFind<OverrideTypeParametersMismatchDiagnostic>()
+            }
+
+            "none, for a mutability parameter" {
+                validateModule("""
+                    class Box {
+                        var n: S32 = 0
+                    }
+                    interface I {
+                        fn m<^m>(self: ^m _) -> ^m Box
+                    }
+                    class C : I {
+                        override fn m(self) -> own Box = Box()
+                    }
+                """.trimIndent()) should haveNoDiagnostics()
+            }
         }
     }
 })
