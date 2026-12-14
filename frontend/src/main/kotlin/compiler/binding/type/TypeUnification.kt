@@ -1,5 +1,6 @@
 package compiler.binding.type
 
+import compiler.ast.type.NamedTypeReference
 import compiler.ast.type.SlotOwnership
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.TypeMutability
@@ -224,8 +225,26 @@ class TypeUnification private constructor(
      */
     fun binds(parameter: BoundTypeParameter): Boolean = parameter in variableStates
 
+    /**
+     * @return `this`, with [parameters] taking an [ErroneousType] as their final value: a constraint on them failed
+     * and was reported, so whatever else they would be inferred to, e.g. their bound, would only lead to more
+     * errors about the same mistake
+     */
+    fun plusErroneous(parameters: Collection<BoundTypeParameter>): TypeUnification {
+        if (parameters.none { it in variableStates }) {
+            return this
+        }
+        return TypeUnification(
+            variableStates.mapValues { (parameter, state) -> if (parameter in parameters) state.copy(isErroneous = true) else state },
+            diagnostics,
+        )
+    }
+
     fun getFinalValueFor(parameter: BoundTypeParameter): BoundTypeReference {
         val state = variableStates[parameter] ?: return instantiateUnbound(parameter)
+        if (state.isErroneous) {
+            return ErroneousType(parameter.context, NamedTypeReference(parameter.astNode.name), null, emptyList())
+        }
 
         val raw = state.lowerBound.takeUnless { it.isNonNullableNothing }
             ?.let { lowerBound -> if (state.lowerBoundIsOnlyOwnValues) lowerBound.withMutability(state.mutabilityForOwnValues) else lowerBound }
@@ -460,6 +479,8 @@ class TypeUnification private constructor(
         val lowerBound: BoundTypeReference,
         val isExact: Boolean,
         val isCapturable: Boolean = false,
+        /** see [plusErroneous] */
+        val isErroneous: Boolean = false,
     ) {
         /**
          * Whether only `own` values were given for this variable. `own` is a promise about a single reference,

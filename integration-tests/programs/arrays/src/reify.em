@@ -70,7 +70,7 @@ fn reifyTests(stdout: mut PrintStream) {
     someInts = mk::<S32?>(7 as S32)
     stdout.println(someInts[2]!!.toString())
 
-    nestedBytes = mk::<Array<S8>>([1 as S8, 2 as S8])
+    nestedBytes = mk::<Array<S8>>([1, 2])
     stdout.println(nestedBytes[0][1].toString())
     stdout.println(nestedBytes.size.toString())
 
@@ -82,7 +82,7 @@ fn reifyTests(stdout: mut PrintStream) {
     stdout.println(sumS32(lit(5 as S32, 6 as S32)).toString())
     litMaybe = lit::<S32?>(null, 8 as S32)
     stdout.println(litMaybe[1]!!.toString())
-    litBytes = lit::<Array<S8>>([1 as S8, 2 as S8], [1 as S8, 2 as S8])
+    litBytes = lit::<Array<S8>>([1, 2], [1, 2])
     stdout.println(litBytes[1][0].toString())
     litTagged = lit(Tagged("a"), Tagged("b"))
     litTagged[1].printTo(stdout)

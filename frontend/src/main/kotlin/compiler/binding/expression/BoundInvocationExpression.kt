@@ -220,7 +220,7 @@ class BoundInvocationExpression(
                     .zip(valueArguments)
                     .forEach { (parameter, argument) ->
                         parameter.typeAtDeclarationTime?.let { paramType ->
-                            argument.setExpectedEvaluationResultType(paramType, diagnosis)
+                            argument.setExpectedEvaluationResultType(withExplicitTypeArguments(paramType, singleOption), diagnosis)
                         }
                     }
             } else if (availableOverloads != null) {
@@ -289,6 +289,17 @@ class BoundInvocationExpression(
     }
 
     private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
+
+    /**
+     * @return [type] with the explicit [typeArguments] in the place of the type parameters of [candidate] they are for;
+     * the other type parameters stay. So that `mk::<Array<S8>>([1, 2])` gives the literal the expected type `Array<S8>`.
+     */
+    private fun withExplicitTypeArguments(type: BoundTypeReference, candidate: BoundFunction): BoundTypeReference {
+        val arguments = typeArguments?.takeIf { it.size == candidate.declaredTypeParameters.size } ?: return type
+        return type
+            .withTypeVariables(candidate.declaredTypeParameters)
+            .instantiateFreeVariables(TypeUnification.forSubstitution(candidate.declaredTypeParameters, arguments))
+    }
 
     /**
      * What a function gives back from the type arguments of its receiver has no more mutability than the receiver it
@@ -605,6 +616,13 @@ class BoundInvocationExpression(
                             }
                         }
                         unificationAfterParameter
+                    }
+                    .let { unificationAfterParameters ->
+                        // what a mismatched argument would have told about a variable is missing; see plusErroneous
+                        val variablesOfErroneousParameters = indicesOfErroneousParameters.flatMap { index ->
+                            candidateFn.allTypeParameters.filter { rightSideTypes[index].mentionsTypeVariable(it) }
+                        }
+                        unificationAfterParameters.plusErroneous(variablesOfErroneousParameters)
                     }
                 val unificationAfterExpectedType = expectedEvaluationResultType
                     ?.let { expectedType ->

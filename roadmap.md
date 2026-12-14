@@ -246,12 +246,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       a `read` receiver could be one implicitly
     * moving owned elements: `Array.copy` copies references, so shifting the elements of an `ArrayList` shares them
       for a moment; an intrinsic `Array.move` would keep the array the only owner
-    * an `own T` argument that isn't own is reported twice where the call has an expected type:
-      `boxes: own Array<mut Box> = repeat(shared)` with `fn repeat<T>(capture v: own T) -> own Array<T>` and
-      `shared: mut Box` gives "cannot assign a mut value to a own reference" on the argument, and also "cannot assign
-      a possibly null value to a non-null reference ... Found: read Any?" on the call, from the inference that failed
-    * an array literal as an argument typed `own T` doesn't get its element type from an explicit type argument:
-      `repeat::<Array<S8>>([1, 2])` reports `S32 is not a subtype of S8`
     * closures: capturing into an own object graph
 
 ## Future features

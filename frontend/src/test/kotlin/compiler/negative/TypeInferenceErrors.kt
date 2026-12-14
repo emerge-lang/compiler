@@ -1,9 +1,13 @@
 package compiler.compiler.negative
 
+import compiler.diagnostic.Diagnostic
 import compiler.diagnostic.ExplicitInferTypeWithArgumentsDiagnostic
 import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.TypeDeductionErrorDiagnostic
+import compiler.diagnostic.ValueNotAssignableDiagnostic
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.shouldBe
 
 class TypeInferenceErrors : FreeSpec({
     "cyclic inference in functions" {
@@ -101,6 +105,64 @@ class TypeInferenceErrors : FreeSpec({
             validateModule(declarations + "\n" + """
                 fn f(a: Box<in A & E>, b: Box<in C?>) {
                     takeTwo(a, b)
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+    }
+
+    "a variable an argument doesn't fit leads to no further errors" - {
+        val box = """
+            class Box {
+                var v: S32 = 0
+            }
+        """.trimIndent()
+
+        "for an own T" {
+            val (_, diagnostics) = validateModule("""
+                $box
+                fn repeat<T>(capture v: own T) -> own Array<T> = Array.new::<T>(3, v)
+                fn test(shared: mut Box) {
+                    boxes: own Array<mut Box> = repeat(shared)
+                }
+            """.trimIndent())
+            diagnostics.filter { it.severity >= Diagnostic.Severity.ERROR }.shouldHaveSize(1)
+            diagnostics.shouldFind<ValueNotAssignableDiagnostic> {
+                it.sourceType.toString() shouldBe "mut testmodule.Box"
+            }
+        }
+
+        "for a type argument" {
+            val (_, diagnostics) = validateModule("""
+                $box
+                class Holder<T> {
+                    value: T = init
+                }
+                fn unwrap<T>(h: read Holder<T>) -> read T = h.value
+                fn test() {
+                    x: read Box = unwrap("not a holder")
+                }
+            """.trimIndent())
+            diagnostics.filter { it.severity >= Diagnostic.Severity.ERROR }.shouldHaveSize(1)
+        }
+    }
+
+    "explicit type arguments give the arguments their expected types" - {
+        "a numeric literal" {
+            validateModule("""
+                fn id<T>(v: T) -> T = v
+                fn test() {
+                    x: S8 = id::<S8>(1)
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "the numeric literals in an array literal" {
+            validateModule("""
+                fn repeat<T>(capture v: own T) -> own Array<T> = Array.new::<T>(3, v)
+                fn test() {
+                    a: own Array<Array<S8>> = repeat::<Array<S8>>([1, 2])
                 }
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
