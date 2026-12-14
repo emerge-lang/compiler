@@ -99,6 +99,12 @@ class BoundUnionTypeReference private constructor(
         return mapComponents { it.limitedAsTypeArgument(limitToMutability) }
     }
 
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = components.all { it.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead) }
+    override fun holdsOnlyConst() = components.all { it.holdsOnlyConst() }
+    override fun isTokenByBaseType() = components.all { it.isTokenByBaseType() }
+    override val cannotChangeThrough get() = components.all { it.cannotChangeThrough }
+    override fun firstTypeArgumentNotCheckableAtRuntime() = components.firstNotNullOfOrNull { it.firstTypeArgumentNotCheckableAtRuntime() }
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when (nullability) {
             TypeReference.Nullability.UNSPECIFIED -> this

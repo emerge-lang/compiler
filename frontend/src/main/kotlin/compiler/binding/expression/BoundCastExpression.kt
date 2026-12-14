@@ -24,7 +24,6 @@ import compiler.binding.type.ErroneousType
 import compiler.binding.type.NullableTypeReference
 import compiler.binding.type.StaticTypeCheckResult
 import compiler.binding.type.TypeUseSite
-import compiler.binding.type.firstTypeArgumentNotCheckableAtRuntime
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
 import compiler.diagnostic.TypeArgumentMutabilityNotCheckableDiagnostic

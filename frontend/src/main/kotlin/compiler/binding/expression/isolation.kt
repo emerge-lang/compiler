@@ -4,9 +4,6 @@ import compiler.ast.VariableOwnership
 import compiler.ast.type.TypeMutability
 import compiler.binding.BoundVariable
 import compiler.binding.type.BoundTypeReference
-import compiler.binding.type.holdsOnlyConst
-import compiler.binding.type.isDeeplyConst
-import compiler.binding.type.isTokenByBaseType
 
 /**
  * Whether [value], used as described by [usage], can become part of an `own` object graph without that graph
@@ -45,7 +42,7 @@ internal fun escapesOwnObjectGraph(derivation: Set<BoundVariable>, usage: ValueU
     if (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph) {
         return false
     }
-    if (usage is ReturnValueFromFunctionUsage && derivation.all { it.ownershipAtDeclarationTime == VariableOwnership.CAPTURED }) {
+    if (usage.leavesFunction && derivation.all { it.ownershipAtDeclarationTime == VariableOwnership.CAPTURED }) {
         return false
     }
     return true

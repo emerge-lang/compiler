@@ -240,6 +240,8 @@ class BoundTypeArgument(
         )
     }
 
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = type.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead)
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return BoundTypeArgument(
             context,

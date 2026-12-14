@@ -84,10 +84,14 @@ abstract class BoundAssignmentStatement<AstTarget : Expression>(
 
     final override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
+            assignmentTargetSemanticAnalysisPhase3(diagnosis)
             toAssignExpression.semanticAnalysisPhase3(diagnosis)
             additionalSemanticAnalysisPhase3(diagnosis)
         }
     }
+
+    /** for the parts of the target that are evaluated before the value; their effects precede those of the value */
+    protected open fun assignmentTargetSemanticAnalysisPhase3(diagnosis: Diagnosis) {}
 
     protected abstract fun additionalSemanticAnalysisPhase3(diagnosis: Diagnosis)
 

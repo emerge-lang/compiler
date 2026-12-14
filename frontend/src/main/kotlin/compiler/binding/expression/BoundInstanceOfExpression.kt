@@ -24,7 +24,6 @@ import compiler.binding.type.NullableTypeReference
 import compiler.binding.type.IrSimpleTypeImpl
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.binding.type.TypeUseSite
-import compiler.binding.type.firstTypeArgumentNotCheckableAtRuntime
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
 import compiler.diagnostic.TypeArgumentMutabilityNotCheckableDiagnostic

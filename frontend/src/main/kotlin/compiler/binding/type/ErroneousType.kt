@@ -96,6 +96,11 @@ class ErroneousType(
         )
     }
 
+    // nothing to report beyond the error that made this type erroneous
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = true
+    override fun holdsOnlyConst() = true
+    override val cannotChangeThrough get() = true
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return ErroneousType(
             context,

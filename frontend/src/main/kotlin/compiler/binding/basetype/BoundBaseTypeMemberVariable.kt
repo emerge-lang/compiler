@@ -30,7 +30,6 @@ import compiler.binding.SeanHelper
 import compiler.binding.context.CTContext
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.TypeUseSite
-import compiler.binding.type.isDeeplyConst
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.MissingTokenModifierDiagnostic
 import compiler.diagnostic.missingTokenModifier

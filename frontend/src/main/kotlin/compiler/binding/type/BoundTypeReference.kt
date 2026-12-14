@@ -156,6 +156,43 @@ sealed interface BoundTypeReference {
     fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference
 
     /**
+     * Whether every value of this type is `const`, and so is everything reachable from it through its type arguments.
+     * A type parameter is if its bound is.
+     * @param mayBeRead whether this type itself may also be `read`
+     * @param typeArgumentsMayBeRead whether a type argument may also be `read`
+     */
+    fun isDeeplyConst(mayBeRead: Boolean = false, typeArgumentsMayBeRead: Boolean = false): Boolean = false
+
+    /**
+     * Whether an object of this type can hold nothing but `const` values, so that nothing that is not `const` can flow
+     * into it: objects of const classes, and arrays of elements that are const throughout.
+     */
+    fun holdsOnlyConst(): Boolean = false
+
+    /**
+     * Whether values of this type may be tokens by their base types alone, whatever the type arguments are. Tokens are
+     * never frozen, so what they consist of needn't be isolated. A type that may only be a token because of a type
+     * argument, e.g. `Box<T>`, is not: `T` may well be bound to something that is no token.
+     */
+    fun isTokenByBaseType(): Boolean = false
+
+    /**
+     * Whether nothing can be changed through a reference of this type, whatever it is instantiated with: it is `read` or
+     * `const`, and so is what its type arguments let reach, except for `in` type arguments, through which nothing can be
+     * read. Through a `read Array<mut Box>`, the boxes can be changed.
+     */
+    val cannotChangeThrough: Boolean get() = false
+
+    /**
+     * Objects don't know the mutability of the references they hold, so a check at runtime cannot tell an
+     * `Array<mut Foo>` from an `Array<read Foo>`: a type check or cast can only produce `read` type arguments, or ones
+     * of const classes, which are `const` anyway.
+     * @return the first type argument of this type, at any depth, that is neither; a type parameter is left to the
+     * check at runtime, and nothing is read through an `in` type argument
+     */
+    fun firstTypeArgumentNotCheckableAtRuntime(): BoundTypeReference? = null
+
+    /**
      * @return this type, with what is reachable through its type arguments limited to [limitToMutability] as well (see
      * [limitedAsTypeArgument]): through a `read` reference, nothing at all can be changed. The mutability of this type
      * itself stays as it is.

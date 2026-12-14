@@ -22,7 +22,6 @@ import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.impurity.ReassignmentBeyondBoundary
 import compiler.binding.misc_ir.*
 import compiler.binding.type.BoundTypeReference
-import compiler.binding.type.holdsOnlyConst
 import compiler.binding.type.instantiateAllParametersForWriting
 import compiler.diagnostic.*
 import compiler.diagnostic.Diagnosis.Companion.doWithTransformedFindings
@@ -57,8 +56,9 @@ class BoundObjectMemberAssignmentStatement(
         operandUsagesAppliedByCaller = true,
     )
 
-    // toAssignExpression is derived from targetObjectExpression
-    private val _modifiedContext = MutableExecutionScopedCTContext.deriveFrom(toAssignExpression.modifiedContext)
+    // the setter invocation is evaluated after toAssignExpression, which is derived from targetObjectExpression; what
+    // calling the setter does is tracked there
+    private val _modifiedContext = MutableExecutionScopedCTContext.deriveFrom(setterInvocation.modifiedContext)
 
     /** for [nullSafeAccess]: where the target object evaluated to null, so neither the value is evaluated nor the assignment happens */
     private val contextWhenTargetObjectNull = nullSafeAccess?.let { MutableExecutionScopedCTContext.deriveFrom(targetObjectExpression.modifiedContext) }
@@ -234,8 +234,11 @@ class BoundObjectMemberAssignmentStatement(
 
     private var initializationStateBefore: VariableInitialization.State? = null
 
-    override fun additionalSemanticAnalysisPhase3(diagnosis: Diagnosis) {
+    override fun assignmentTargetSemanticAnalysisPhase3(diagnosis: Diagnosis) {
         targetObjectExpression.semanticAnalysisPhase3(diagnosis)
+    }
+
+    override fun additionalSemanticAnalysisPhase3(diagnosis: Diagnosis) {
 
         targetObjectExpression.type?.let { memberOwnerType ->
             if (initializationStateBefore != VariableInitialization.State.NOT_INITIALIZED && !memberOwnerType.mutability.isMutable) {

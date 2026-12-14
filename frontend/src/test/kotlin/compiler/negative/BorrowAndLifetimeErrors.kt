@@ -888,6 +888,26 @@ class BorrowAndLifetimeErrors : FreeSpec({
                 }
         }
 
+        "in the object of a member assignment, then in the value" {
+            validateModule("""
+                class Test {
+                    m: S32 = 0
+                }
+                class Holder {
+                    var n: S32 = 0
+                }
+                fn keep(p: mut Test) -> mut Holder = Holder()
+                fn peek(borrow p: read Test) -> S32 = p.m
+                fn test() {
+                    v: own Test = Test()
+                    set keep(v).n = peek(v)
+                }
+            """.trimIndent())
+                .shouldFind<VariableUsedAfterLifetimeDiagnostic> {
+                    it.variable.name.value shouldBe "v"
+                }
+        }
+
         "in the value written to a virtual member" {
             validateModule("""
                 class Test {

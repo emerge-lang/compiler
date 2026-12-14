@@ -5,7 +5,6 @@ import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.binding.context.SoftwareContext
 import compiler.binding.type.BoundTypeReference
-import compiler.binding.type.cannotChangeThrough
 import compiler.lexer.Span
 
 /**
@@ -74,7 +73,13 @@ interface ValueUsage {
      */
     val isHarmlessReadReference: Boolean get() = isUsedAsReadReference && usedAsType?.cannotChangeThrough != false
 
-    val freezes: Boolean get() = createsReference && usedWithMutabilityForAliasing == TypeMutability.IMMUTABLE && this !is DeriveFromAndThenValueUsage
+    val freezes: Boolean get() = createsReference && usedWithMutabilityForAliasing == TypeMutability.IMMUTABLE
+
+    /**
+     * Whether the value leaves the function that is being executed: then a part of an `own` object graph local to
+     * that function may be captured, as the graph ends with the function; see [escapesOwnObjectGraph].
+     */
+    val leavesFunction: Boolean get() = false
 
     /**
      * Where the usage happens
@@ -136,6 +141,7 @@ class ReturnValueFromFunctionUsage(
     returnAsType: BoundTypeReference?,
     returnActionAt: Span,
 ) : ValueUsage {
+    override val leavesFunction get() = true
     override val usedAsType = returnAsType
     override val usageOwnership = VariableOwnership.CAPTURED
     override val span = returnActionAt
@@ -219,6 +225,9 @@ data class DeriveFromAndThenValueUsage(
 ) : ValueUsage {
     override val span: Span = andThenUsage.span
     override val isInvocationArgument get() = andThenUsage.isInvocationArgument
+
+    // a member variable read from the value is only const if the member variable is; the value itself isn't frozen
+    override val freezes get() = false
     override fun mapType(mapper: (BoundTypeReference) -> BoundTypeReference): ValueUsage {
         if (usedAsType == null) {
             return this

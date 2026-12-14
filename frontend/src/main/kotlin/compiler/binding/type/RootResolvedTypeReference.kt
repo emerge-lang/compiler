@@ -144,6 +144,29 @@ class RootResolvedTypeReference private constructor(
         return RootResolvedTypeReference(context, original, true, explicitMutability, baseType, limitedArguments)
     }
 
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean): Boolean {
+        val mutabilityIsFine = mutability == TypeMutability.IMMUTABLE || (mayBeRead && mutability == TypeMutability.READONLY)
+        return mutabilityIsFine && (arguments ?: emptyList()).all { it.isDeeplyConst(typeArgumentsMayBeRead, typeArgumentsMayBeRead) }
+    }
+
+    override fun holdsOnlyConst(): Boolean {
+        return baseType.isConst || (baseType == context.swCtx.array && arguments?.singleOrNull()?.isDeeplyConst() == true)
+    }
+
+    override fun isTokenByBaseType(): Boolean = !baseType.isNonToken && mutability != TypeMutability.IMMUTABLE
+
+    override val cannotChangeThrough: Boolean get() = (mutability == TypeMutability.READONLY || mutability == TypeMutability.IMMUTABLE)
+        && (arguments ?: emptyList()).all { it.variance == TypeVariance.IN || it.type.cannotChangeThrough }
+
+    override fun firstTypeArgumentNotCheckableAtRuntime(): BoundTypeReference? = (arguments ?: emptyList()).asSequence()
+        .filter { it.variance != TypeVariance.IN && it.astNode !is AstWildcardTypeArgument }
+        .map { it.type }
+        .firstNotNullOfOrNull { argumentType ->
+            val nonNullable = (argumentType as? NullableTypeReference)?.nested ?: argumentType
+            val itselfIsCheckable = nonNullable !is RootResolvedTypeReference || nonNullable.baseType.isConst || nonNullable.mutability == TypeMutability.READONLY
+            if (itselfIsCheckable) argumentType.firstTypeArgumentNotCheckableAtRuntime() else argumentType
+        }
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         if (nullability == TypeReference.Nullability.NULLABLE) {
             return NullableTypeReference(this)

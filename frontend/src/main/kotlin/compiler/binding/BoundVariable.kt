@@ -44,7 +44,6 @@ import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.ErroneousType
 import compiler.binding.expression.requiresIsolatedInflow
-import compiler.binding.type.isDeeplyConst
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.binding.type.TypeUseSite
 import compiler.diagnostic.Diagnosis
@@ -274,7 +273,7 @@ class BoundVariable(
         }
 
         val type = typeAtDeclarationTime ?: return
-        if (!type.isDeeplyConst(readTypeArgumentsAllowed = true)) {
+        if (!type.isDeeplyConst(typeArgumentsMayBeRead = true)) {
             diagnosis.add(MutableGlobalVariableDiagnostic(name, "has the type $type, which is not const throughout", declaration.type?.span ?: declaration.span))
         }
     }

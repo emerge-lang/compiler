@@ -105,6 +105,9 @@ class GenericTypeReference private constructor(
 
     override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference = this
 
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = !hasTypeVariables && boundIsDeeplyConst
+    override val cannotChangeThrough get() = !hasTypeVariables && boundIsDeeplyConst
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when(nullability) {
             TypeReference.Nullability.UNSPECIFIED -> this
