@@ -148,7 +148,7 @@ fn literalBoundedSum<T : Printable>(capture a: T, capture b: T) -> S32 {
     return sumBoundedAsS32(arr)
 }
 
-fn makeGeneric<T : Printable>(capture v: T) -> mut Array<T> = Array.new::<T>(2, v)
+fn makeGeneric<T : Printable>(capture v: own T) -> own Array<T> = Array.new::<T>(2, v)
 
 // values of type parameters bound by a value type are represented like the value type
 fn plusOneBounded<T : S32>(x: T) -> S32 = x + 1

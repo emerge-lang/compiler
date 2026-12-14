@@ -86,6 +86,16 @@ fn parse(text: String) -> const Document {
 
 A token is never frozen, see [tokens.md](tokens.md).
 
+Generic code builds own graphs the same way: a `T` may be a shared reference, but an `own T` is handed over.
+Elements that are `const` are isolated, too, in slots of a `const` type:
+
+```
+fn repeat<T>(capture v: own T) -> own Array<T> = Array.new::<T>(3, v)
+fn repeatConst<T : const Any>(v: T) -> own Array<T> = Array.new::<T>(3, v)
+```
+
+A `const` value can't be passed for `own T`: an own reference can be used as `mut`, which would unfreeze it.
+
 ## Mutability parameters
 
 Code that hands out what it owns reads it with the mutability of the reference it is reached through. A function

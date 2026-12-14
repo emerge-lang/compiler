@@ -13,9 +13,9 @@ class Tagged : Printable {
     }
 }
 
-fn mk<T>(capture v: T) -> mut Array<T> = Array.new::<T>(3, v)
+fn mk<T>(capture v: own T) -> own Array<T> = Array.new::<T>(3, v)
 
-fn lit<T>(capture a: T, capture b: T) -> mut Array<T> = [a, b]
+fn lit<T>(capture a: own T, capture b: own T) -> own Array<T> = [a, b]
 
 class GenHolder<T> {
     v: T = init
@@ -23,7 +23,7 @@ class GenHolder<T> {
     fn arr<^m>(self: ^m _) -> mut Array<^m T> = Array.new::<^m T>(2, self.v)
 }
 
-fn holderOf<T>(capture v: T) -> mut GenHolder<T> = GenHolder(v)
+fn holderOf<T>(capture v: own T) -> own GenHolder<T> = GenHolder(v)
 
 interface Maker<R> {
     fn make<^m>(self: ^m _) -> Array<^m R>
@@ -52,7 +52,8 @@ class Weakly<T : Any> {
     weak: Weak<T> = init
 }
 
-fn weaken<T : Any>(capture v: T) -> mut Weakly<T> = Weakly(Weak(v))
+// a Weak refers to its value, so this is own without the value being handed over
+fn weaken<T : Any>(capture v: T) -> own Weakly<T> = Weakly(Weak(v))
 
 fn nameOf<T>() -> String = typeOf::<T>().firstComponent().baseType.canonicalName
 
@@ -69,8 +70,7 @@ fn reifyTests(stdout: mut PrintStream) {
     someInts = mk::<S32?>(7 as S32)
     stdout.println(someInts[2]!!.toString())
 
-    bytes: Array<S8> = [1, 2]
-    nestedBytes = mk(bytes)
+    nestedBytes = mk::<Array<S8>>([1 as S8, 2 as S8])
     stdout.println(nestedBytes[0][1].toString())
     stdout.println(nestedBytes.size.toString())
 
@@ -82,7 +82,7 @@ fn reifyTests(stdout: mut PrintStream) {
     stdout.println(sumS32(lit(5 as S32, 6 as S32)).toString())
     litMaybe = lit::<S32?>(null, 8 as S32)
     stdout.println(litMaybe[1]!!.toString())
-    litBytes = lit(bytes, bytes)
+    litBytes = lit::<Array<S8>>([1 as S8, 2 as S8], [1 as S8, 2 as S8])
     stdout.println(litBytes[1][0].toString())
     litTagged = lit(Tagged("a"), Tagged("b"))
     litTagged[1].printTo(stdout)
@@ -102,9 +102,9 @@ fn reifyTests(stdout: mut PrintStream) {
     stdout.println(sumOfRange(ints).toString())
 
     stdout.println("-- nested")
-    nested = mk(ints)
+    nested = mk::<Array<S32>>(mk(1234 as S32))
     stdout.println(sumS32(nested[2]).toString())
-    nestedMaybe = mk::<Array<S32?>>(someInts)
+    nestedMaybe = mk::<Array<S32?>>(mk::<S32?>(7 as S32))
     stdout.println(nestedMaybe[0][2]!!.toString())
 
     stdout.println("-- arraylist")
