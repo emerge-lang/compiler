@@ -53,7 +53,7 @@ export class LinkedList<Element> : List<Element> {
             0 -> self.prepend(element)
             self._size -> self.append(element)
             else -> {
-                var nodeBefore = self.getNodeAtIndexMut(index - 1)
+                var nodeBefore = self.getNodeAtIndex(index - 1)
                 node = Node(element)
                 set node.next = nodeBefore.next
                 set nodeBefore.next = node
@@ -80,23 +80,12 @@ export class LinkedList<Element> : List<Element> {
         return carryNode ?: throw LinkedListIndexOutOfBoundsError(index)
     }
 
-    private fn getNodeAtIndexMut(self: mut _, index: UWord) -> mut Node<Element> {
-        var nodesRemaining = index
-        var carryNode = self.head
-        while not isNull(carryNode) and nodesRemaining > 0 {
-            set carryNode = carryNode.next ?: break
-            set nodesRemaining = nodesRemaining - 1
-        }
-
-        return carryNode ?: throw LinkedListIndexOutOfBoundsError(index)
-    }
-
     export override operator fn getAtIndex<^m>(self: ^m _, index: UWord) -> ^m Element {
         return self.getNodeAtIndex(index).value
     }
 
     export override operator fn setAtIndex(self: mut _, index: UWord, element: Element) {
-        var node = self.getNodeAtIndexMut(index)
+        var node = self.getNodeAtIndex(index)
         set node.value = element
         self.bumpVersion()
     }
@@ -114,7 +103,7 @@ export class LinkedList<Element> : List<Element> {
             return
         }
 
-        nodeBefore = self.getNodeAtIndexMut(index - 1)
+        nodeBefore = self.getNodeAtIndex(index - 1)
         nodeToRemove = nodeBefore.next
             ?: throw LinkedListIndexOutOfBoundsError(index)
         nodeAfter = nodeToRemove.next

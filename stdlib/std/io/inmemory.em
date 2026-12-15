@@ -19,7 +19,8 @@ export class InMemoryPrintStream : PrintStream & NonToken {
 
     export get fn length(self) -> UWord = self.bytes.size
 
-    // TODO: return the bytes directly once it is possible to freeze the bytes member along with the stream parent object
+    // TODO: give the bytes without copying them. Freezing them along with the stream works, but the storage of the
+    // ArrayList is an Array<S8?> with room to spare; see roadmap items 22 and 29
     export fn copyToByteArray(self: read _) -> own Array<S8> = self.bytes.copyToArrayOfConst()
 
     export fn new() = InMemoryPrintStream.new("\n")

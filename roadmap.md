@@ -244,9 +244,10 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * moving owned elements: `Array.copy` copies references, so shifting the elements of an `ArrayList` shares them
       for a moment; an intrinsic `Array.move` would keep the array the only owner
     * closures: capturing into an own object graph (item 10)
-    * `InMemoryPrintStream.copyToByteArray` copies the bytes; a stream handed over as `own` could give its bytes
-      frozen instead (TODO in `inmemory.em`). `copyToArrayOfConst` is a function of its own because only an
-      `ArrayList` of `const` elements can be copied into an `own` array
+    * `InMemoryPrintStream.copyToByteArray` copies the bytes (TODO in `inmemory.em`). Freezing the bytes along with
+      the stream is possible now, but an `ArrayList` keeps its elements in an `Array<X?>` with room to spare; it
+      would need to hand over its storage, trimmed (item 22) and as an `Array<X>`. `copyToArrayOfConst` is a
+      function of its own because only an `ArrayList` of `const` elements can be copied into an `own` array
 
 ## Future features
 
