@@ -1,5 +1,6 @@
 package compiler.compiler.negative
 
+import compiler.diagnostic.TypeArgumentMutabilityNotCheckableDiagnostic
 import compiler.diagnostic.ForbiddenCastDiagnostic
 import io.kotest.core.spec.style.FreeSpec
 
@@ -67,15 +68,49 @@ class CastErrors : FreeSpec({
         }
     }
 
-    "mutability in type arguments is left to the check at runtime, objects know their type arguments" {
+    "type arguments can be read ones" {
+        validateModule("""
+            $declarations
+            fn b(x: read Any) -> Array<Foo> = x as Array<Foo>
+            fn c(x: read Any) -> Array<in Bar> = x as Array<in Bar>
+        """.trimIndent())
+            .shouldHaveNoDiagnostics()
+    }
+
+    "owned type arguments can be of any mutability, the runtime knows it and what they hold freezes along with them" {
         validateModule("""
             $declarations
             fn a(x: read Any) -> Array<mut Foo> = x as Array<mut Foo>
-            fn b(x: read Any) -> Array<Foo> = x as Array<Foo>
-            fn c(x: read Any) -> Array<in Bar> = x as Array<in Bar>
             fn d(x: Array<out Foo>) -> Array<const Bar> = x as Array<const Bar>
+            fn r(x: read Any) -> Array<ref const Foo> = x as Array<ref const Foo>
         """.trimIndent())
             .shouldHaveNoDiagnostics()
+    }
+
+    "ref type arguments cannot be mut, objects don't know whether they own what they hold" - {
+        "mut" {
+            validateModule("""
+                $declarations
+                fn a(x: read Any) -> Array<ref mut Foo> = x as Array<ref mut Foo>
+            """.trimIndent())
+                .shouldFind<TypeArgumentMutabilityNotCheckableDiagnostic>()
+        }
+
+        "deeper down" {
+            validateModule("""
+                $declarations
+                fn e(x: read Any) -> Array<Array<ref mut Foo>> = x as Array<Array<ref mut Foo>>
+            """.trimIndent())
+                .shouldFind<TypeArgumentMutabilityNotCheckableDiagnostic>()
+        }
+
+        "in a type check" {
+            validateModule("""
+                $declarations
+                fn f(x: read Any) -> Bool = x is Array<ref mut Foo>
+            """.trimIndent())
+                .shouldFind<TypeArgumentMutabilityNotCheckableDiagnostic>()
+        }
     }
 
     "a type parameter as the target" - {

@@ -1,5 +1,6 @@
 package compiler.compiler.negative
 
+import compiler.diagnostic.ConstClassMemberNotConstDiagnostic
 import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import io.kotest.core.spec.style.FreeSpec
@@ -326,6 +327,72 @@ class MutabilityErrors : FreeSpec({
                     y: own Number = a
                 }
             """.trimIndent()) should haveNoDiagnostics()
+        }
+        "members must be const" - {
+            "a member of a read type is rejected" {
+                validateModule("""
+                    class Box {
+                        var value: S32 = 0
+                    }
+                    class Container : const Any {
+                        box: Box = init
+                    }
+                """.trimIndent())
+                    .shouldFind<ConstClassMemberNotConstDiagnostic> {
+                        it.memberVariable.name.value shouldBe "box"
+                    }
+            }
+
+            "a member of a mut type is rejected" {
+                validateModule("""
+                    class Box {
+                        var value: S32 = 0
+                    }
+                    class Container : const Any {
+                        box: mut Box = init
+                    }
+                """.trimIndent())
+                    .shouldFind<ConstClassMemberNotConstDiagnostic>()
+            }
+
+            "a member with a type argument that is not const is rejected" {
+                validateModule("""
+                    class Box {
+                        var value: S32 = 0
+                    }
+                    class Container : const Any {
+                        boxes: const Array<read Box> = init
+                    }
+                """.trimIndent())
+                    .shouldFind<ConstClassMemberNotConstDiagnostic>()
+            }
+
+            "a member typed with a type parameter whose bound is not const is rejected" {
+                validateModule("""
+                    class Container<T> : const Any {
+                        value: T = init
+                    }
+                """.trimIndent())
+                    .shouldFind<ConstClassMemberNotConstDiagnostic>()
+            }
+
+            "members that are const throughout are fine" {
+                validateModule("""
+                    class Box {
+                        var value: S32 = 0
+                    }
+                    interface Number : const Any {}
+                    class Container<T : const Any> : const Any {
+                        a: const Box = init
+                        b: const Array<const Box> = init
+                        c: String = init
+                        d: Number? = init
+                        e: T = init
+                        f: Box = Box()
+                        var g: S32 = 0
+                    }
+                """.trimIndent()) should haveNoDiagnostics()
+            }
         }
     }
 })

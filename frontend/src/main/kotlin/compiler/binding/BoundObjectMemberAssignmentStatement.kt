@@ -1,5 +1,6 @@
 package compiler.binding
 
+import compiler.ast.type.SlotOwnership
 import compiler.ast.AssignmentStatement
 import compiler.ast.AstFunctionAttribute
 import compiler.ast.VariableOwnership
@@ -30,6 +31,7 @@ import compiler.lexer.KeywordToken
 import io.github.tmarsteel.emerge.backend.api.ir.*
 
 class BoundObjectMemberAssignmentStatement(
+    contextBeforeTargetObject: ExecutionScopedCTContext,
     context: ExecutionScopedCTContext,
     declaration: AssignmentStatement<MemberAccessExpression>,
     val targetObjectExpression: BoundExpression<*>,
@@ -45,10 +47,19 @@ class BoundObjectMemberAssignmentStatement(
         null,
         listOf(declaration.valueExpression),
         declaration.span,
-    ).bindTo(context, SetterFilter(), SetterDisambiguationBehavior)
+    ).bindTo(
+        contextBeforeTargetObject,
+        SetterFilter(),
+        SetterDisambiguationBehavior,
+        boundReceiver = targetObjectExpression,
+        nullSafeAccess = nullSafeAccess,
+        boundArguments = listOf(toAssignExpression),
+        operandUsagesAppliedByCaller = true,
+    )
 
-    // toAssignExpression is derived from targetObjectExpression
-    private val _modifiedContext = MutableExecutionScopedCTContext.deriveFrom(toAssignExpression.modifiedContext)
+    // the setter invocation is evaluated after toAssignExpression, which is derived from targetObjectExpression; what
+    // calling the setter does is tracked there
+    private val _modifiedContext = MutableExecutionScopedCTContext.deriveFrom(setterInvocation.modifiedContext)
 
     /** for [nullSafeAccess]: where the target object evaluated to null, so neither the value is evaluated nor the assignment happens */
     private val contextWhenTargetObjectNull = nullSafeAccess?.let { MutableExecutionScopedCTContext.deriveFrom(targetObjectExpression.modifiedContext) }
@@ -90,9 +101,16 @@ class BoundObjectMemberAssignmentStatement(
         physicalMembers = baseType.findMemberVariable(memberName)
         physicalMembers.forEach { it.semanticAnalysisPhase2(diagnosis) }
         if (physicalMembers.isNotEmpty()) {
+            // this class verifies the initialization of the member itself
+            (targetObjectExpression as? BoundIdentifierExpression)?.allowPartiallyUninitializedValue()
             targetObjectExpression.setEvaluationResultUsage(TransientValueUsage(declaration.span))
+        } else if (considerSetters) {
+            // the setter decides the expected type of the value, so it has to be chosen before the value is analysed
+            setterSemanticAnalysisPhase2(diagnosis)
         }
     }
+
+    override val expectedTypeOfAssignedValue: BoundTypeReference? get() = if (setterAnalysed) null else assignmentTargetType
 
     override val assignmentTargetType: BoundTypeReference? get() {
         val contextualType = if (physicalMembers.isNotEmpty() || !considerSetters) {
@@ -104,22 +122,43 @@ class BoundObjectMemberAssignmentStatement(
         val targetObjectTypeBindings = targetObjectExpression.type?.inherentTypeBindings
             ?: return null
 
-        return contextualType?.instantiateAllParametersForWriting(targetObjectTypeBindings)
+        val instantiated = contextualType?.instantiateAllParametersForWriting(targetObjectTypeBindings)
+        if (physicalMembers.any { it.isDecorated } && !isInitializationByConstructor) {
+            // a decorated value is of the mutability of the object, see BoundClassConstructor.returnType
+            val objectMutability = targetObjectExpression.type?.mutability?.let { if (it == TypeMutability.OWN) TypeMutability.MUTABLE else it }
+            return instantiated?.withMutability(objectMutability)
+        }
+        return instantiated
     }
 
-    override val assignedValueUsage: ValueUsage get() = CreateReferenceValueUsage(
+    // the constructor takes the decorated values with the mutability of the object it makes
+    private val isInitializationByConstructor: Boolean get() =
+        ((targetObjectExpression as? BoundIdentifierExpression)?.referral as? BoundIdentifierExpression.ReferringVariable)?.variable?.isSelfOfConstructor == true
+
+    override val assignedValueUsage: ValueUsage get() = setterInvocation.argumentUsages.singleOrNull()?.takeIf { physicalMembers.isEmpty() } ?: CreateReferenceValueUsage(
         assignmentTargetType,
         declaration.targetExpression.memberName.span,
         VariableOwnership.CAPTURED,
+        capturesIntoIsolatedGraph = storesIntoOwnObject,
     )
+
+    /** whether the value is stored in an `own` object, so it has to be isolated; see [BoundExpression.borrowsFrom] */
+    private val storesIntoOwnObject: Boolean get() = physicalMembers.isNotEmpty()
+        && physicalMembers.none { it.ownership == SlotOwnership.REF }
+        && assignmentTargetType?.isReferredInSlot != true
+        && targetObjectExpression.borrowsFrom.isNotEmpty()
+        && targetObjectExpression.type?.holdsOnlyConst() != true
 
     override fun setTargetNothrow(boundary: NothrowViolationDiagnostic.SideEffectBoundary) {
         targetObjectExpression.setNothrow(boundary)
         setterInvocation.setNothrow(boundary)
     }
 
-    override fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis) {
-        if (considerSetters) {
+    private var setterAnalysed = false
+
+    private fun setterSemanticAnalysisPhase2(diagnosis: Diagnosis) {
+        setterAnalysed = true
+        run {
             val availableSetters = mutableSetOf<BoundFunction>()
             diagnosis.doWithTransformedFindings(setterInvocation::semanticAnalysisPhase2) { findings ->
                 findings.mapNotNull { finding ->
@@ -146,6 +185,10 @@ class BoundObjectMemberAssignmentStatement(
                 }
             }
             setterInvocation.functionToInvoke?.let(availableSetters::add)
+            if (physicalMembers.isEmpty()) {
+                // the usage of the value is set by the superclass
+                setterInvocation.receiverUsage?.let(targetObjectExpression::setEvaluationResultUsage)
+            }
 
             if (availableSetters.size + physicalMembers.size > 1) {
                 diagnosis.ambiguousMemberVariableWrite(this, physicalMembers, availableSetters)
@@ -154,6 +197,22 @@ class BoundObjectMemberAssignmentStatement(
             if (availableSetters.size + physicalMembers.size == 0) {
                 diagnosis.unresolvableMemberVariable(declaration.targetExpression, targetObjectExpression.type)
             }
+        }
+    }
+
+    override fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis) {
+        if (storesIntoOwnObject && !isIsolatedValue(toAssignExpression, assignedValueUsage)) {
+            diagnosis.add(ValueNotIsolatedDiagnostic(
+                ValueNotIsolatedDiagnostic.Reason.StoredInOwnObject,
+                toAssignExpression.declaration.span,
+                toAssignExpression.notIsolatedBecause,
+            ))
+        }
+
+        if (considerSetters && !setterAnalysed) {
+            // the value has been analysed already, its expected type is that of the physical member
+            setterInvocation.setsExpectedTypesOfArguments = false
+            setterSemanticAnalysisPhase2(diagnosis)
         }
 
         physicalMembers.singleOrNull()?.let { member ->
@@ -192,8 +251,11 @@ class BoundObjectMemberAssignmentStatement(
 
     private var initializationStateBefore: VariableInitialization.State? = null
 
-    override fun additionalSemanticAnalysisPhase3(diagnosis: Diagnosis) {
+    override fun assignmentTargetSemanticAnalysisPhase3(diagnosis: Diagnosis) {
         targetObjectExpression.semanticAnalysisPhase3(diagnosis)
+    }
+
+    override fun additionalSemanticAnalysisPhase3(diagnosis: Diagnosis) {
 
         targetObjectExpression.type?.let { memberOwnerType ->
             if (initializationStateBefore != VariableInitialization.State.NOT_INITIALIZED && !memberOwnerType.mutability.isMutable) {

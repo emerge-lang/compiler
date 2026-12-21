@@ -1,6 +1,6 @@
 package emerge.std.fs
 
-import emerge.std.collections.ArrayList
+import emerge.std.collections.{ArrayList, copyToArrayOfConst}
 import emerge.core.hash.{Hashable, HashState}
 import emerge.core.utf8.{getNextCodepointAt, InvalidUtf8Exception}
 
@@ -118,7 +118,7 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
             throw FileSystemException(InvalidName, str, "names no file")
         }
 
-        return RelativePath(components.copyToArray())
+        return RelativePath(components.copyToArrayOfConst())
     }
 
     export fn of(name: PathComponent) -> own RelativePath = RelativePath(Array.new::<PathComponent>(1, name))
@@ -272,5 +272,5 @@ private fn displayBytes(bytes: const Array<S8>) -> String {
         set index = next
     }
 
-    return String.fromUtf8(result.copyToArray())
+    return String.fromUtf8(result.copyToArrayOfConst())
 }

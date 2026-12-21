@@ -85,6 +85,32 @@ class BoundIntersectionTypeReference private constructor(
         return mapComponents { it.withMutabilityLimitedTo(limitToMutability) }
     }
 
+    override fun withMutabilityParameter(parameter: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.withMutabilityParameter(parameter) }
+    }
+
+    override fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
+        return mapComponents { it.withTypeArgumentsLimitedTo(limitToMutability) }
+    }
+
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.limitedThrough(carrier) }
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.withParametersLimitedThrough(parameters, carrier) }
+    }
+
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
+        return mapComponents { it.limitedAsTypeArgument(limitToMutability) }
+    }
+
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = components.all { it.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead) }
+    override fun holdsOnlyConst() = components.any { it.holdsOnlyConst() }
+    override fun isTokenByBaseType() = components.all { it.isTokenByBaseType() }
+    override val canChangeThrough get() = components.any { it.canChangeThrough }
+    override fun firstTypeArgumentNotCheckableAtRuntime() = components.firstNotNullOfOrNull { it.firstTypeArgumentNotCheckableAtRuntime() }
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when (nullability) {
             TypeReference.Nullability.UNSPECIFIED -> this
@@ -458,7 +484,7 @@ class BoundIntersectionTypeReference private constructor(
                     }
                     return BoundTypeArgument(
                         context,
-                        AstSpecificTypeArgument(compoundVariance, intersectionType.asAstReference()),
+                        AstSpecificTypeArgument(compoundVariance, intersectionType.asAstReference(), ownership == SlotOwnership.REF),
                         compoundVariance,
                         intersectionType,
                     )
@@ -486,7 +512,7 @@ class BoundIntersectionTypeReference private constructor(
             if (this is BoundTypeArgument) {
                 // the argument stays one, of the narrowed type
                 val narrowedType = type.asNoToken()
-                return BoundTypeArgument(context, AstSpecificTypeArgument(variance, narrowedType.asAstReference()), variance, narrowedType)
+                return BoundTypeArgument(context, AstSpecificTypeArgument(variance, narrowedType.asAstReference(), ownership == SlotOwnership.REF), variance, narrowedType)
             }
 
             var nonToken: BoundTypeReference = context.swCtx.nonToken.getBoundReferenceAssertNoTypeParameters(span ?: Span.UNKNOWN)

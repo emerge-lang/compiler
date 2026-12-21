@@ -161,6 +161,15 @@ open class MutableCTContext(
     }
 
     private fun resolveNamedTypeExceptNullability(ref: AstSimpleTypeReference): BoundTypeReference {
+        val resolved = resolveNamedTypeExceptNullabilityAndMutabilityParameter(ref)
+        // RootResolvedTypeReference.validate reports a parameter that doesn't resolve
+        val writtenMutabilityParameter = (ref as? NamedTypeReference)?.mutabilityParameter ?: return resolved
+        val mutabilityParameter = resolveMutabilityParameter(writtenMutabilityParameter)
+            ?: return (resolved as? GenericTypeReference)?.withUnresolvedMutabilityParameter(writtenMutabilityParameter) ?: resolved
+        return resolved.withMutabilityParameter(mutabilityParameter)
+    }
+
+    private fun resolveNamedTypeExceptNullabilityAndMutabilityParameter(ref: AstSimpleTypeReference): BoundTypeReference {
         if (ref is NamedTypeReference) {
             resolveTypeParameter(ref.simpleName)?.let { parameter ->
                 return GenericTypeReference(ref, parameter)

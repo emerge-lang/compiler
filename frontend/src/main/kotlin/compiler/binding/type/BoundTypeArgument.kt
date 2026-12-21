@@ -26,6 +26,10 @@ class BoundTypeArgument(
     init {
         check(type !is BoundTypeArgument)
     }
+    /** see [SlotOwnership] */
+    val ownership: SlotOwnership get() = if ((astNode as? AstSpecificTypeArgument)?.isRef == true) SlotOwnership.REF else SlotOwnership.OWNED
+
+    override val isReferredInSlot get() = ownership == SlotOwnership.REF
     override val isNullable get() = type.isNullable
     override val mutability get() = type.mutability
     override val assignmentMutability get() = type.assignmentMutability
@@ -100,6 +104,10 @@ class BoundTypeArgument(
                 return type.unify(assigneeType, assignmentLocation, carry)
             }
             is BoundTypeArgument -> {
+                // a bare type parameter takes the ownership along with the type
+                if (this.type !is TypeVariable && !ownershipAccepts(assigneeType, exactly = this.variance == TypeVariance.UNSPECIFIED)) {
+                    return carry.plusDiagnostic(ValueNotAssignableDiagnostic(this, assigneeType, "the elements are ${if (assigneeType.ownership == SlotOwnership.REF) "referred to" else "owned"} there, they would be ${if (ownership == SlotOwnership.REF) "referred to" else "owned"} here", assignmentLocation))
+                }
                 if (this.variance == TypeVariance.UNSPECIFIED) {
                     val type = this.type
                     if (type is TypeVariable) {
@@ -117,7 +125,9 @@ class BoundTypeArgument(
 
                 if (this.variance == TypeVariance.OUT) {
                     if (assigneeType.variance == TypeVariance.OUT || assigneeType.variance == TypeVariance.UNSPECIFIED) {
-                        return this.type.unify(assigneeType.type, assignmentLocation, carry)
+                        // a variable takes the ownership along with the type, see instantiateWith
+                        val referredAssignee = assigneeType.takeIf { this.type is TypeVariable && it.ownership == SlotOwnership.REF }
+                        return this.type.unify(referredAssignee ?: assigneeType.type, assignmentLocation, carry)
                     }
 
                     check(assigneeType.variance == TypeVariance.IN)
@@ -167,6 +177,8 @@ class BoundTypeArgument(
             isNullable = false
         }
         val resultVariance: TypeVariance
+        // a bare type parameter as the type argument (`Array<T>`) has the ownership of what it is bound to
+        var isRef = ownership == SlotOwnership.REF || (nestedInstantiated as? BoundTypeArgument)?.ownership == SlotOwnership.REF
         if (nestedInstantiated is BoundTypeArgument) {
             if (nestedInstantiated.variance == TypeVariance.UNSPECIFIED || this.variance == TypeVariance.UNSPECIFIED || nestedInstantiated.variance == this.variance) {
                 resultVariance = nestedInstantiated.variance.takeUnless { it == TypeVariance.UNSPECIFIED } ?: variance
@@ -196,7 +208,8 @@ class BoundTypeArgument(
             nestedInstantiated = NullableTypeReference(nestedInstantiated)
         }
 
-        val resultAstNode = if (keepAstNode && resultVariance == variance) astNode else AstSpecificTypeArgument(resultVariance, nestedInstantiated.asAstReference())
+        val keepsOwnership = isRef == (ownership == SlotOwnership.REF)
+        val resultAstNode = if (keepAstNode && resultVariance == variance && keepsOwnership) astNode else AstSpecificTypeArgument(resultVariance, nestedInstantiated.asAstReference(), isRef)
         return BoundTypeArgument(this.context, resultAstNode, resultVariance, nestedInstantiated)
     }
 
@@ -226,7 +239,31 @@ class BoundTypeArgument(
         )
     }
 
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        if (ownership == SlotOwnership.REF) {
+            return this
+        }
+        val limited = type.limitedThrough(carrier)
+        return if (limited === type) this else BoundTypeArgument(context, astNode, variance, limited)
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        val mapped = type.withParametersLimitedThrough(parameters, carrier)
+        return if (mapped === type) this else BoundTypeArgument(context, astNode, variance, mapped)
+    }
+
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
+        if (ownership == SlotOwnership.REF) {
+            return this
+        }
+        val limited = type.limitedAsTypeArgument(limitToMutability)
+        return if (limited === type) this else BoundTypeArgument(context, astNode, variance, limited)
+    }
+
     override fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeArgument {
+        if (ownership == SlotOwnership.REF) {
+            return this
+        }
         val newMutability = type.mutability.limitedTo(limitToMutability)
         if (newMutability == type.mutability) {
             return this
@@ -240,6 +277,8 @@ class BoundTypeArgument(
         )
     }
 
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = type.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead)
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return BoundTypeArgument(
             context,
@@ -252,7 +291,16 @@ class BoundTypeArgument(
     override fun closestCommonSupertypeIgnoringTokens(other: BoundTypeReference): BoundTypeReference {
         return when (variance) {
             TypeVariance.UNSPECIFIED,
-            TypeVariance.OUT -> type.closestCommonSupertypeWith(other)
+            TypeVariance.OUT -> {
+                val common = type.closestCommonSupertypeWith(other)
+                // referred elements in common are referred ones, too; e.g. the type a variable is inferred to
+                val othersOwnership = (other as? BoundTypeArgument)?.ownership ?: if (other.isNonNullableNothing) ownership else SlotOwnership.OWNED
+                if (ownership == SlotOwnership.REF && othersOwnership == SlotOwnership.REF && common !is BoundTypeArgument) {
+                    BoundTypeArgument(context, AstSpecificTypeArgument(variance, common.asAstReference(), isRef = true), variance, common)
+                } else {
+                    common
+                }
+            }
             TypeVariance.IN -> context.swCtx.any.getBoundReferenceAssertNoTypeParameters(astNode.span ?: Span.UNKNOWN).closestCommonSupertypeWith(other)
         }
     }
@@ -288,7 +336,7 @@ class BoundTypeArgument(
 
         return BoundTypeArgument(
             this.context,
-            AstSpecificTypeArgument(resultVariance, resultType.asAstReference()),
+            AstSpecificTypeArgument(resultVariance, resultType.asAstReference(), this.ownership == SlotOwnership.REF && (other as? BoundTypeArgument)?.ownership == SlotOwnership.REF),
             resultVariance,
             resultType,
         )
@@ -325,11 +373,23 @@ class BoundTypeArgument(
     fun toBackendIrAsTypeArgument(): IrParameterizedType.Argument = IrTypeArgumentImpl(variance.backendIr, type.toBackendIr())
 
     override fun toString(): String {
+        val ownershipPrefix = if (ownership == SlotOwnership.REF) "ref " else ""
         if (variance == TypeVariance.UNSPECIFIED) {
-            return type.toString()
+            return ownershipPrefix + type.toString()
         }
 
-        return "$variance $type"
+        return "$variance $ownershipPrefix$type"
+    }
+
+    /**
+     * Whether a slot of [other]'s ownership can be referred to as one of this ownership: `owned` promises less than
+     * `ref` does, through an `in` or `out` type argument; for a `const` type, the ownership makes no difference.
+     */
+    internal fun ownershipAccepts(other: BoundTypeArgument, exactly: Boolean): Boolean {
+        if (ownership == other.ownership || (type.isDeeplyConst() && other.type.isDeeplyConst())) {
+            return true
+        }
+        return !exactly && ownership == SlotOwnership.OWNED
     }
 
     override fun equals(other: Any?): Boolean {
@@ -338,6 +398,7 @@ class BoundTypeArgument(
 
         if (variance != other.variance) return false
         if (type != other.type) return false
+        if (ownership != other.ownership && !type.isDeeplyConst()) return false
 
         return true
     }

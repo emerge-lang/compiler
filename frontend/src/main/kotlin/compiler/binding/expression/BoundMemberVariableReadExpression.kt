@@ -22,11 +22,13 @@ import compiler.ast.AstFunctionAttribute
 import compiler.ast.VariableOwnership
 import compiler.ast.expression.InvocationExpression
 import compiler.ast.expression.MemberAccessExpression
+import compiler.ast.type.SlotOwnership
 import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.binding.AccessorKind
 import compiler.binding.BoundFunction
 import compiler.binding.IrCodeChunkImpl
+import compiler.binding.BoundVariable
 import compiler.binding.SeanHelper
 import compiler.binding.basetype.BoundBaseTypeMemberVariable
 import compiler.binding.context.CTContext
@@ -40,6 +42,7 @@ import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.type.BoundTypeArgument
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.*
 import compiler.diagnostic.Diagnosis.Companion.doWithTransformedFindings
@@ -62,7 +65,7 @@ class BoundMemberVariableReadExpression(
         null,
         emptyList(),
         declaration.span,
-    ).bindTo(context, GetterFilter())
+    ).bindTo(context, GetterFilter(), boundReceiver = valueExpression, operandUsagesAppliedByCaller = true)
 
     /**
      * The type of this expression. Is null before semantic analysis phase 2 is finished; remains null afterward if the
@@ -77,10 +80,15 @@ class BoundMemberVariableReadExpression(
             val rawMemberType = physicalMember!!.type ?: return null
             val instantiatedType = rawMemberType.instantiateAllParameters(valueType.inherentTypeBindings)
 
-            if (physicalMember!!.isDecorated) {
-                instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
-            } else {
-                instantiatedType.withMutabilityLimitedTo(valueExpression.type?.mutability)
+            when {
+                // a decorated value is of the mutability of the object; a const one is const anyway
+                physicalMember!!.isDecorated && instantiatedType.mutability != TypeMutability.IMMUTABLE -> instantiatedType.withMutability(valueExpression.type?.mutability?.limitedTo(TypeMutability.MUTABLE))
+                physicalMember!!.isDecorated -> instantiatedType
+                // a referred object keeps its mutability, whoever reads it; so does one of a type parameter bound to a ref one
+                physicalMember!!.ownership == SlotOwnership.REF -> instantiatedType
+                instantiatedType is BoundTypeArgument && instantiatedType.isReferredInSlot -> instantiatedType.type
+                // an owned one has no more mutability than the holder it is read through
+                else -> instantiatedType.limitedThrough(BoundTypeReference.mutabilityCarrier(context, valueType))
             }
         }
 
@@ -111,6 +119,24 @@ class BoundMemberVariableReadExpression(
 
     override val implications: List<BoundExpression.ResultImplication> get() = VariableTypeRefinement.nonNullImplications(this)
 
+    /** whether the member is of a type parameter that is bound to a `ref` type argument, see [compiler.ast.type.SlotOwnership] */
+    private val isReadFromReferringSlot: Boolean get() {
+        val valueType = valueExpression.type ?: return false
+        return physicalMember?.type?.instantiateAllParameters(valueType.inherentTypeBindings)?.isReferredInSlot == true
+    }
+
+    override val borrowsFrom: Set<BoundVariable> get() {
+        if (physicalMember == null) {
+            return getterInvocation.borrowsFrom
+        }
+        val holderBorrowsFrom = valueExpression.borrowsFrom
+        // a referred object isn't part of the holder's object graph
+        if (holderBorrowsFrom.isEmpty() || type?.canChangeThrough != true || physicalMember!!.ownership == SlotOwnership.REF || isReadFromReferringSlot) {
+            return emptySet()
+        }
+        return holderBorrowsFrom
+    }
+
     override val modifiedContext = getterInvocation.modifiedContext
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
@@ -123,8 +149,6 @@ class BoundMemberVariableReadExpression(
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         seanHelper.phase2(diagnosis) { phaseCtx ->
-            // partially uninitialized is okay as this class verifies that itself
-            (valueExpression as? BoundIdentifierExpression)?.allowPartiallyUninitializedValue()
             valueExpression.semanticAnalysisPhase2(diagnosis)
 
             val valueType = valueExpression.type
@@ -143,6 +167,10 @@ class BoundMemberVariableReadExpression(
             val availableGetters = mutableSetOf<BoundFunction>()
             physicalMembers = valueType.findMemberVariable(memberName)
             physicalMembers.forEach { it.semanticAnalysisPhase2(diagnosis) }
+            if (physicalMembers.isNotEmpty()) {
+                // partially uninitialized is okay as this class verifies that itself
+                (valueExpression as? BoundIdentifierExpression)?.allowPartiallyUninitializedValue()
+            }
             diagnosis.doWithTransformedFindings(getterInvocation::semanticAnalysisPhase2) { findings ->
                 findings.mapNotNull { finding ->
                     if (finding is SuperfluousSafeObjectTraversal) {
@@ -168,6 +196,9 @@ class BoundMemberVariableReadExpression(
                 }
             }
             getterInvocation.functionToInvoke?.let(availableGetters::add)
+            if (physicalMembers.isEmpty()) {
+                getterInvocation.receiverUsage?.let(valueExpression::setEvaluationResultUsage)
+            }
 
             if (availableGetters.isEmpty() && physicalMember != null) {
                 val isInitialized = valueExpression.tryAsVariable()?.let {
@@ -195,11 +226,18 @@ class BoundMemberVariableReadExpression(
     }
 
     private var usageContextSet = false
+    private var resultUsage: ValueUsage? = null
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         check(!usageContextSet)
         usageContextSet = true
+        resultUsage = valueUsage
 
-        if (physicalMember != null && physicalMember!!.type?.mutability in setOf(null, TypeMutability.READONLY, TypeMutability.IMMUTABLE)) {
+        if (physicalMember == null) {
+            // the receiver is used as the argument to the getter, see semanticAnalysisPhase2
+            return
+        }
+
+        if (physicalMember != null && type?.canChangeThrough != true) {
             // using the derived value doesn't have an impact on the holder object because the invariants are guaranteed
             // by the member variable type alone, and don't depend on the type of the reference to the holder object
             valueExpression.setEvaluationResultUsage(TransientValueUsage(valueExpression.declaration.span))
@@ -219,6 +257,12 @@ class BoundMemberVariableReadExpression(
 
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         seanHelper.phase3(diagnosis, runIfErrorsPreviously = false) {
+            resultUsage?.let { usage ->
+                val borrowedFrom = borrowsFrom
+                if (escapesOwnObjectGraph(borrowedFrom, usage)) {
+                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(borrowedFrom), declaration.span))
+                }
+            }
             if (physicalMember != null) {
                 valueExpression.semanticAnalysisPhase3(diagnosis)
                 physicalMember!!.validateAccessFrom(declaration.memberName.span, diagnosis)
@@ -234,9 +278,10 @@ class BoundMemberVariableReadExpression(
             return
         }
 
-        valueExpression.visitReadsBeyond(boundary, visitor)
         if (physicalMember == null) {
             getterInvocation.visitReadsBeyond(boundary, visitor)
+        } else {
+            valueExpression.visitReadsBeyond(boundary, visitor)
         }
     }
 
@@ -246,9 +291,10 @@ class BoundMemberVariableReadExpression(
             return
         }
 
-        valueExpression.visitWritesBeyond(boundary, visitor)
         if (physicalMember == null) {
             getterInvocation.visitWritesBeyond(boundary, visitor)
+        } else {
+            valueExpression.visitWritesBeyond(boundary, visitor)
         }
     }
 

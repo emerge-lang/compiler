@@ -39,6 +39,7 @@ import compiler.binding.type.ErroneousType
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.diagnostic.SourceHint
 import compiler.diagnostic.notAllMemberVariablesInitialized
 import compiler.diagnostic.notAllMixinsInitialized
 import compiler.diagnostic.undefinedIdentifier
@@ -114,6 +115,20 @@ class BoundIdentifierExpression(
 
     fun allowPartiallyUninitializedValue() {
         (referral as? ReferringVariable)?.allowPartiallyUninitializedValue()
+    }
+
+    override val borrowsFrom: Set<BoundVariable> get() = (referral as? ReferringVariable)?.variable?.valueBorrowsFrom ?: emptySet()
+
+    override val notIsolatedBecause: List<SourceHint> get() {
+        // a var could hold the value of any of its assignments, so only a value that is initialized once is explained
+        val variable = (referral as? ReferringVariable)?.variable
+            ?.takeIf { it.kind == BoundVariable.Kind.LOCAL_VARIABLE && !it.isReAssignable }
+            ?: return emptyList()
+        val initializedFrom = variable.initializerExpression?.notIsolatedBecause?.takeUnless { it.isEmpty() } ?: return emptyList()
+        return listOf(SourceHint(
+            variable.declaration.declaredAt,
+            "${variable.name} holds that value",
+        )) + initializedFrom
     }
 
     override val isEvaluationResultAnchored get() = referral?.isEvaluationResultAnchored ?: false
@@ -194,6 +209,10 @@ class BoundIdentifierExpression(
         private var usage: ValueUsage? = null
         override fun setUsageContext(valueUsage: ValueUsage) {
             this.usage = valueUsage
+            if (valueUsage.freezes && variable.typeAtDeclarationTime?.mutability == TypeMutability.OWN && VariableTypeRefinement.canBeRefined(variable)) {
+                // the code after this sees the value as const; see VariableLifetime for the usages within the same expression
+                _modifiedContext.trackSideEffect(VariableTypeRefinement.Effect.Freeze(variable))
+            }
         }
 
         override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {

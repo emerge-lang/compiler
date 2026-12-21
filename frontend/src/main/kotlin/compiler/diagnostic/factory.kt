@@ -203,11 +203,8 @@ fun Diagnosis.decoratingMemberVariableWithoutConstructorInitialization(memberVar
     add(DecoratingMemberVariableWithoutConstructorInitializationDiagnostic(memberVar.entryDeclaration, memberVar.attributes.firstDecoratesAttribute!!))
 }
 
-fun Diagnosis.decoratedMemberVariablesNotSupported(memberVar: BoundBaseTypeMemberVariable) {
-    add(UnsupportedFeatureDiagnostic(
-        "Decorated member variables are not supported yet: the mutability of the object isn't tied soundly to that of the decorated value",
-        memberVar.attributes.firstDecoratesAttribute!!.span,
-    ))
+fun Diagnosis.constClassMemberNotConst(memberVar: BoundBaseTypeMemberVariable, classDef: BoundBaseType, type: BoundTypeReference) {
+    add(ConstClassMemberNotConstDiagnostic(memberVar.entryDeclaration, classDef.simpleName, type))
 }
 
 fun Diagnosis.decoratingMemberVariableWithNonReadType(memberVar: BoundBaseTypeMemberVariable, actualMutability: TypeMutability) {
@@ -495,6 +492,14 @@ fun Diagnosis.variableUsedAfterLifetime(read: BoundIdentifierExpression.Referrin
 
 fun Diagnosis.lifetimeEndingCaptureInLoop(read: BoundIdentifierExpression.ReferringVariable) {
     add(LifetimeEndingCaptureInLoopDiagnostic(read.variable.declaration, read.span))
+}
+
+fun Diagnosis.frozenVariableUsedAsMutable(read: BoundIdentifierExpression.ReferringVariable, frozenState: VariableLifetime.State.Frozen) {
+    add(FrozenVariableUsedAsMutableDiagnostic(read.variable.declaration, read.span, frozenState.frozenAt))
+}
+
+fun Diagnosis.freezingInLoop(read: BoundIdentifierExpression.ReferringVariable) {
+    add(FreezingInLoopDiagnostic(read.variable.declaration, read.span))
 }
 
 fun Diagnosis.borrowedVariableCaptured(variable: BoundVariable, captureAt: Span) {

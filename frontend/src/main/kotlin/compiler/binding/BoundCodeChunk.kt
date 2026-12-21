@@ -18,6 +18,7 @@
 
 package compiler.binding
 
+import compiler.binding.BoundVariable
 import compiler.ast.AstCodeChunk
 import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
@@ -128,6 +129,8 @@ class BoundCodeChunk(
         this.nothrowBoundary = boundary
         statements.forEach { it.setNothrow(boundary) }
     }
+
+    override val borrowsFrom: Set<BoundVariable> get() = lastStatementAsExpression?.borrowsFrom ?: emptySet()
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         lastStatementAsExpression?.setEvaluationResultUsage(valueUsage)

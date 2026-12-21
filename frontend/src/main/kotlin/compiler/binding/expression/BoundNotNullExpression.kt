@@ -18,6 +18,7 @@
 
 package compiler.binding.expression
 
+import compiler.binding.BoundVariable
 import compiler.InternalCompilerError
 import compiler.PlatformModule
 import compiler.ast.expression.NotNullExpression
@@ -103,6 +104,8 @@ class BoundNotNullExpression(
     }
 
     private var usageContextSet = false
+    override val borrowsFrom: Set<BoundVariable> get() = nullableExpression.borrowsFrom
+
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         check(!usageContextSet)
         usageContextSet = true

@@ -1,5 +1,6 @@
 package compiler.binding.expression
 
+import compiler.binding.BoundVariable
 import compiler.ast.expression.BinaryExpression
 import compiler.ast.type.TypeReference
 import compiler.binding.IrCodeChunkImpl
@@ -89,6 +90,8 @@ class BoundNullCoalescingExpression(
         nullableExpression.setExpectedReturnType(type, diagnosis)
         alternativeExpression.setExpectedReturnType(type, diagnosis)
     }
+
+    override val borrowsFrom: Set<BoundVariable> get() = nullableExpression.borrowsFrom + alternativeExpression.borrowsFrom
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         nullableExpression.setEvaluationResultUsage(valueUsage)

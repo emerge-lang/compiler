@@ -1,5 +1,6 @@
 package emerge.core.range
 
 export interface Iterable<T> {
-    export fn asRange(capture self) -> own InputRange<T>
+    // the elements, as they are read through self
+    export fn asRange<^m>(capture self: ^m _) -> own InputRange<^m T>
 }

@@ -1,7 +1,7 @@
 package emerge.core
 
 export class Weak<T : Any> {
-    private value: T = init
+    ref private value: T = init
 
     export nothrow constructor {}
 

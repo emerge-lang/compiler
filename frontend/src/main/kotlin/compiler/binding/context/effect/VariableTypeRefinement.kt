@@ -30,9 +30,10 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
 
     override fun fold(state: State, effect: Effect): State {
         return when (effect) {
-            is Effect.Refine -> State(state.refinements + Refinement(effect.path, effect.intersectWith, Refinement.Origin.EstablishedIn(effect.establishedIn)))
+            is Effect.Refine -> state.copy(refinements = state.refinements + Refinement(effect.path, effect.intersectWith, Refinement.Origin.EstablishedIn(effect.establishedIn)))
             // the member variables on the paths are reached through the variable, so their refinements end, too
             is Effect.NewValueAssigned -> State.UNREFINED
+            is Effect.Freeze -> state.copy(frozen = true)
         }
     }
 
@@ -44,6 +45,12 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
         return join(stateOne, stateTwo)
     }
 
+    /** what may be frozen has to be treated as frozen */
+    private fun join(a: State, b: State): State {
+        val joined = joinRefinements(a, b)
+        return if (a.frozen || b.frozen) joined.copy(frozen = true) else joined
+    }
+
     /**
      * Keeps what holds in both states:
      * * the refinements both have in common. Refinements are only ever added to the end of the list, and the
@@ -51,7 +58,7 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
      * * for each [Path] that both refine after that prefix: that its value is of the closest common supertype of what
      *   each of the states knows about it there.
      */
-    private fun join(a: State, b: State): State {
+    private fun joinRefinements(a: State, b: State): State {
         if (a.refinements.isEmpty()) {
             return a
         }
@@ -85,7 +92,7 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
                 )
             }
 
-        return State(common + joined)
+        return State(common + joined, frozen = false)
     }
 
     private fun List<Refinement>.intersectedType(): BoundTypeReference = asSequence()
@@ -97,7 +104,8 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
      */
     fun refinedType(variable: BoundVariable, context: ExecutionScopedCTContext): BoundTypeReference? {
         val declaredType = variable.typeAtDeclarationTime ?: return null
-        return refinedType(Path(variable, emptyList()), declaredType, context)
+        val refined = refinedType(Path(variable, emptyList()), declaredType, context)
+        return if (context.getEphemeralState(this, variable).frozen) refined.withMutability(TypeMutability.IMMUTABLE) else refined
     }
 
     /**
@@ -222,7 +230,11 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
         override fun toString() = (listOf(root.name) + members.map { it.name }).joinToString(separator = ".")
     }
 
-    data class State(val refinements: List<Refinement>) {
+    /**
+     * @param frozen whether the variable held an `own` value that was used as `const`, which froze it; it is `const`
+     * from there on, see [Effect.Freeze]
+     */
+    data class State(val refinements: List<Refinement>, val frozen: Boolean = false) {
         companion object {
             val UNREFINED = State(emptyList())
         }
@@ -272,5 +284,11 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
         ) : Effect(path.root)
 
         class NewValueAssigned(subject: BoundVariable) : Effect(subject)
+
+        /**
+         * The `own` value of the variable is used as `const`: something may hold on to it as `const` now, so the
+         * variable is `const` from here on; see [compiler.binding.expression.ValueUsage.freezes].
+         */
+        class Freeze(subject: BoundVariable) : Effect(subject)
     }
 }

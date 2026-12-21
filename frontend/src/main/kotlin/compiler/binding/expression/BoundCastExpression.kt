@@ -1,5 +1,6 @@
 package compiler.binding.expression
 
+import compiler.binding.BoundVariable
 import compiler.ast.Expression
 import compiler.ast.expression.AstCastExpression
 import compiler.ast.type.TypeMutability
@@ -25,6 +26,8 @@ import compiler.binding.type.StaticTypeCheckResult
 import compiler.binding.type.TypeUseSite
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.diagnostic.SourceHint
+import compiler.diagnostic.TypeArgumentMutabilityNotCheckableDiagnostic
 import compiler.diagnostic.TypeCheckKind
 import compiler.diagnostic.forbiddenCast
 import compiler.diagnostic.nothrowViolatingCast
@@ -159,19 +162,24 @@ class BoundCastExpression(
      * mutability is that of the type argument, and the check at runtime compares it with the mutability of the
      * reference (see [buildInstanceOf]).
      *
-     * The mutability in type arguments (`x as Array<mut Foo>`) is no concern of this: objects know their type
-     * arguments, mutability included, and the check at runtime covers it.
+     * Nor do objects know the mutability of the references they hold, so the type arguments can only be `read`
+     * (`x as Array<Foo>`, not `x as Array<mut Foo>`), see [firstTypeArgumentNotCheckableAtRuntime].
      *
      * @param target the type as written in the cast, never nullable just for the cast being `as?`
      * @param source the type of the value being cast
      * @return whether the mutability is fine: nothing was reported
      */
     private fun validateMutability(target: BoundTypeReference, source: BoundTypeReference, diagnosis: Diagnosis): Boolean {
+        val reportAt = declaration.toType.span ?: declaration.span
+        target.firstTypeArgumentNotCheckableAtRuntime()?.let { typeArgument ->
+            diagnosis.add(TypeArgumentMutabilityNotCheckableDiagnostic(typeArgument, reportAt))
+            return false
+        }
+
         if (target.isOfConstClass) {
             return true
         }
 
-        val reportAt = declaration.toType.span ?: declaration.span
         if (target.mutability == TypeMutability.OWN) {
             diagnosis.forbiddenCast(this, "Cannot cast to an own type: a cast cannot tell whether there are other references to the value.", reportAt)
         } else if (!source.mutability.isAssignableTo(target.mutability)) {
@@ -208,6 +216,10 @@ class BoundCastExpression(
         nothrowBoundary = boundary
         value.setNothrow(boundary)
     }
+
+    override val borrowsFrom: Set<BoundVariable> get() = value.borrowsFrom
+
+    override val notIsolatedBecause: List<SourceHint> get() = value.notIsolatedBecause
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         value.setEvaluationResultUsage(valueUsage.mapType { usedAsType ->

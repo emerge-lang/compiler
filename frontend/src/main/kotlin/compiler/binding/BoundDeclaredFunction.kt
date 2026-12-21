@@ -10,6 +10,7 @@ import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.context.effect.CallFrameExit
 import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
 import compiler.binding.expression.BoundExpression
+import compiler.binding.expression.canNeverTakeIsolatedValue
 import compiler.binding.expression.IrReturnStatementImpl
 import compiler.binding.expression.IrVariableAccessExpressionImpl
 import compiler.binding.expression.ReturnValueFromFunctionUsage
@@ -134,9 +135,28 @@ abstract class BoundDeclaredFunction(
         }
     }
 
+    /**
+     * A function without a body that returns `own` gives an `own` value only if everything it is passed is isolated
+     * (see [compiler.binding.expression.isIsolatedValue]); a parameter that can never take an isolated value makes
+     * that impossible for every call.
+     */
+    private fun validateOwnResultCanBeIsolated(diagnosis: Diagnosis) {
+        if (!attributes.impliesNoBody) {
+            return
+        }
+        val returnType = returnType ?: return
+        if (returnType.mutability != TypeMutability.OWN || returnType.isTokenByBaseType() || returnType.holdsOnlyConst()) {
+            return
+        }
+        parameters.parameters
+            .filter { it.canNeverTakeIsolatedValue() }
+            .forEach { diagnosis.add(OwnResultNeverIsolatedDiagnostic(this, it)) }
+    }
+
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
             annotations.semanticAnalysisPhase3(diagnosis)
+            validateOwnResultCanBeIsolated(diagnosis)
 
             declaredTypeParameters.forEach { it.semanticAnalysisPhase3(diagnosis) }
 

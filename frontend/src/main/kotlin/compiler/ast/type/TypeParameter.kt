@@ -13,7 +13,12 @@ data class TypeParameter(
     val variance: TypeVariance,
     val name: IdentifierToken,
     val bound: TypeReference?,
-    val span: Span = name.span .. bound?.span
+    val span: Span = name.span .. bound?.span,
+    /**
+     * `^m`: a parameter that stands for a mutability (`read`, `mut` or `const`) rather than a type; it is used in the
+     * place of a mutability keyword, `^m Foo`
+     */
+    val isMutabilityParameter: Boolean = false,
 ) {
     fun bindTo(context: CTContext): BoundTypeParameter {
         return BoundTypeParameter(this, context)
@@ -26,6 +31,9 @@ data class TypeParameter(
             str += " "
         }
 
+        if (isMutabilityParameter) {
+            str += "^"
+        }
         str += name.value
 
         if (bound != null) {

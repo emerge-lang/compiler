@@ -156,6 +156,100 @@ sealed interface BoundTypeReference {
     fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference
 
     /**
+     * `^m` written in the place of the mutability (`^m Foo`): the [GenericTypeReference] of a mutability parameter
+     * ([BoundTypeParameter.isMutabilityParameter]), or the [TypeVariable] of one while it is being inferred. `null`
+     * where a mutability is given, or defaulted.
+     */
+    val mutabilityParameter: BoundTypeReference? get() = null
+
+    /** @return this type with the mutability parameter [parameter] in the place of its mutability, see [mutabilityParameter] */
+    fun withMutabilityParameter(parameter: BoundTypeReference): BoundTypeReference = this
+
+    /**
+     * Of a mutability parameter, or of a carrier (see [mutabilityCarrier]): the mutability it stands for, or the
+     * parameter if that is a mutability parameter. Equal for all the forms of the same one.
+     */
+    val mutabilityDenoted: MutabilityDenotation get() = mutabilityParameter?.mutabilityDenoted ?: MutabilityDenotation.Concrete(mutability)
+
+    /**
+     * As the type of a slot: whether the object in it is referred to rather than owned, see
+     * [compiler.ast.type.SlotOwnership]; e.g. a parameter of type `T` with `T` bound to `ref mut Box`
+     */
+    val isReferredInSlot: Boolean get() = false
+
+    /**
+     * The mutability this carries (see [mutabilityCarrier]), `null` if it stands for a mutability parameter instead:
+     * neither a reference to a mutability parameter nor a carrier of one carries a mutability of its own.
+     */
+    val carriedMutability: TypeMutability? get() = (mutabilityDenoted as? MutabilityDenotation.Concrete)?.mutability
+
+    /**
+     * This type as read through a reference that has the mutability [carrier] carries (see [mutabilityCarrier]): like
+     * [limitedAsTypeArgument], and also for a mutability parameter: a mut object read through a `^m` reference is `^m`.
+     * What a slot refers to ([compiler.ast.type.SlotOwnership.REF]) keeps its mutability.
+     */
+    fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference =
+        if (carrier.mutabilityParameter == null) withMutabilityLimitedTo(carrier.mutability) else this
+
+    /**
+     * @return this type with the references to the type parameters [parameters] limited [limitedThrough] [carrier]:
+     * what a function gives back from the type arguments of its receiver has no more mutability than the receiver
+     */
+    fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference = this
+
+    /**
+     * Whether every value of this type is `const`, and so is everything reachable from it through its type arguments.
+     * A type parameter is deeply const if its bound is.
+     * @param mayBeRead whether to consider this type `const` when its mutability is `read`
+     * @param typeArgumentsMayBeRead whether to consider type arguments `const` when their mutability is `read`
+     */
+    fun isDeeplyConst(mayBeRead: Boolean = false, typeArgumentsMayBeRead: Boolean = false): Boolean = false
+
+    /**
+     * Whether an object of this type can hold exclusively `const` values, so that anything that can flow into it
+     * is `const`; objects of const classes, and arrays of elements that are const throughout.
+     */
+    fun holdsOnlyConst(): Boolean = false
+
+    /**
+     * Whether values of this type may be tokens by their base types alone, whatever the type arguments are. Tokens are
+     * never frozen, so what they consist of needn't be isolated. A type that may only be a token because of a type
+     * argument, e.g. `Box<T>`, is not: `T` may well be bound to something that is no token.
+     */
+    fun isTokenByBaseType(): Boolean = false
+
+    /**
+     * Whether something can be changed through a reference of this type, in some instantiation of it: it is `mut` or
+     * `own`, or what its type arguments let reach can be changed, except for `in` type arguments, through which nothing
+     * can be read. Through a `read Array<mut Box>`, the boxes can be changed.
+     */
+    val canChangeThrough: Boolean get() = true
+
+    /**
+     * Objects don't know the mutability of the references they hold, so a check at runtime cannot tell an
+     * `Array<mut Foo>` from an `Array<read Foo>`: a type check or cast can only produce `read` type arguments, or ones
+     * of const classes, which are `const` anyway.
+     * @return the first type argument of this type, at any depth, that is neither; a type parameter is left to the
+     * check at runtime, and nothing is read through an `in` type argument
+     */
+    fun firstTypeArgumentNotCheckableAtRuntime(): BoundTypeReference? = null
+
+    /**
+     * @return this type, with what is reachable through its type arguments limited to [limitToMutability] as well (see
+     * [limitedAsTypeArgument]): through a `read` reference, nothing at all can be changed. The mutability of this type
+     * itself stays as it is.
+     */
+    fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference = this
+
+    /**
+     * @return this type as a type argument reached through a reference of [limitToMutability]:
+     * [withMutabilityLimitedTo] and [withTypeArgumentsLimitedTo]. A type parameter stays as it is: what it is bound
+     * to is visible where the reference is, see [compiler.binding.type.canChangeThrough].
+     */
+    fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference =
+        withTypeArgumentsLimitedTo(limitToMutability).withMutabilityLimitedTo(limitToMutability)
+
+    /**
      * @return this type but [isNullable] is according to the nullability given for this invocation. If that is
      * [TypeReference.Nullability.UNSPECIFIED], the existing value will be reused.
      */
@@ -337,6 +431,35 @@ sealed interface BoundTypeReference {
          * will not actually try to resolve that type, but rather lead to that type being inferred.
          */
         const val NAME_REQUESTING_TYPE_INFERENCE = "_"
+
+        /**
+         * A mutability parameter is bound to a type that carries a mutability: `Any` with that mutability, or with
+         * another mutability parameter. `own` binds as `mut`: the parameter stands for the mutability of a reference
+         * that the code using it keeps, and an own value given to it isn't handed over.
+         * @return the carrier of the mutability of [type]
+         */
+        fun mutabilityCarrier(context: CTContext, type: BoundTypeReference): BoundTypeReference {
+            val any = RootResolvedTypeReference(context, TypeMutability.READONLY, context.swCtx.any, null)
+            type.mutabilityParameter?.let { return any.withMutabilityParameter(it) }
+            return any.withMutability(type.mutability.let { if (it == TypeMutability.OWN) TypeMutability.MUTABLE else it })
+        }
+
+        /**
+         * @param instantiatedParameter what a mutability parameter is instantiated with: a carrier, or a reference to
+         * a mutability parameter
+         * @return the carrier of that, see [mutabilityCarrier]
+         */
+        fun asMutabilityCarrier(context: CTContext, instantiatedParameter: BoundTypeReference): BoundTypeReference {
+            if (instantiatedParameter is GenericTypeReference || instantiatedParameter is TypeVariable) {
+                return RootResolvedTypeReference(context, TypeMutability.READONLY, context.swCtx.any, null).withMutabilityParameter(instantiatedParameter)
+            }
+            return instantiatedParameter
+        }
+
+        /** @return the carrier of [mutability], see [mutabilityCarrier] */
+        fun mutabilityCarrier(context: CTContext, mutability: TypeMutability): BoundTypeReference {
+            return RootResolvedTypeReference(context, if (mutability == TypeMutability.OWN) TypeMutability.MUTABLE else mutability, context.swCtx.any, null)
+        }
     }
 }
 

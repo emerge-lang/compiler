@@ -22,7 +22,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfMutString = ctx.parseType("mut Array<mut String>")
                 mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("mut Array<mut String>")
                 mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<mut String>")
-                mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<mut String>")
+                mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<mut String>")
                 mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("mut Array<mut String>")
             }
 
@@ -30,7 +30,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfReadString = ctx.parseType("mut Array<read String>")
                 mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("mut Array<read String>")
                 mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<read String>")
-                mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<read String>")
+                mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<read String>")
                 mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("mut Array<read String>")
             }
 
@@ -38,7 +38,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfConstString = ctx.parseType("mut Array<const String>")
                 mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("mut Array<const String>")
                 mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<const String>")
-                mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<const String>")
+                mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<const String>")
                 mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("mut Array<const String>")
             }
 
@@ -46,7 +46,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfExclString = ctx.parseType("mut Array<own String>")
                 mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("mut Array<own String>")
                 mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<own String>")
-                mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<own String>")
+                mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<own String>")
                 mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("mut Array<own String>")
             }
         }
@@ -56,7 +56,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfMutString = ctx.parseType("read Array<mut String>")
                 mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("read Array<mut String>")
                 mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<mut String>")
-                mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<mut String>")
+                mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<mut String>")
                 mutArrayOfMutString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("read Array<mut String>")
             }
 
@@ -64,7 +64,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfReadString = ctx.parseType("read Array<read String>")
                 mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("read Array<read String>")
                 mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<read String>")
-                mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<read String>")
+                mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<read String>")
                 mutArrayOfReadString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("read Array<read String>")
             }
 
@@ -72,7 +72,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfConstString = ctx.parseType("read Array<const String>")
                 mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("read Array<const String>")
                 mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<const String>")
-                mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<const String>")
+                mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<const String>")
                 mutArrayOfConstString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("read Array<const String>")
             }
 
@@ -80,7 +80,7 @@ class BoundTypeReferenceTests : FreeSpec({
                 val mutArrayOfExclString = ctx.parseType("read Array<own String>")
                 mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.MUTABLE) shouldBe ctx.parseType("read Array<own String>")
                 mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.READONLY) shouldBe ctx.parseType("read Array<own String>")
-                mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("read Array<own String>")
+                mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.IMMUTABLE) shouldBe ctx.parseType("const Array<own String>")
                 mutArrayOfExclString.withMutabilityLimitedTo(TypeMutability.OWN) shouldBe ctx.parseType("read Array<own String>")
             }
         }

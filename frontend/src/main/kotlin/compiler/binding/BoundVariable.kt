@@ -22,10 +22,6 @@ import compiler.binding.context.effect.VariableTypeRefinement
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import compiler.diagnostic.MutableGlobalVariableDiagnostic
-import compiler.binding.type.BoundIntersectionTypeReference
-import compiler.binding.type.BoundUnionTypeReference
-import compiler.binding.type.NullableTypeReference
-import compiler.binding.type.BoundTypeArgument
 import compiler.InternalCompilerError
 import compiler.ast.VariableDeclaration
 import compiler.ast.VariableOwnership
@@ -47,6 +43,7 @@ import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.ErroneousType
+import compiler.binding.expression.requiresIsolatedInflow
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.binding.type.TypeUseSite
 import compiler.diagnostic.Diagnosis
@@ -110,6 +107,31 @@ class BoundVariable(
             seanHelper.phase1Done -> typeInferenceStage2.typeAfterSean1?.let(typeTransform)
             else -> null
         }
+
+    /**
+     * Whether this is `self` in the code of a constructor. It is `own`, but what is stored in it needn't be isolated:
+     * the constructor gives an `own` object only if everything it was passed is, see [compiler.binding.expression.isIsolatedValue].
+     */
+    var isSelfOfConstructor: Boolean = false
+
+    /**
+     * [compiler.binding.expression.BoundExpression.borrowsFrom] of the value of this variable: the variable itself if
+     * it holds an `own` object graph; for a borrowed local variable, that of the value it borrows. Available after
+     * [semanticAnalysisPhase2].
+     */
+    val valueBorrowsFrom: Set<BoundVariable> get() {
+        if (isSelfOfConstructor) {
+            return emptySet()
+        }
+        val type = typeAtDeclarationTime ?: return emptySet()
+        if (type.mutability == TypeMutability.OWN) {
+            return if (type.requiresIsolatedInflow()) setOf(this) else emptySet()
+        }
+        if (ownershipAtDeclarationTime == VariableOwnership.BORROWED && kind == Kind.LOCAL_VARIABLE) {
+            return initializerExpression?.borrowsFrom ?: emptySet()
+        }
+        return emptySet()
+    }
 
     /**
      * publicly mutable so that it can be changed depending on context. However, the value must be set before
@@ -251,26 +273,9 @@ class BoundVariable(
         }
 
         val type = typeAtDeclarationTime ?: return
-        if (!type.isDeeplyImmutable()) {
+        if (!type.isDeeplyConst(typeArgumentsMayBeRead = true)) {
             diagnosis.add(MutableGlobalVariableDiagnostic(name, "has the type $type, which is not const throughout", declaration.type?.span ?: declaration.span))
         }
-    }
-
-    /**
-     * `const` on the outside; and no type argument that is `mut` or `own`, as a member function could hand such a
-     * value out as it is. A `read` type argument is fine: nothing can change the value through it.
-     */
-    private fun BoundTypeReference.isDeeplyImmutable(isTypeArgument: Boolean = false): Boolean = when (this) {
-        is RootResolvedTypeReference -> {
-            val mutabilityIsFine = mutability == TypeMutability.IMMUTABLE || (isTypeArgument && mutability == TypeMutability.READONLY)
-            mutabilityIsFine && (arguments ?: emptyList()).all { it.isDeeplyImmutable(true) }
-        }
-        is BoundTypeArgument -> type.isDeeplyImmutable(true)
-        is NullableTypeReference -> nested.isDeeplyImmutable(isTypeArgument)
-        is BoundIntersectionTypeReference -> components.all { it.isDeeplyImmutable(isTypeArgument) }
-        is BoundUnionTypeReference -> components.all { it.isDeeplyImmutable(isTypeArgument) }
-        is ErroneousType -> true
-        else -> false
     }
 
     override val modifiedContext: ExecutionScopedCTContext get() = _modifiedContext

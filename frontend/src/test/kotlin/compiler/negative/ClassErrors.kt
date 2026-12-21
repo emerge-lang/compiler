@@ -16,7 +16,9 @@ import compiler.diagnostic.IllegalSupertypeDiagnostic
 import compiler.diagnostic.ImmediateVariantTypeArgumentOnSupertypeDiagnostic
 import compiler.diagnostic.ImmediateWildcardTypeArgumentOnSupertypeDiagnostic
 import compiler.diagnostic.IncompatibleReturnTypeOnOverrideDiagnostic
+import compiler.diagnostic.OverrideTypeParametersMismatchDiagnostic
 import compiler.diagnostic.MissingFunctionBodyDiagnostic
+import compiler.diagnostic.MissingVariableTypeDiagnostic
 import compiler.diagnostic.MultipleClassConstructorsDiagnostic
 import compiler.diagnostic.MutabilityOnSupertypeDiagnostic
 import compiler.diagnostic.RedundantMutabilityOnSupertypeDiagnostic
@@ -35,7 +37,7 @@ import compiler.diagnostic.UndeclaredOverrideDiagnostic
 import compiler.diagnostic.UndefinedIdentifierDiagnostic
 import compiler.diagnostic.UnknownTypeDiagnostic
 import compiler.diagnostic.UnsupportedDeclarationSiteVarianceDiagnostic
-import compiler.diagnostic.UnsupportedFeatureDiagnostic
+import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.UseOfUninitializedClassMemberVariableDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.lexer.Keyword
@@ -71,6 +73,17 @@ class ClassErrors : FreeSpec({
             }
         """.trimIndent())
             .shouldFind<UnknownTypeDiagnostic>()
+    }
+
+    "member type not declared, initialized by a constructor parameter" {
+        validateModule("""
+            class X {
+                a = init
+            }
+        """.trimIndent())
+            .shouldFind<MissingVariableTypeDiagnostic> {
+                it.variableName shouldBe "a"
+            }
     }
 
     "calling a constructor with incorrect argument types" {
@@ -125,24 +138,65 @@ class ClassErrors : FreeSpec({
         }
 
         "decorated members" - {
-            // the constructor doesn't tie the mutability of the object to that of a decorated value typed as a type
-            // parameter (T & _M is read T & read _M), nor to a const one when the object is assigned to a mut
-            // reference right away, and writes to decorated members don't take the mutability of the object
-            "are not supported yet" - {
-                "of a class type" {
+            "the object has the mutability of the decorated value" - {
+                val w = """
+                    class X {
+                        var n: S32 = 0
+                    }
+                    class W {
+                        decorates var value: X = init
+                    }
+                """.trimIndent()
+
+                "a mut one makes a mut object, through which it is mut" {
                     validateModule("""
-                        class X {}
-                        class W {
-                            decorates value: X = init
+                        $w
+                        fn make(x: mut X) -> mut X {
+                            w: mut W = W(x)
+                            return w.value
                         }
+                    """.trimIndent()) should haveNoDiagnostics()
+                }
+
+                "a const one makes a const object" {
+                    validateModule("""
+                        $w
                         fn make(c: const X) -> mut W {
                             return W(c)
                         }
                     """.trimIndent())
-                        .shouldFind<UnsupportedFeatureDiagnostic>()
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
                 }
 
-                "of a type parameter" {
+                "also when assigned right away" {
+                    validateModule("""
+                        $w
+                        fn make(c: const X) {
+                            w: mut W = W(c)
+                        }
+                    """.trimIndent())
+                        .shouldFind<ValueNotAssignableDiagnostic>()
+                }
+
+                "through a read object it is read" {
+                    validateModule("""
+                        $w
+                        fn valueOf(w: read W) -> mut X = w.value
+                    """.trimIndent())
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
+                }
+
+                "writing takes the mutability of the object" {
+                    validateModule("""
+                        $w
+                        fn put(w: mut W, r: read X) {
+                            set w.value = r
+                        }
+                    """.trimIndent())
+                        .shouldFind<ValueNotAssignableDiagnostic>()
+                }
+
+                "of a type parameter: a const one stays const" {
                     validateModule("""
                         class X {}
                         class Holder<T> {
@@ -152,7 +206,18 @@ class ClassErrors : FreeSpec({
                             return h.value
                         }
                     """.trimIndent())
-                        .shouldFind<UnsupportedFeatureDiagnostic>()
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
+                }
+
+                "of a type parameter: it is tied, too" {
+                    validateModule("""
+                        class X {}
+                        class Holder<T> {
+                            decorates value: T = init
+                        }
+                        fn make(x: read X) -> mut Holder<read X> = Holder(x)
+                    """.trimIndent())
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
                 }
             }
 
@@ -810,7 +875,7 @@ class ClassErrors : FreeSpec({
                     class Box<T> {
                         v: T = init
                         fn holds(self, borrow value: Any?) -> Bool = value is T
-                        fn rewrap(self) -> Box<T> = Box(self.v)
+                        fn rewrap(self: mut _) -> Box<T> = Box(self.v)
                     }
                 """.trimIndent())
                     .shouldHaveNoDiagnostics()
@@ -1194,6 +1259,69 @@ class ClassErrors : FreeSpec({
                 }
             """.trimIndent())
                 .shouldFind<IncompatibleReturnTypeOnOverrideDiagnostic>()
+        }
+
+        "with type parameters of its own" - {
+            "matched by position" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self, t: T) -> T
+                    }
+                    class C : I {
+                        override fn m<U>(self, t: U) -> U = t
+                    }
+                """.trimIndent()) should haveNoDiagnostics()
+            }
+
+            "a different number" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self, t: T) -> T
+                    }
+                    class C : I {
+                        override fn m<U, V>(self, t: U) -> U = t
+                    }
+                """.trimIndent())
+                    .shouldFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+            }
+
+            "a narrower bound" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self, t: T) -> T
+                    }
+                    class C : I {
+                        override fn m<U : S32>(self, t: U) -> U = t
+                    }
+                """.trimIndent())
+                    .shouldFind<OverrideTypeParametersMismatchDiagnostic>()
+            }
+
+            "a mutability parameter for a type parameter" {
+                validateModule("""
+                    interface I {
+                        fn m<T>(self) -> UWord
+                    }
+                    class C : I {
+                        override fn m<^n>(self: ^n _) -> UWord = 0
+                    }
+                """.trimIndent())
+                    .shouldFind<OverrideTypeParametersMismatchDiagnostic>()
+            }
+
+            "none, for a mutability parameter" {
+                validateModule("""
+                    class Box {
+                        var n: S32 = 0
+                    }
+                    interface I {
+                        fn m<^m>(self: ^m _) -> ^m Box
+                    }
+                    class C : I {
+                        override fn m(self) -> own Box = Box()
+                    }
+                """.trimIndent()) should haveNoDiagnostics()
+            }
         }
     }
 })

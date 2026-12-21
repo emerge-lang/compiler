@@ -53,6 +53,9 @@ class BoundClassDestructor(
             AstAbsoluteTypeReference(classDef.canonicalName, span = generatedSourceLocation),
             classDef,
             classDef.typeParameters?.map { boundTypeParam ->
+                if (boundTypeParam.isMutabilityParameter) {
+                    return@map functionRootContext.resolveTypeArgument(AstMutabilityTypeArgument(null, boundTypeParam.astNode.name, generatedSourceLocation))
+                }
                 val astParamRef = NamedTypeReference(boundTypeParam.astNode.name.value, span = generatedSourceLocation)
                 BoundTypeArgument(
                     functionRootContext,
@@ -87,7 +90,8 @@ class BoundClassDestructor(
                     KeywordToken(Keyword.BORROW, span = generatedSourceLocation),
                 ),
                 IdentifierToken(BoundParameterList.RECEIVER_PARAMETER_NAME, generatedSourceLocation),
-                receiverType.original!!.withMutability(TypeMutability.OWN),
+                // the object may be frozen, and what it holds shared as const; only a token is never frozen
+                receiverType.original!!.withMutability(if (classDef.isNonToken) TypeMutability.READONLY else TypeMutability.OWN),
                 null,
             )
         ))

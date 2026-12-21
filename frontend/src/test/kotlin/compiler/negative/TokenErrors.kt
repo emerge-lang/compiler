@@ -646,7 +646,7 @@ class TokenErrors : FreeSpec({
                     class Person : NonToken {
                         pet: read Animal = init
                     }
-                    fn test(d: read Dog) {
+                    fn test(d: const Dog) {
                         p = Person(d)
                         n: read NonToken = p.pet
                         a: read Animal = p.pet

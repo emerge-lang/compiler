@@ -2,8 +2,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 
 0. findings from alpha testing, to be implemented
    1. allow annotations on statements/expressions. Allow suppressing   warnings by a name, e.g. `#[suppress(UnusedVariable)]`
-   2. const classes don't assure constness. They can have `mut` members. Although the mut members cannot be mutated
-      through references of the const class type, they can be via aliases. So a `const C` of a const class is not constant.
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
@@ -22,7 +20,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       not-null assertion and member access are chained onto it. Assigning it to a variable first doesn't leak
    3. autoboxes leak at conversion sites that have no owner: a box (`S32Box`, `ArrayBox`, ...) created for the result
       of an `if`/`try` branch or a `?:`, or for a temporary whose declared type differs from the value's, is never
-      dropped. An `ArrayBox` keeps its array object alive with it, but never dangles (see item 38 for one that
+      dropped. An `ArrayBox` keeps its array object alive with it, but never dangles (see item 26 for one that
       does). Assignments, returns and invocation results move or drop their boxes correctly, and so do call
       arguments boxed from an array
    4. a primitive boxed for a call argument of a generic parameter type is never dropped: `consume::<S32>(i)` for
@@ -63,6 +61,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * if emerge ecosystem/libraries are already a thing: manage dependencies
 8. improve type inference: e.g. given `var x: Array<mut Foo?>`, writing `set x = Array.new(10, null)` gives an error
     because the `null` stays typed as `Nothing` and doesn't react to the `mut Foo?` type from the slot.
+    * the explicit type arguments of a call give its arguments their expected types only where there is a single
+      overload: with several, a numeric literal argument takes a type only from parameters declared with a numeric
+      type (`inferTypesOfNumericLiteralArguments`)
 9. a file-private class having a default-visibility member of another file-private class, that should be fine.
    Right now, emits an error (see e.g. LinkedList.em class Node)
 10. Function types
@@ -102,15 +103,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * for this, the logic to determine where reference counts are needed must move from the LLVM backend to
       the frontend; the frontend has the tools to deal with the complexity, the backend doesn't. Especially
       temporary values are BAD offenders
-14. ~~fix loophole in the typesystem: a type parameter could be bound to an `own` type
-    (`Array.new::<own Foo>(20, Foo())`, `Box<own Foo>`, `fn g<T>(x: T) -> T` called with an `own`
-    value), though generic code makes any number of references to a value of type `T`~~
-    Type parameters are never bound to an `own` type now: it is an error as a type argument or in the bound of
-    a type parameter, and where inference only has `own` values for a type parameter it picks the mutability
-    the bound or the expected type ask for, `mut` otherwise. `own T` on a parameter or return type is still
-    an `own` reference to a value of the type argument.
-
-    What remains: generic code can't hand an `own` value through and keep it `own`
+14. generic code can't hand an `own` value through and keep it `own`. Type parameters are never bound to an `own`
+    type, as generic code makes any number of references to a value of type `T`; `own T` on a parameter or return
+    type is an `own` reference to a value of the type argument (see [docs/freezing.md](docs/freezing.md))
     * `Array.slice`, `Array.sliceOrPanic` and `Array.getAtIndex` with a range are declared
       `fn slice<A : read Array<out Any?>>(capture self: A, ...) -> A`; the slice of an `own` array used to be
       `own` and is `mut` now, so it can't become a `const` array anymore. Same for every function of the shape
@@ -124,9 +119,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       * make `own` a property of the variable/parameter/return value instead of the type, like `borrow`; then
         the question doesn't come up in the type system at all, but every expression has to carry it
     * a container that holds `own` values (`Channel<T>`, `Mutex<T>` with `fn take(self: mut _) -> own T`)
-      can take them through a parameter typed `own T`, but can't be implemented in emerge: member variables
-      can't be `own`, and a `T` read from one isn't. Needs `own` member variables with a take/swap
-      operation, or intrinsics
+      can take them through a parameter typed `own T` into an owned slot, but can't give them back as `own`: a `T`
+      read from a slot is one more reference to it. Needs an operation that takes a value out of a slot, swapping
+      something else in, or intrinsics; the same as moving owned elements (item 29)
     * a variable declared without a type and initialized from such a call is `read`, not `const` as it is for an
       `own` initializer: `y = g(Foo())` is a `mut Foo` joined with the `const` of the declaration. The expected
       type only takes part in inference when the variable has a declared type
@@ -181,57 +176,28 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       other, which makes it thread-local (the LLVM backend emits globals as such), and `take` reads and sets it
       in separate steps. With threads the flag has to be one per process, and checking and setting it one atomic
       step; a constructor that throws has to release it again. See `UniqueClassCode` in the frontend.
-19. review which other predefined classes should be declared `: const Any`: `String`, `ReflectionBaseType`,
+19. review which other predefined classes should be declared `: const Any`: `String`,
     `StackTraceElement` and the boxes of the platform module (`S32Box`, ...) are never mutated after construction.
     Declaring them const changes what their fields read as and lets their values fit any mutability
 20. diagnostics about the static bound of a type variable show the other type variables in it, not their values:
     `b.ordered(Bad())` with `b: Box<Num>` and `fn ordered<T : Ord<in E>>` reports `Required: read Ord<in Var(E)>`
     instead of `read Ord<in Num>`
-21. a member function with type parameters of its own can't be overridden: findOverriddenFunctions compares the
-    parameter types by equality, and the type parameters of the override are never those of the overridden function
-    ```
-    interface Base {
-        fn m<T>(self, t: T) -> T
-    }
-    class Sub : Base {
-        override fn m<T>(self, t: T) -> T { return t } // Function m doesn't override anything
-    }
-    ```
-    The type parameters would have to be matched up by position, their bounds compared, before comparing the
-    parameter types. This is a usability problem, not a soundness one
-22. parentheses in type notation, to group: `(A & B)?`. Today a nullable intersection can only be written with every
+21. parentheses in type notation, to group: `(A & B)?`. Today a nullable intersection can only be written with every
     component nullable, `A? & U?`, from which ofComponents builds `(A & U)?`; that spelling hides that the components
     get narrowed (`U?` with `U : Any?` becomes the component `U!`)
-23. decorated member variables (`decorates value: T = init`) are rejected as not supported yet, as they weren't sound.
-    The constructor ties the mutability of the object, `_M` in its return type `own W & _M`, to that of each
-    decorated value through a parameter typed `X & _M`, and reading a decorated member gives it the mutability of the
-    object. Three things broke that:
-    * a member typed as a type parameter of the class got no such parameter (it's "already generic"), so
-      `mut Holder<const X>` could be constructed from a `const X` and its member read as `mut X`. Tying it like the
-      others, through a parameter typed `T & _M`, is rejected: assigning that parameter to the member typed `T`
-      reports "cannot be proven to be a subtype of T". Not because of the common mutability of intersections (`read T`
-      instantiates to the instance of `T` met with `read`, so it is `T` for a read bound); not looked into yet, but
-      likely why the shortcut was added
-    * a constructor call assigned to a `mut W` right away (`w: mut W = W(constX)`) is accepted, where the same
-      signature as an intrinsic function (`fn ctor<_M, _V : X & _M>(v: _V) -> W & _M`) isn't; not looked into yet
-    * writes to a decorated `var` member take the declared type, not the mutability of the object: a `read X` can
-      be written into a `mut W` and read back as `mut X`
-
-    `_M` likely wants to be a mutability-only parameter rather than an intersection component. The tests in
-    `ClassErrors` ("decorated members") and `DecoratorMutabilityTests` describe the intended behaviour
-24. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
+22. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
     slice's size, so the rest of the base array can be freed. `U64.toString` returns a slice of its 21-byte buffer,
     keeping the entire buffer alive for as long as the string lives
-25. various optimizations collected over time
+23. various optimizations collected over time
     * static dispatch for mixed-in functions when the concrete type of the mixed-in object is known
       at compile time
-26. runtime type information is allocated per call: a generic function calling another generic function with
+24. runtime type information is allocated per call: a generic function calling another generic function with
     a type argument that mentions its own type parameters (`Array<T>`, `T?`) builds `NamedType`/`TypeArgument`
     objects on every call (`lowerReifiedType` in the LLVM backend). Cache them per call site, or intern
     structurally equal types
-27. if interfaces ever get default method implementations, their type parameters need runtime type information
+25. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-28. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
+26. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
     freed twice (valgrind: invalid reads, writes and frees in the destructors):
     ```
     interface Source<T : const Any?> : const NonToken {
@@ -248,7 +214,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     ```
     The box held by `c.v` loses one reference too many; the same shape with a boxed `S32` has no invalid accesses
 
-29. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
+27. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
     the code after it:
     ```
     x: S32
@@ -262,7 +228,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     The joins after branches can leave such branches out per `EphemeralStateClass` (`joinsOnlyBranchesThatCompleteNormally`,
     built for the smart casts). `VariableInitialization` (and maybe other classes) could opt in, too; it changes
     existing analyses, so it needs its own tests.
-30. Diagnostic clarity
+28. Diagnostic clarity
     1. superfluous warning: given `Class X { y: S32 = 0 }`, `x: X?`, then `z: S32 = x.y ?: 1` produces two diagnostics:
        an error that `x` may be null: correct  
        a warning that `.y` is never null and thus the `?: 1` would be superfluous  
@@ -270,6 +236,29 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     2. with only a getter defined for a virtual property, `set o.v` should report that `v` is readonly, not that "X does not have a member named v".
     3. suppress "does not override anything" if the function signature contains erroneous types
     4. suppress "intersection can be simplified" if any of the intersected types has or contains an erroneous type
+29. freezing and ownership (see [docs/freezing.md](docs/freezing.md)), left for later:
+    * a constructor call doesn't infer `ref` from the type it is assigned to: `h: own Holder<ref mut Box> = Holder(b)`
+      needs `Holder::<ref mut Box>(b)`
+    * a getter returning `T` from a `read` receiver needs a mutability parameter, `fn get<^m>(self: ^m _) -> ^m T`;
+      a `read` receiver could be one implicitly
+    * moving owned elements: `Array.copy` copies references, so shifting the elements of an `ArrayList` shares them
+      for a moment; an intrinsic `Array.move` would keep the array the only owner
+    * closures: capturing into an own object graph (item 10)
+    * `read` on a member whose type is a type parameter restricts only the class' own code: `value: read T` in a
+      `Holder<mut Box>` holds a `mut Box` and gives one back, because `m T` means "a `T` whose mutability is
+      assignable to `m`" (see `GenericTypeReference.withGivenMutability`) and nothing but a `mut Box` can enter the
+      slot. A concrete `value: read Box` does restrict what readers of the member get. The two look alike and mean
+      different things; decide whether the parametric one should restrict the same way, or give the difference a name
+      in the docs
+    * a decorated member variable whose declared type is not a single named type (an intersection, a union, or no
+      type at all) is not tied to the mutability of the object: `bindConstructorAndMemberVariables` puts the
+      constructor's mutability parameter only on a `NamedTypeReference`, so `^M` stays unbound and
+      `class W : NonToken { decorates value: Marker & Other = init }` constructs a `read W` for every argument,
+      never a `mut` or `const` one
+    * `InMemoryPrintStream.copyToByteArray` copies the bytes (TODO in `inmemory.em`). Freezing the bytes along with
+      the stream is possible now, but an `ArrayList` keeps its elements in an `Array<X?>` with room to spare; it
+      would need to hand over its storage, trimmed (item 22) and as an `Array<X>`. `copyToArrayOfConst` is a
+      function of its own because only an `ArrayList` of `const` elements can be copied into an `own` array
 
 ## Future features
 

@@ -1,7 +1,7 @@
 package emerge.platform.fs
 
 import emerge.std.fs.*
-import emerge.std.collections.ArrayList
+import emerge.std.collections.{ArrayList, copyToArrayOfConst}
 import emerge.core.hash.HashState
 import emerge.ffi.c.{addressOfFirst, CString, EmbeddedNullByteException}
 import emerge.linux.libc.*
@@ -70,7 +70,7 @@ token class LinuxDirectory : Directory {
                 set offset = offset + recordLength
             }
         }
-        return names.copyToArray()
+        return names.copyToArrayOfConst()
     }
 
     override fn open(self: read _, path: RelativePath) -> Entry = openEntry(self.fd, path)

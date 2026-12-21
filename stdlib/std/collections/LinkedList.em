@@ -5,7 +5,8 @@ import emerge.core.safemath.{plusModulo}
 
 export class LinkedList<Element> : List<Element> {
     private var head: mut Node<Element>? = null
-    private var tail: mut Node<Element>? = null
+    // the last node of the chain that starts at head
+    ref private var tail: mut Node<Element>? = null
     private var _size: UWord = 0
     private var version: UWord = 0
 
@@ -52,7 +53,7 @@ export class LinkedList<Element> : List<Element> {
             0 -> self.prepend(element)
             self._size -> self.append(element)
             else -> {
-                var nodeBefore = self.getNodeAtIndexMut(index - 1)
+                var nodeBefore = self.getNodeAtIndex(index - 1)
                 node = Node(element)
                 set node.next = nodeBefore.next
                 set nodeBefore.next = node
@@ -68,18 +69,7 @@ export class LinkedList<Element> : List<Element> {
         }
     }
 
-    private fn getNodeAtIndex(self, index: UWord) -> read Node<Element> {
-        var nodesRemaining = index
-        var carryNode: read _ = self.head
-        while not isNull(carryNode) and nodesRemaining > 0 {
-            set carryNode = carryNode.next ?: break
-            set nodesRemaining = nodesRemaining - 1
-        }
-
-        return carryNode ?: throw LinkedListIndexOutOfBoundsError(index)
-    }
-
-    private fn getNodeAtIndexMut(self: mut _, index: UWord) -> mut Node<Element> {
+    private fn getNodeAtIndex<^m>(self: ^m _, index: UWord) -> ^m Node<Element> {
         var nodesRemaining = index
         var carryNode = self.head
         while not isNull(carryNode) and nodesRemaining > 0 {
@@ -90,12 +80,12 @@ export class LinkedList<Element> : List<Element> {
         return carryNode ?: throw LinkedListIndexOutOfBoundsError(index)
     }
 
-    export override operator fn getAtIndex(self, index: UWord) -> Element {
+    export override operator fn getAtIndex<^m>(self: ^m _, index: UWord) -> ^m Element {
         return self.getNodeAtIndex(index).value
     }
 
     export override operator fn setAtIndex(self: mut _, index: UWord, element: Element) {
-        var node = self.getNodeAtIndexMut(index)
+        var node = self.getNodeAtIndex(index)
         set node.value = element
         self.bumpVersion()
     }
@@ -113,7 +103,7 @@ export class LinkedList<Element> : List<Element> {
             return
         }
 
-        nodeBefore = self.getNodeAtIndexMut(index - 1)
+        nodeBefore = self.getNodeAtIndex(index - 1)
         nodeToRemove = nodeBefore.next
             ?: throw LinkedListIndexOutOfBoundsError(index)
         nodeAfter = nodeToRemove.next
@@ -124,7 +114,7 @@ export class LinkedList<Element> : List<Element> {
         return nodeToRemove.value
     }
 
-    export override fn asRange(capture self) -> own SizedRange<Element> {
+    export override fn asRange<^m>(capture self: ^m _) -> own SizedRange<^m Element> {
         return LinkedListRange(self)
     }
 
@@ -146,13 +136,14 @@ private class LinkedListIndexOutOfBoundsError : Error {
     }
 }
 
-private class LinkedListRange<Element> : SizedRange<Element> {
-    private list: LinkedList<Element> = init
+// the elements of a list, as they are read through a reference of mutability ^m to it
+private class LinkedListRange<^m, Element> : SizedRange<^m Element> {
+    ref private list: ^m LinkedList<Element> = init
     private version = self.list.version
-    private var head: Node<Element>? = self.list.head
+    ref private var head: ^m Node<Element>? = self.list.head
     private var remainingSize: UWord = self.list.size
 
-    export override get fn front(self) -> Element {
+    export override get fn front(self) -> ^m Element {
         self.checkNotModified()
         head = self.head ?: throw EmptyRangeException()
         return head.value

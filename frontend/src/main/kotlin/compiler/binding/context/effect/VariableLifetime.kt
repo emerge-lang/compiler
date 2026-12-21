@@ -9,6 +9,8 @@ import compiler.binding.expression.BoundIdentifierExpression
 import compiler.binding.expression.ValueUsage
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.borrowedVariableCaptured
+import compiler.diagnostic.freezingInLoop
+import compiler.diagnostic.frozenVariableUsedAsMutable
 import compiler.diagnostic.lifetimeEndingCaptureInLoop
 import compiler.diagnostic.simultaneousIncompatibleBorrows
 import compiler.diagnostic.variableUsedAfterLifetime
@@ -33,9 +35,17 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
                 }
             }
             is Effect.NewValueAssigned -> return getInitialState(effect.subject)
+            is Effect.Frozen -> when (state) {
+                is State.AliveOwn,
+                is State.AliveOwnWithActiveBorrow -> State.Frozen(effect.frozenAt)
+                is State.Untracked,
+                is State.Dead,
+                is State.Frozen -> state
+            }
             is Effect.BorrowStarted -> when (state) {
                 is State.Untracked,
-                is State.Dead -> state
+                is State.Dead,
+                is State.Frozen -> state
                 is State.AliveOwn -> State.AliveOwnWithActiveBorrow(
                     effect.withMutability,
                     effect.borrowStartedAt,
@@ -62,7 +72,8 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
             } else {
                 afterArguments
             }
-            is State.Untracked -> afterArguments
+            is State.Untracked,
+            is State.Frozen -> afterArguments
         }
     }
 
@@ -77,14 +88,21 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
                 is State.AliveOwn -> state
                 is State.AliveOwnWithActiveBorrow -> state.maybe()
                 is State.Dead -> advancedMaybe.maybe()
+                // what may be frozen must be treated as frozen
+                is State.Frozen -> advancedMaybe
             }
             is State.AliveOwnWithActiveBorrow -> when (advancedMaybe) {
                 is State.Dead -> advancedMaybe.maybe()
                 is State.Untracked -> state.maybe()
                 is State.AliveOwn -> state.maybe()
                 is State.AliveOwnWithActiveBorrow -> state
+                is State.Frozen -> advancedMaybe
             }
             is State.Dead -> state
+            is State.Frozen -> when (advancedMaybe) {
+                is State.Dead -> advancedMaybe.maybe()
+                else -> state
+            }
         }
     }
 
@@ -99,18 +117,27 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
                 is State.AliveOwn -> stateOne
                 is State.AliveOwnWithActiveBorrow -> stateTwo.maybe()
                 is State.Dead -> stateTwo.maybe()
+                // what may be frozen must be treated as frozen
+                is State.Frozen -> stateTwo
             }
             is State.AliveOwnWithActiveBorrow -> when (stateTwo) {
                 is State.Untracked -> throw InternalCompilerError("this should be impossible, variables cannot suddenly become tracked")
                 is State.AliveOwn -> stateOne.maybe()
                 is State.AliveOwnWithActiveBorrow -> stateOne
                 is State.Dead -> stateTwo.maybe()
+                is State.Frozen -> stateTwo
             }
             is State.Dead -> when (stateTwo) {
                 is State.Untracked -> throw InternalCompilerError("this should be impossible, variables cannot suddenly become tracked")
                 is State.AliveOwn -> stateOne.maybe()
                 is State.AliveOwnWithActiveBorrow -> stateOne.maybe()
                 is State.Dead -> stateOne.copy(invocationPending = stateOne.invocationPending && stateTwo.invocationPending)
+                is State.Frozen -> stateOne.maybe()
+            }
+            is State.Frozen -> when (stateTwo) {
+                is State.Untracked -> throw InternalCompilerError("this should be impossible, variables cannot suddenly become tracked")
+                is State.Dead -> stateTwo.maybe()
+                else -> stateOne
             }
         }
     }
@@ -168,13 +195,20 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
                     return null
                 }
 
+                if (usage.freezes) {
+                    if (repetition.mayRepeat) {
+                        diagnosis.freezingInLoop(subject)
+                    }
+                    return Effect.Frozen(subject.variable, subject.span)
+                }
+
                 return when (usage.usageOwnership) {
                     VariableOwnership.BORROWED -> Effect.BorrowStarted(subject.variable, usage.usedWithMutabilityForAliasing, subject.span)
                     VariableOwnership.CAPTURED -> {
                         if (repetition.mayRepeat) {
                             diagnosis.lifetimeEndingCaptureInLoop(subject)
                         }
-                        Effect.ValueCaptured(subject.variable, usage.isUsedAsReadReference, subject.span, usage.isInvocationArgument)
+                        Effect.ValueCaptured(subject.variable, usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph, subject.span, usage.isInvocationArgument)
                     }
                 }
             }
@@ -198,12 +232,34 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
                         null
                     }
                     VariableOwnership.BORROWED -> if (usage.usedWithMutabilityForAliasing.mayBeAliasedWith(this.withMutability)) {
-                        Effect.BorrowStarted(subject.variable, usage.usedWithMutabilityForAliasing, subject.span)
+                        if (usage.freezes) {
+                            if (repetition.mayRepeat) {
+                                diagnosis.freezingInLoop(subject)
+                            }
+                            Effect.Frozen(subject.variable, subject.span)
+                        } else {
+                            Effect.BorrowStarted(subject.variable, usage.usedWithMutabilityForAliasing, subject.span)
+                        }
                     } else {
                         diagnosis.simultaneousIncompatibleBorrows(subject.variable, borrowStartedAt, this.withMutability, subject.span, usage.usedWithMutability)
                         null
                     }
                 }
+            }
+        }
+
+        /**
+         * The value was used as `const`, so something may hold on to it as `const` now: it must not be changed any
+         * more, nor handed out as `own`; see [ValueUsage.freezes].
+         */
+        data class Frozen(
+            val frozenAt: Span,
+        ) : State {
+            override fun handleUsage(subject: BoundIdentifierExpression.ReferringVariable, usage: ValueUsage, repetition: ExecutionScopedCTContext.Repetition, diagnosis: Diagnosis): Effect? {
+                if (usage.createsReference && usage.usedWithMutabilityForAliasing.isMutable) {
+                    diagnosis.frozenVariableUsedAsMutable(subject, this)
+                }
+                return null
             }
         }
 
@@ -261,6 +317,12 @@ object VariableLifetime : EphemeralStateClass<BoundVariable, VariableLifetime.St
 
         data class NewValueAssigned(
             override val subject: BoundVariable
+        ) : Effect
+
+        /** see [State.Frozen] */
+        data class Frozen(
+            override val subject: BoundVariable,
+            val frozenAt: Span,
         ) : Effect
 
         data class BorrowStarted(

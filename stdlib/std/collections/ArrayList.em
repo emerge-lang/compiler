@@ -35,7 +35,7 @@ export class ArrayList<X : Any> : List<X> {
         set self._size = self._size + 1
     }
 
-    export override operator fn getAtIndex(self, index: UWord) -> X {
+    export override operator fn getAtIndex<^m>(self: ^m _, index: UWord) -> ^m X {
         if index >= self._size {
             throw ArrayIndexOutOfBoundsError(index)
         }
@@ -65,7 +65,7 @@ export class ArrayList<X : Any> : List<X> {
         return value
     }
     
-    export nothrow fn getOrPanic(self, index: UWord) -> X {
+    export nothrow fn getOrPanic<^m>(self: ^m _, index: UWord) -> ^m X {
         if index >= self._size  {
             panic("arraylist index out of bounds!")
         }
@@ -73,14 +73,15 @@ export class ArrayList<X : Any> : List<X> {
         return self.storage.getOrPanic(index) ?: panic("null value shouldn't be present!")
     }
 
-    export override fn asRange(capture self) -> own SizedRange<X> & RandomAccessRange<X> & BidirectionalRange<X> = ArrayListRange::<X>(self)
+    export override fn asRange<^m>(capture self: ^m _) -> own SizedRange<^m X> & RandomAccessRange<^m X> & BidirectionalRange<^m X> = ArrayListRange(self)
 
-    export fn copyToArray(self) -> own Array<X> {
+    // the array holds the same elements as this list, so it is only own if they are const; see copyToArrayOfConst
+    export fn copyToArray<^m>(self: ^m _) -> mut Array<^m X> {
         if self._size == 0 {
-            return Array.empty::<X>()
+            return Array.empty::<^m X>()
         }
 
-        array: own _ = Array.new::<X>(self._size, self.storage[0]!!)
+        array: mut _ = Array.new::<^m X>(self._size, self.storage[0]!!)
         foreach i in 1..<self._size {
             array.setOrPanic(i, self.storage.getOrPanic(i)!!)
         }
@@ -88,14 +89,28 @@ export class ArrayList<X : Any> : List<X> {
     }
 
     private fn enlarge(self: mut _) {
-        newStorage: own _ = Array.new::<X?>(self.storage.size * 2, null)
+        newStorage: mut _ = Array.new::<X?>(self.storage.size * 2, null)
         Array.copy(self.storage, 0, newStorage, 0, self.storage.size)
         set self.storage = newStorage
     }
 }
 
-private class ArrayListRange<T : Any> : SizedRange<T> & RandomAccessRange<T> & BidirectionalRange<T> {
-    list: read ArrayList<T> = init
+// like ArrayList.copyToArray; with elements that are const, the copy is an own array
+export fn copyToArrayOfConst<X : const Any>(self: read ArrayList<X>) -> own Array<X> {
+    if self.size == 0 {
+        return Array.empty::<X>()
+    }
+
+    array: own _ = Array.new::<X>(self.size, self[0])
+    foreach i in 1..<self.size {
+        array.setOrPanic(i, self[i])
+    }
+    return array
+}
+
+// the elements of a list, as they are read through a reference of mutability ^m to it
+private class ArrayListRange<^m, T : Any> : SizedRange<^m T> & RandomAccessRange<^m T> & BidirectionalRange<^m T> {
+    ref list: ^m ArrayList<T> = init
     var frontIndex: UWord = 0
     var backIndexPlus1: UWord = self.list.size
 
@@ -103,7 +118,7 @@ private class ArrayListRange<T : Any> : SizedRange<T> & RandomAccessRange<T> & B
 
     private get fn isEmpty(self) = self.frontIndex >= self.backIndexPlus1 or self.frontIndex >= self.list.size
 
-    override get fn front(self) -> T {
+    override get fn front(self) -> ^m T {
         if self.isEmpty {
             throw EmptyRangeException()
         }
@@ -111,7 +126,7 @@ private class ArrayListRange<T : Any> : SizedRange<T> & RandomAccessRange<T> & B
         return self.list.storage[self.frontIndex]!!
     }
 
-    override get fn back(self) -> T {
+    override get fn back(self) -> ^m T {
         if self.isEmpty {
             throw EmptyRangeException()
         }
@@ -135,7 +150,7 @@ private class ArrayListRange<T : Any> : SizedRange<T> & RandomAccessRange<T> & B
         set self.backIndexPlus1 = self.backIndexPlus1 - 1
     }
 
-    override fn getAtIndex(self, index: UWord) -> T {
+    override fn getAtIndex(self, index: UWord) -> ^m T {
         actualIndex = self.frontIndex + index
         if actualIndex >= self.backIndexPlus1 or actualIndex >= self.list.size {
             throw EmptyRangeException()

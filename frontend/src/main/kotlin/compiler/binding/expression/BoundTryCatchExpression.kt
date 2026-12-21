@@ -1,5 +1,6 @@
 package compiler.binding.expression
 
+import compiler.binding.BoundVariable
 import compiler.ast.expression.AstTryCatchExpression
 import compiler.binding.BoundCodeChunk
 import compiler.binding.SeanHelper
@@ -84,6 +85,8 @@ class BoundTryCatchExpression(
         fallibleCode.setNothrow(boundary)
         catchBlock.setNothrow(boundary)
     }
+
+    override val borrowsFrom: Set<BoundVariable> get() = fallibleCode.borrowsFrom + catchBlock.borrowsFrom
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         fallibleCode.setEvaluationResultUsage(valueUsage)

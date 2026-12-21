@@ -697,7 +697,7 @@ class TypeErrors : FreeSpec({
                 validateModule("""
                     class Test<T : Any> {
                         x: T = init
-                        fn getX(self) -> T? = self.x
+                        fn getX<^m>(self: ^m _) -> ^m T? = self.x
                     }
                     fn test() {
                         y: String? = Test("abc").getX()
@@ -1187,7 +1187,7 @@ class TypeErrors : FreeSpec({
             validateModule(ord + "\n" + """
                 class Node<T : Ord<in T>> {
                     value: T = init
-                    fn current(self) -> T {
+                    fn current<^m>(self: ^m _) -> ^m T {
                         return self.value
                     }
                 }
@@ -1613,7 +1613,7 @@ class TypeErrors : FreeSpec({
                     class Holder<X> {
                         value: X = init
                     }
-                    fn unwrap<A, B : Holder<A>>(b: B) -> A = b.value
+                    fn unwrap<A, B : Holder<A>>(b: B) -> read A = b.value
                 """.trimIndent())
                     .shouldHaveNoDiagnostics()
             }

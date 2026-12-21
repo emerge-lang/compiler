@@ -30,6 +30,7 @@ import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
+import compiler.diagnostic.SourceHint
 import io.github.tmarsteel.emerge.backend.api.ir.IrCreateStrongReferenceStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
@@ -87,6 +88,22 @@ interface BoundExpression<out AstNode : Expression> : BoundStatement<AstNode> {
      *                      is captured.
      */
     fun setEvaluationResultUsage(valueUsage: ValueUsage)
+
+    /**
+     * The `own` variables that the result of this expression is part of the object graph of (see
+     * [compiler.binding.type.BoundTypeReference.requiresIsolatedInflow]), e.g. `{c}` for `c.box` with `c: own Container`. Such a
+     * value is borrowed from that graph: it must not be captured, or it could be changed from outside the graph after
+     * the graph is frozen. Empty for values that cannot be changed through, or that are not part of such a graph.
+     * Available after [semanticAnalysisPhase2].
+     */
+    val borrowsFrom: Set<BoundVariable> get() = emptySet()
+
+    /**
+     * Why the value of this expression is not isolated (see [compiler.binding.expression.isIsolatedValue]), beyond
+     * what its type says: where it was built from something that is not isolated, and what that was, nearest cause
+     * first. Empty where the type of the value explains it on its own. Available after [semanticAnalysisPhase2].
+     */
+    val notIsolatedBecause: List<SourceHint> get() = emptyList()
 
     /**
      * implications depending on the behavior of this expression. Available after [semanticAnalysisPhase2]

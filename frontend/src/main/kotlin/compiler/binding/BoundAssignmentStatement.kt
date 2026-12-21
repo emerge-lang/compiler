@@ -42,6 +42,9 @@ abstract class BoundAssignmentStatement<AstTarget : Expression>(
     protected abstract val assignmentTargetType: BoundTypeReference?
     protected abstract val assignedValueUsage: ValueUsage
 
+    /** the type to [BoundExpression.setExpectedEvaluationResultType] on the value, after [assignmentTargetSemanticAnalysisPhase2] */
+    protected open val expectedTypeOfAssignedValue: BoundTypeReference? get() = assignmentTargetType
+
     abstract fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis)
 
     final override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
@@ -49,7 +52,7 @@ abstract class BoundAssignmentStatement<AstTarget : Expression>(
             toAssignExpression.markEvaluationResultUsed()
 
             assignmentTargetSemanticAnalysisPhase2(diagnosis)
-            assignmentTargetType?.let { targetType ->
+            expectedTypeOfAssignedValue?.let { targetType ->
                 toAssignExpression.setExpectedEvaluationResultType(targetType, diagnosis)
             }
 
@@ -81,10 +84,14 @@ abstract class BoundAssignmentStatement<AstTarget : Expression>(
 
     final override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
+            assignmentTargetSemanticAnalysisPhase3(diagnosis)
             toAssignExpression.semanticAnalysisPhase3(diagnosis)
             additionalSemanticAnalysisPhase3(diagnosis)
         }
     }
+
+    /** for the parts of the target that are evaluated before the value; their effects precede those of the value */
+    protected open fun assignmentTargetSemanticAnalysisPhase3(diagnosis: Diagnosis) {}
 
     protected abstract fun additionalSemanticAnalysisPhase3(diagnosis: Diagnosis)
 

@@ -97,11 +97,13 @@ data class NamedTypeReference(
     val declaringNameToken: IdentifierToken? = null,
     override val arguments: List<AstTypeArgument>? = null,
     override val span: Span? = declaringNameToken?.span,
+    /** `^m` written in the place of [mutability]; see [TypeParameter.isMutabilityParameter] */
+    val mutabilityParameter: IdentifierToken? = null,
 ) : AstSimpleTypeReference {
     constructor(simpleName: IdentifierToken) : this(simpleName.value, declaringNameToken = simpleName)
 
     override fun withMutability(mutability: TypeMutability): NamedTypeReference {
-        return copy(mutability = mutability)
+        return copy(mutability = mutability, mutabilityParameter = null)
     }
 
     override fun withNullability(nullability: TypeReference.Nullability): NamedTypeReference {
@@ -125,6 +127,11 @@ data class NamedTypeReference(
 
             mutability?.let {
                 buffer.append(it.toString())
+                buffer.append(' ')
+            }
+            mutabilityParameter?.let {
+                buffer.append('^')
+                buffer.append(it.value)
                 buffer.append(' ')
             }
 
@@ -159,19 +166,21 @@ data class NamedTypeReference(
             return super.resolveWithImpliedType(impliedType, context)
         }
 
-        if (arguments == null) {
-            return impliedType
+        val resolved = if (arguments == null) {
+            impliedType
                 .withCombinedNullability(this.nullability)
                 .withMutability(this.mutability)
+        } else {
+            context.resolveType(AstAbsoluteTypeReference(
+                impliedType.baseType.canonicalName,
+                arguments,
+                this.nullability,
+                this.mutability,
+                this.span ?: Span.UNKNOWN,
+            ))
         }
 
-        return context.resolveType(AstAbsoluteTypeReference(
-            impliedType.baseType.canonicalName,
-            arguments,
-            this.nullability,
-            this.mutability,
-            this.span ?: Span.UNKNOWN,
-        ))
+        return mutabilityParameter?.let(context::resolveMutabilityParameter)?.let(resolved::withMutabilityParameter) ?: resolved
     }
 
     override fun equals(other: Any?): Boolean {
@@ -183,6 +192,7 @@ data class NamedTypeReference(
         if (simpleName != other.simpleName) return false
         if (nullability != other.nullability) return false
         if (mutability != other.mutability) return false
+        if (mutabilityParameter?.value != other.mutabilityParameter?.value) return false
         if (arguments != other.arguments) return false
 
         return true
@@ -193,6 +203,7 @@ data class NamedTypeReference(
         result = 31 * result + simpleName.hashCode()
         result = 31 * result + nullability.hashCode()
         result = 31 * result + (mutability?.hashCode() ?: 0)
+        result = 31 * result + (mutabilityParameter?.value?.hashCode() ?: 0)
         result = 31 * result + arguments.hashCode()
         return result
     }

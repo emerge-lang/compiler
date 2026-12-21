@@ -52,7 +52,8 @@ class S32Sum : Sink<S32> {
     }
 }
 
-fn makeGeneric<R>(m: Maker<R>) -> R = m.make()
+// what a read maker makes is read through it
+fn makeGeneric<R>(m: Maker<R>) -> read R = m.make()
 
 fn putTwice<T>(borrow sink: mut Sink<T>, v: T) {
     sink.put(v)

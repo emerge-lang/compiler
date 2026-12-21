@@ -103,10 +103,11 @@ enum class TypeMutability(
             MUTABLE -> when(limitingMutability) {
                 MUTABLE -> MUTABLE
                 READONLY -> READONLY
-                IMMUTABLE -> READONLY
+                // an owned object is frozen along with its holder, see compiler.ast.type.SlotOwnership
+                IMMUTABLE -> IMMUTABLE
                 OWN -> MUTABLE
             }
-            READONLY -> READONLY
+            READONLY -> if (limitingMutability == IMMUTABLE) IMMUTABLE else READONLY
             IMMUTABLE -> IMMUTABLE
             OWN -> error("unreachable")
         }

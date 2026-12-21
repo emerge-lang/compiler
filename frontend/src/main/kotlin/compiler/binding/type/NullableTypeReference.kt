@@ -20,6 +20,7 @@ class NullableTypeReference private constructor(
     override val baseTypeOfLowerBound get() = nested.baseTypeOfLowerBound
     override val span get() = nested.span
     override val isNullable = true
+    override val isReferredInSlot get() = nested.isReferredInSlot
     override val isNonNullableNothing = false
     override val isPartiallyUnresolved get()= nested.isPartiallyUnresolved
     override val isErroneous get()= nested.isErroneous
@@ -47,6 +48,35 @@ class NullableTypeReference private constructor(
     override fun withMutabilityLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
         return rewrap(nested.withMutabilityLimitedTo(limitToMutability))
     }
+
+    override val mutabilityParameter get() = nested.mutabilityParameter
+    override fun withMutabilityParameter(parameter: BoundTypeReference) = rewrap(nested.withMutabilityParameter(parameter))
+
+    override fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
+        val limited = nested.withTypeArgumentsLimitedTo(limitToMutability)
+        return if (limited === nested) this else rewrap(limited)
+    }
+
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        val limited = nested.limitedThrough(carrier)
+        return if (limited === nested) this else rewrap(limited)
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        val mapped = nested.withParametersLimitedThrough(parameters, carrier)
+        return if (mapped === nested) this else rewrap(mapped)
+    }
+
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
+        val limited = nested.limitedAsTypeArgument(limitToMutability)
+        return if (limited === nested) this else rewrap(limited)
+    }
+
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = nested.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead)
+    override fun holdsOnlyConst() = nested.holdsOnlyConst()
+    override fun isTokenByBaseType() = nested.isTokenByBaseType()
+    override val canChangeThrough get() = nested.canChangeThrough
+    override fun firstTypeArgumentNotCheckableAtRuntime() = nested.firstTypeArgumentNotCheckableAtRuntime()
 
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when (nullability) {

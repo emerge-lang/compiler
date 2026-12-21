@@ -55,6 +55,33 @@ interface ValueUsage {
     val isInvocationArgument: Boolean get() = false
 
     /**
+     * Whether the value becomes part of an `own` object graph that has to stay isolated. Capturing an `own` value then
+     * ends its lifetime even if the capturing reference is [isUsedAsReadReference]: the graph would otherwise
+     * reference an object that can still be changed from outside.
+     */
+    val capturesIntoIsolatedGraph: Boolean get() = false
+
+    /**
+     * Whether the using side refers to the value through a `read` reference for certain, through which nothing can
+     * be changed at all (see [compiler.binding.type.canChangeThrough]): not so for a `read Array<mut Box>`, through
+     * which the boxes can be changed.
+     */
+    val isHarmlessReadReference: Boolean get() = isUsedAsReadReference && usedAsType?.canChangeThrough != true
+
+    /**
+     * Whether using an `own` value like this freezes it: the using side refers to it as `const`, and may hold on to it
+     * that way, so it must not change any more. Not so for a value derived from it, e.g. a member variable read from
+     * it, which is only `const` if the member variable is.
+     */
+    val freezes: Boolean get() = createsReference && usedWithMutabilityForAliasing == TypeMutability.IMMUTABLE
+
+    /**
+     * Whether the value leaves the function that is being executed: then a part of an `own` object graph local to
+     * that function may be captured, as the graph ends with the function; see [escapesOwnObjectGraph].
+     */
+    val leavesFunction: Boolean get() = false
+
+    /**
      * Where the usage happens
      */
     val span: Span
@@ -90,6 +117,7 @@ data class CreateReferenceValueUsage(
     val referenceCreatedAt: Span,
     override val usageOwnership: VariableOwnership,
     override val isInvocationArgument: Boolean = false,
+    override val capturesIntoIsolatedGraph: Boolean = false,
 ) : ValueUsage {
     override val span = referenceCreatedAt
 
@@ -113,6 +141,7 @@ class ReturnValueFromFunctionUsage(
     returnAsType: BoundTypeReference?,
     returnActionAt: Span,
 ) : ValueUsage {
+    override val leavesFunction get() = true
     override val usedAsType = returnAsType
     override val usageOwnership = VariableOwnership.CAPTURED
     override val span = returnActionAt
@@ -196,6 +225,9 @@ data class DeriveFromAndThenValueUsage(
 ) : ValueUsage {
     override val span: Span = andThenUsage.span
     override val isInvocationArgument get() = andThenUsage.isInvocationArgument
+
+    // a member variable read from the value is only const if the member variable is; the value itself isn't frozen
+    override val freezes get() = false
     override fun mapType(mapper: (BoundTypeReference) -> BoundTypeReference): ValueUsage {
         if (usedAsType == null) {
             return this

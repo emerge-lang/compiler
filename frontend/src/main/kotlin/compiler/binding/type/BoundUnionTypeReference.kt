@@ -91,6 +91,32 @@ class BoundUnionTypeReference private constructor(
         return mapComponents { it.withMutabilityLimitedTo(limitToMutability) }
     }
 
+    override fun withMutabilityParameter(parameter: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.withMutabilityParameter(parameter) }
+    }
+
+    override fun withTypeArgumentsLimitedTo(limitToMutability: TypeMutability?): BoundTypeReference {
+        return mapComponents { it.withTypeArgumentsLimitedTo(limitToMutability) }
+    }
+
+    override fun limitedThrough(carrier: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.limitedThrough(carrier) }
+    }
+
+    override fun withParametersLimitedThrough(parameters: Set<BoundTypeParameter>, carrier: BoundTypeReference): BoundTypeReference {
+        return mapComponents { it.withParametersLimitedThrough(parameters, carrier) }
+    }
+
+    override fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference {
+        return mapComponents { it.limitedAsTypeArgument(limitToMutability) }
+    }
+
+    override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = components.all { it.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead) }
+    override fun holdsOnlyConst() = components.all { it.holdsOnlyConst() }
+    override fun isTokenByBaseType() = components.all { it.isTokenByBaseType() }
+    override val canChangeThrough get() = components.any { it.canChangeThrough }
+    override fun firstTypeArgumentNotCheckableAtRuntime() = components.firstNotNullOfOrNull { it.firstTypeArgumentNotCheckableAtRuntime() }
+
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when (nullability) {
             TypeReference.Nullability.UNSPECIFIED -> this

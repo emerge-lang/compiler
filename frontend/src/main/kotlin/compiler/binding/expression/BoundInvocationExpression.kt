@@ -20,9 +20,11 @@ package compiler.binding.expression
 
 import compiler.ast.AstAnnotationSet
 import compiler.ast.VariableDeclaration
+import compiler.ast.VariableOwnership
 import compiler.ast.expression.InvocationExpression
 import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.NamedTypeReference
+import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
 import compiler.ast.type.TypeVariance
 import compiler.binding.*
@@ -59,6 +61,11 @@ class BoundInvocationExpression(
     val valueArguments: List<BoundExpression<*>>,
     val candidateFilter: CandidateFilter?,
     val disambiguationBehavior: DisambiguationBehavior,
+    /**
+     * if true, the receiver and arguments are owned by another expression, which marks them used and applies
+     * [receiverUsage] and [argumentUsages] where it sees fit
+     */
+    private val operandUsagesAppliedByCaller: Boolean = false,
 ) : BoundExpression<InvocationExpression>, BoundExecutable<InvocationExpression> {
 
     private val seanHelper = SeanHelper()
@@ -74,7 +81,7 @@ class BoundInvocationExpression(
     private val returnTypeOfInvokedFunction: BoundTypeReference? get() = chosenOverload?.returnType ?: chosenOverload?.candidate?.returnType
 
     override val type: BoundTypeReference? get() {
-        val returnType = returnTypeOfInvokedFunction ?: return null
+        val returnType = returnTypeOfInvokedFunction?.let { if (demotesOwnResult) it.withMutability(TypeMutability.MUTABLE) else it } ?: return null
         return if (skipsInvocationOnNullReceiver) returnType.withCombinedNullability(TypeReference.Nullability.NULLABLE) else returnType
     }
 
@@ -183,7 +190,9 @@ class BoundInvocationExpression(
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
-            valueArguments.forEach { it.markEvaluationResultUsed() }
+            if (!operandUsagesAppliedByCaller) {
+                valueArguments.forEach { it.markEvaluationResultUsed() }
+            }
 
             receiverExpression?.semanticAnalysisPhase2(diagnosis)
             if (nullSafeAccess != null) {
@@ -203,13 +212,15 @@ class BoundInvocationExpression(
             }
 
             val singleOption = availableOverloads?.candidates?.singleOrNull()?.overloads?.singleOrNull()
-            if (singleOption != null) {
+            if (!setsExpectedTypesOfArguments) {
+                // the arguments have been analysed already
+            } else if (singleOption != null) {
                 singleOption.parameters.parameters
                     .dropWhile { it === singleOption.parameters.declaredReceiver }
                     .zip(valueArguments)
                     .forEach { (parameter, argument) ->
                         parameter.typeAtDeclarationTime?.let { paramType ->
-                            argument.setExpectedEvaluationResultType(paramType, diagnosis)
+                            argument.setExpectedEvaluationResultType(withExplicitTypeArguments(paramType, singleOption), diagnosis)
                         }
                     }
             } else if (availableOverloads != null) {
@@ -245,19 +256,149 @@ class BoundInvocationExpression(
             }
 
             val candidate = chosenOverload!!.candidate
-            candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
-                .forEach { (parameter, argument) ->
-                    argument.setEvaluationResultUsage(CreateReferenceValueUsage(
-                        parameter.typeAtDeclarationTime
-                            ?.withTypeVariables(candidate.allTypeParameters)
-                            ?.instantiateFreeVariables(chosenOverload!!.unification),
+            val resultMustBeIsolated = resultMustBeIsolated
+            val plainUsages = candidate.parameters.parameters.zip(listOfNotNull(receiverExceptReferringType) + valueArguments)
+                .map { (parameter, argument) ->
+                    val parameterType = parameter.typeAtDeclarationTime
+                        ?.withTypeVariables(candidate.allTypeParameters)
+                        ?.instantiateFreeVariables(chosenOverload!!.unification)
+                    // only what goes into an owned slot becomes part of the result
+                    val isReferred = parameterType?.isReferredInSlot == true || (candidate as? BoundClassConstructor)?.initializesReferringMember(parameter) == true
+                    argument to CreateReferenceValueUsage(
+                        parameterType,
                         parameter.declaration.span,
                         parameter.ownershipAtDeclarationTime,
                         isInvocationArgument = true,
-                    ))
+                        capturesIntoIsolatedGraph = resultMustBeIsolated && !isReferred,
+                    )
                 }
+            notIsolatedArgument = plainUsages.firstOrNull { (argument, usage) -> usage.capturesIntoIsolatedGraph && !isIsolatedValue(argument, usage) }?.first
+            val usages = checkArgumentsAlongsideMutableOwnObjects(plainUsages, diagnosis)
+            argumentsBorrowFrom = usages
+                .filter { (_, usage) ->
+                    usage.usageOwnership == VariableOwnership.BORROWED || (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph)
+                }
+                .flatMap { (argument, _) -> argument.borrowsFrom }
+                .toSet()
+            if (operandUsagesAppliedByCaller) {
+                operandUsages = usages.toMap()
+            } else {
+                usages.forEach { (argument, usage) -> argument.setEvaluationResultUsage(usage) }
+            }
         }
     }
+
+    private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
+
+    /**
+     * @return [type] with the explicit [typeArguments] in the place of the type parameters of [candidate] they are for;
+     * the other type parameters stay. So that `mk::<Array<S8>>([1, 2])` gives the literal the expected type `Array<S8>`.
+     */
+    private fun withExplicitTypeArguments(type: BoundTypeReference, candidate: BoundFunction): BoundTypeReference {
+        val arguments = typeArguments?.takeIf { it.size == candidate.declaredTypeParameters.size } ?: return type
+        return type
+            .withTypeVariables(candidate.declaredTypeParameters)
+            .instantiateFreeVariables(TypeUnification.forSubstitution(candidate.declaredTypeParameters, arguments))
+    }
+
+    /**
+     * What a function gives back from the type arguments of its receiver has no more mutability than the receiver it
+     * is invoked on; see [compiler.ast.type.SlotOwnership.OWNED]
+     */
+    private fun limitedThroughReceiver(returnType: BoundTypeReference, candidate: BoundFunction, receiverType: BoundTypeReference?): BoundTypeReference {
+        if (!candidate.declaresReceiver || receiverType == null) {
+            return returnType
+        }
+        val carrier = BoundTypeReference.mutabilityCarrier(context, receiverType)
+        if (carrier.mutabilityParameter == null && carrier.mutability != TypeMutability.READONLY && carrier.mutability != TypeMutability.IMMUTABLE) {
+            return returnType
+        }
+        val parametersOfReceiver = candidate.allTypeParameters.toSet() - candidate.declaredTypeParameters.toSet()
+        return returnType.withParametersLimitedThrough(parametersOfReceiver, carrier)
+    }
+
+    /**
+     * A function that is passed an `own` object it may change may store the other arguments in it. So these have to be
+     * isolated, see [isIsolatedValue], unless they are that same object, or the function only borrows them: what it
+     * borrows it cannot store anywhere.
+     * @return [usages], with [ValueUsage.capturesIntoIsolatedGraph] where the arguments have to be isolated
+     */
+    private fun checkArgumentsAlongsideMutableOwnObjects(
+        usages: List<Pair<BoundExpression<*>, CreateReferenceValueUsage>>,
+        diagnosis: Diagnosis,
+    ): List<Pair<BoundExpression<*>, CreateReferenceValueUsage>> {
+        val mutableOwnObjects = usages
+            .filter { (argument, usage) ->
+                usage.usageOwnership == VariableOwnership.BORROWED && usage.mayMutate
+                    && argument.borrowsFrom.isNotEmpty() && argument.type?.holdsOnlyConst() != true
+            }
+            .map { it.first }
+        if (mutableOwnObjects.isEmpty()) {
+            return usages
+        }
+
+        val ownVariables = mutableOwnObjects.flatMap { it.borrowsFrom }.toSet()
+        val ownObjectDescription = describeOwnObjectGraph(ownVariables)
+        return usages.map { (argument, usage) ->
+            if (usage.usageOwnership == VariableOwnership.BORROWED) {
+                // what the function only borrows, it cannot store in the own object
+                return@map argument to usage
+            }
+            if (usage.usedAsType?.isReferredInSlot == true) {
+                // it can go into referring slots only
+                return@map argument to usage
+            }
+            val isolatingUsage = usage.copy(capturesIntoIsolatedGraph = true)
+            val isSameObject = argument.borrowsFrom.any { it in ownVariables }
+            if (!isSameObject && !isIsolatedValue(argument, isolatingUsage)) {
+                diagnosis.add(ValueNotIsolatedDiagnostic(
+                    ValueNotIsolatedDiagnostic.Reason.PassedAlongsideOwnObject(ownObjectDescription),
+                    argument.declaration.span,
+                    argument.notIsolatedBecause,
+                ))
+            }
+            argument to isolatingUsage
+        }
+    }
+
+    /**
+     * Whether the function returns an `own` value that may consist of what is passed to it, without a body that
+     * would be checked to keep that value isolated: constructors and intrinsic functions. Its result is then only
+     * `own` if all arguments are isolated (see [isIsolatedValue]), and `mut` otherwise.
+     */
+    private val resultMustBeIsolated: Boolean get() {
+        val candidate = chosenOverload?.candidate ?: return false
+        if (candidate !is BoundClassConstructor && !candidate.attributes.impliesNoBody) {
+            return false
+        }
+        val returnType = chosenOverload?.returnType ?: candidate.returnType ?: return false
+        return returnType.mutability == TypeMutability.OWN && !returnType.isTokenByBaseType() && !returnType.holdsOnlyConst()
+    }
+
+    /** see [resultMustBeIsolated] */
+    private var notIsolatedArgument: BoundExpression<*>? = null
+    private val demotesOwnResult: Boolean get() = notIsolatedArgument != null
+
+    override val notIsolatedBecause: List<SourceHint> get() {
+        val argument = notIsolatedArgument ?: return emptyList()
+        return listOf(SourceHint(
+            argument.declaration.span,
+            "${functionNameToken.value} is given a value here that is not isolated, so its result is mut, not own",
+        )) + argument.notIsolatedBecause
+    }
+
+    /** for [operandUsagesAppliedByCaller]: whether phase 2 sets the expected types of the [valueArguments] before analysing them */
+    var setsExpectedTypesOfArguments = true
+        set(value) {
+            seanHelper.requirePhase2NotDone()
+            field = value
+        }
+
+    /** with [operandUsagesAppliedByCaller]: the usage of the receiver as an argument to the chosen function, after phase 2 */
+    val receiverUsage: ValueUsage? get() = receiverExceptReferringType?.let(operandUsages::get)
+
+    /** with [operandUsagesAppliedByCaller]: the usages of the [valueArguments] by the chosen function, after phase 2 */
+    val argumentUsages: List<ValueUsage?> get() = valueArguments.map(operandUsages::get)
 
     /**
      * A numeric literal can only be an argument to a parameter of a numeric type. If, among all the overloads,
@@ -453,7 +594,9 @@ class BoundInvocationExpression(
                     ?.mapNotNull { it.astNode.span }
                     ?.reduce(Span::rangeTo)
                     ?: declaration.span
-                val returnTypeWithVariables = candidateFn.returnType?.withTypeVariables(candidateFn.allTypeParameters)
+                val returnTypeWithVariables = candidateFn.returnType
+                    ?.let { returnType -> limitedThroughReceiver(returnType, candidateFn, receiverType) }
+                    ?.withTypeVariables(candidateFn.allTypeParameters)
 
                 @Suppress("UNCHECKED_CAST") // the check is right above
                 val rightSideTypes = (candidateFn.parameterTypes as List<BoundTypeReference>)
@@ -488,6 +631,13 @@ class BoundInvocationExpression(
                         }
                         unificationAfterParameter
                     }
+                    .let { unificationAfterParameters ->
+                        // what a mismatched argument would have told about a variable is missing; see plusErroneous
+                        val variablesOfErroneousParameters = indicesOfErroneousParameters.flatMap { index ->
+                            candidateFn.allTypeParameters.filter { rightSideTypes[index].mentionsTypeVariable(it) }
+                        }
+                        unificationAfterParameters.plusErroneous(variablesOfErroneousParameters)
+                    }
                 val unificationAfterExpectedType = expectedEvaluationResultType
                     ?.let { expectedType ->
                         returnTypeWithVariables?.let { unificationAfterParameters.plusExpectedTypeForOwnValues(it, expectedType, declaration.span) }
@@ -512,7 +662,8 @@ class BoundInvocationExpression(
                 OverloadCandidateEvaluation(
                     candidateFn,
                     unification,
-                    returnTypeWithVariables?.instantiateFreeVariables(unification),
+                    // an element a ref slot is instantiated with, read from it, is just a value
+                    returnTypeWithVariables?.instantiateFreeVariables(unification)?.let { if (it is BoundTypeArgument && it.variance == TypeVariance.UNSPECIFIED) it.type else it },
                     indicesOfErroneousParameters,
                     indicesOfParametersWithMismatchingBaseType,
                     inapplicableReason,
@@ -531,13 +682,46 @@ class BoundInvocationExpression(
         valueArguments.forEach { it.setNothrow(boundary) }
     }
 
+    override val borrowsFrom: Set<BoundVariable> get() {
+        val type = type ?: return emptySet()
+        if (type.mutability == TypeMutability.OWN || !type.canChangeThrough) {
+            return emptySet()
+        }
+        return argumentsBorrowFrom
+    }
+
+    /**
+     * the [BoundExpression.borrowsFrom] of the arguments that the function borrows, or captures as a `read` reference
+     * only: it may give back a part of them
+     */
+    private var argumentsBorrowFrom: Set<BoundVariable> = emptySet()
+
+    private var evaluationResultUsage: ValueUsage? = null
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
-        // nothing to do; a function return type can always be captured and purity is checked fully
+        // a function return type can always be captured and purity is checked fully
         // inside the function implementation.
+        evaluationResultUsage = valueUsage
     }
 
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
+            evaluationResultUsage?.let { usage ->
+                val borrowedFrom = borrowsFrom
+                if (escapesOwnObjectGraph(borrowedFrom, usage)) {
+                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(borrowedFrom), declaration.span))
+                }
+            }
+            notIsolatedArgument?.let { argument ->
+                val neededMutability = evaluationResultUsage?.usedAsType?.mutability
+                if (neededMutability == TypeMutability.OWN || neededMutability == TypeMutability.IMMUTABLE) {
+                    // the result would be own if not for this argument
+                    diagnosis.add(NotIsolatedArgumentDiagnostic(
+                        "the result of ${functionNameToken.value}",
+                        argument.declaration.span,
+                        argument.notIsolatedBecause,
+                    ))
+                }
+            }
             receiverExpression?.semanticAnalysisPhase3(diagnosis)
 
             valueArguments.forEach { it.semanticAnalysisPhase3(diagnosis) }

@@ -47,6 +47,7 @@ enum class Keyword(val text: String)
     OVERRIDE("override"),
 
     DECORATES("decorates"),
+    REF("ref"),
 
     IF("if"),
     ELSE("else"),
@@ -128,6 +129,7 @@ enum class Operator(val text: String, private val _humanReadableName: String? = 
     RANGE_UP_TO           ("..=", "closed-range operator"),
     INDEXED_LENGTH        ("$", "length-of-indexed-value marker"),
     HASH                  ("#"),
+    CARET                 ("^", "mutability parameter sigil"),
     ;
 
     override fun toString() = this._humanReadableName ?: "operator $text"
