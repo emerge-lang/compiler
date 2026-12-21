@@ -10,18 +10,32 @@ on:
 
 jobs:
   build-llvm-windows:
-    name: "Build LLVM x86_64-unknown-windows-msvc"
-    runs-on: windows-2022
+    name: "Build LLVM ${{ matrix.host.arch }}-unknown-windows-msvc"
+    # one build per windows compiler host; see the comment on the matrices in build-emerge.yaml. Every one of them
+    # enables every target the compiler has a backend for, because the compiler binds all of LLVMs functions in one go.
+    runs-on: ${{ matrix.host.runner }}
+    strategy:
+      matrix:
+        host:
+          - arch: x86_64
+            runner: windows-2022
+            msvc-arch: amd64
+            # the value win32_processor reports for this architecture
+            processor-architecture: 9
+          - arch: aarch64
+            runner: windows-11-arm
+            msvc-arch: arm64
+            processor-architecture: 12
     env:
       LLVM_INSTALL_PATH: ${{ github.workspace }}/llvm-install
       LLVM_BUILD_PATH: ${{ github.workspace }}/llvm-build
     steps:
-      - name: Verify x86_64 host
+      - name: Verify ${{ matrix.host.arch }} host
         shell: pwsh
         # https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-processor
         run: |
-          if ((Get-WmiObject win32_processor).Architecture -ne 9) {
-            echo "Not running on an x86_64 machine, cannot build for x86_64!"
+          if ((Get-WmiObject win32_processor).Architecture -ne ${{ matrix.host.processor-architecture }}) {
+            echo "Not running on an ${{ matrix.host.arch }} machine, cannot build for ${{ matrix.host.arch }}!"
             exit 1
           }
       - name: cache
@@ -30,12 +44,12 @@ jobs:
         with:
           path: |
             ${{ env.LLVM_INSTALL_PATH }}
-          key: llvm-built-${{ env.LLVM_REF }}
+          key: llvm-built-${{ env.LLVM_REF }}-${{ matrix.host.arch }}
       - name: Setup Windows
         if: steps.cache.outputs.cache-hit != 'true'
         uses: llvm/actions/setup-windows@main
         with:
-          arch: amd64
+          arch: ${{ matrix.host.msvc-arch }}
       - name: Fetch LLVM sources
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v7
@@ -49,7 +63,7 @@ jobs:
         with:
           max-size: 500M
           variant: sccache
-          key: precommit-windows
+          key: precommit-windows-${{ matrix.host.arch }}
       - name: Configure LLVM
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
@@ -82,6 +96,6 @@ jobs:
       - name: Collect artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: llvm-windows-x86_64
+          name: llvm-windows-${{ matrix.host.arch }}
           path: |
             ${{ env.LLVM_INSTALL_PATH }}

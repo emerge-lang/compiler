@@ -9,9 +9,18 @@ on:
   workflow_call:
 
 jobs:
-  build-llvm-windows:
-    name: "Build LLVM x86_64-unknown-linux-gnu"
-    runs-on: ubuntu-24.04
+  build-llvm-linux:
+    name: "Build LLVM ${{ matrix.host.arch }}-unknown-linux-gnu"
+    # one build per compiler host; see the comment on the matrices in build-emerge.yaml. Every one of them enables
+    # every target the compiler has a backend for, because the compiler binds all of LLVMs functions in one go.
+    runs-on: "ubuntu-24.04${{ matrix.host.runner-suffix }}"
+    strategy:
+      matrix:
+        host:
+          - arch: x86_64
+            runner-suffix: ''
+          - arch: aarch64
+            runner-suffix: '-arm'
     env:
       LLVM_INSTALL_PATH: ${{ github.workspace }}/llvm-install
       LLVM_BUILD_PATH: ${{ github.workspace }}/llvm-build
@@ -22,7 +31,7 @@ jobs:
         with:
           path: |
             ${{ env.LLVM_INSTALL_PATH }}
-          key: llvm-built-${{ env.LLVM_REF }}
+          key: llvm-built-${{ env.LLVM_REF }}-${{ matrix.host.arch }}
       - name: Fetch LLVM sources
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v7
@@ -69,6 +78,6 @@ jobs:
       - name: Collect artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: llvm-linux-gnu-x86_64
+          name: llvm-linux-gnu-${{ matrix.host.arch }}
           path: |
             ${{ env.LLVM_INSTALL_PATH }}
