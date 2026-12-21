@@ -10,8 +10,6 @@ export O_NOCTTY: S32 = 256
 export O_TRUNC: S32 = 512
 export O_APPEND: S32 = 1024
 export O_NONBLOCK: S32 = 2048
-export O_DIRECTORY: S32 = 65536
-export O_NOFOLLOW: S32 = 131072
 export O_CLOEXEC: S32 = 524288
 export O_PATH: S32 = 2097152
 
@@ -39,6 +37,11 @@ export STAT_WORD_INODE: UWord = 1
 export STAT_WORD_SIZE: UWord = 6
 
 // the remaining fields are not in the same place on every architecture, so they are read by the backend
+// O_DIRECTORY and O_NOFOLLOW are the two open flags whose value differs between the architectures
+export intrinsic nothrow fn openFlagDirectory() -> S32
+
+export intrinsic nothrow fn openFlagNoFollow() -> S32
+
 // @param statBuf points to a buffer of [statSizeInWords] words that fstat or one of its relatives has filled
 export intrinsic nothrow fn statMode(statBuf: COpaquePointer) -> U64
 

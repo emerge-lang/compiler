@@ -66,6 +66,8 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResu
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.exceptions.unwindContextSize
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.exceptions.unwindCursorSize
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.exceptions.unwindRegisterIp
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.openFlagDirectory
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.openFlagNoFollow
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statLinkCount
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statMode
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statSizeInWords
@@ -1227,6 +1229,8 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
             unwindContextSize,
             unwindCursorSize,
             unwindRegisterIp,
+            openFlagDirectory,
+            openFlagNoFollow,
             statSizeInWords,
             statMode,
             statLinkCount,

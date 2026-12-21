@@ -34,7 +34,7 @@ token class LinuxDirectory : Directory {
     override fn entries(self: read _) -> own Array<PathComponent> {
         // a description of its own, so that the position in the directory starts at the beginning, and doesn't
         // change that of other listings
-        listing = Descriptor(openNamed(self.fd, CURRENT_DIRECTORY, O_RDONLY | O_DIRECTORY | O_CLOEXEC, "."))
+        listing = Descriptor(openNamed(self.fd, CURRENT_DIRECTORY, O_RDONLY | openFlagDirectory() | O_CLOEXEC, "."))
         names: mut _ = ArrayList::<PathComponent>()
         buffer: mut _ = Array.new::<S8>(32768, 0 as S8)
         while true {
@@ -83,7 +83,7 @@ token class LinuxDirectory : Directory {
 
     override fn openForReading(self: read _, path: RelativePath) -> own FileReader {
         parent = walkToParent(self.fd, path)
-        file = Descriptor(openLast(parent, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC, NO_MODE, path))
+        file = Descriptor(openLast(parent, O_RDONLY | O_NONBLOCK | openFlagNoFollow() | O_NOCTTY | O_CLOEXEC, NO_MODE, path))
         requireRegularFile(statusOf(file.fd, path.toString()), path)
         clearNonBlocking(file.fd)
         return LinuxFileReader(file.release())
@@ -91,9 +91,9 @@ token class LinuxDirectory : Directory {
 
     override fn openForWriting(self: mut _, path: RelativePath, mode: WriteMode) -> own FileWriter {
         flags = when mode {
-            is CreateNew -> O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC
-            is Truncate -> O_WRONLY | O_CREAT | O_NONBLOCK | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC
-            is Append -> O_WRONLY | O_CREAT | O_APPEND | O_NONBLOCK | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC
+            is CreateNew -> O_WRONLY | O_CREAT | O_EXCL | openFlagNoFollow() | O_NOCTTY | O_CLOEXEC
+            is Truncate -> O_WRONLY | O_CREAT | O_NONBLOCK | openFlagNoFollow() | O_NOCTTY | O_CLOEXEC
+            is Append -> O_WRONLY | O_CREAT | O_APPEND | O_NONBLOCK | openFlagNoFollow() | O_NOCTTY | O_CLOEXEC
         }
         parent = walkToParent(self.fd, path)
         file = Descriptor(openLast(parent, flags, NEW_FILE_MODE, path))
@@ -113,7 +113,7 @@ token class LinuxDirectory : Directory {
         if mkdirat(parent.fd, parent.name.pointer, NEW_DIRECTORY_MODE) != 0 {
             throw errorAt(getErrno(), parent, path)
         }
-        return LinuxDirectory(openLast(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, NO_MODE, path))
+        return LinuxDirectory(openLast(parent, O_RDONLY | openFlagDirectory() | openFlagNoFollow() | O_CLOEXEC, NO_MODE, path))
     }
 
     override fn createSymbolicLink(self: mut _, path: RelativePath, target: LinkTarget) {
@@ -353,7 +353,7 @@ private EMPTY_PATH: CString = CString.of("")
 private fn walkToParent(directoryFd: S32, path: RelativePath) -> mut ParentDirectory {
     var parent: mut ParentDirectory = ParentDirectory(directoryFd, false, CString.of(path.components[0].bytes))
     foreach index in 1..<path.components.size {
-        next = openLast(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, NO_MODE, path)
+        next = openLast(parent, O_RDONLY | openFlagDirectory() | openFlagNoFollow() | O_CLOEXEC, NO_MODE, path)
         set parent = ParentDirectory(next, true, CString.of(path.components[index].bytes))
     }
     return parent
@@ -361,17 +361,17 @@ private fn walkToParent(directoryFd: S32, path: RelativePath) -> mut ParentDirec
 
 private fn openDirectoryAt(directoryFd: S32, path: RelativePath) -> S32 {
     parent = walkToParent(directoryFd, path)
-    return openLast(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, NO_MODE, path)
+    return openLast(parent, O_RDONLY | openFlagDirectory() | openFlagNoFollow() | O_CLOEXEC, NO_MODE, path)
 }
 
 // opens what [path] names without following it, and tells by the open descriptor what it is
 private fn openEntry(directoryFd: S32, path: RelativePath) -> EntryMut {
     parent = walkToParent(directoryFd, path)
-    handle: mut _ = Descriptor(openLast(parent, O_PATH | O_NOFOLLOW | O_CLOEXEC, NO_MODE, path))
+    handle: mut _ = Descriptor(openLast(parent, O_PATH | openFlagNoFollow() | O_CLOEXEC, NO_MODE, path))
     status = statusOf(handle.fd, path.toString())
     type = status.type()
     if type == S_IFDIR {
-        return LinuxDirectory(reopen(handle, status, O_RDONLY | O_DIRECTORY | O_CLOEXEC, parent, path))
+        return LinuxDirectory(reopen(handle, status, O_RDONLY | openFlagDirectory() | O_CLOEXEC, parent, path))
     }
     if type == S_IFREG {
         return LinuxFileReader(reopen(handle, status, O_RDONLY | O_CLOEXEC, parent, path))
@@ -395,7 +395,7 @@ private fn reopen(borrow handle: read Descriptor, borrow status: read FileStatus
         throw fileSystemError(errno, path.toString())
     }
 
-    byName = Descriptor(openLast(parent, flags | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY, NO_MODE, path))
+    byName = Descriptor(openLast(parent, flags | openFlagNoFollow() | O_NONBLOCK | O_NOCTTY, NO_MODE, path))
     found = statusOf(byName.fd, path.toString())
     if found.device != status.device or found.inode != status.inode {
         throw FileSystemException(NotFound, path.toString(), "replaced while it was opened")
@@ -422,7 +422,7 @@ private fn openNamed(directoryFd: S32, name: CString, flags: S32, pathForMessage
 }
 
 private fn openNativeDirectory(path: String) -> S32 {
-    return openNamed(AT_FDCWD, nativePath(path), O_RDONLY | O_DIRECTORY | O_CLOEXEC, path)
+    return openNamed(AT_FDCWD, nativePath(path), O_RDONLY | openFlagDirectory() | O_CLOEXEC, path)
 }
 
 private fn renameBetween(fromDirectoryFd: S32, from: RelativePath, toDirectoryFd: S32, to: RelativePath, mode: RenameMode) {
@@ -509,7 +509,7 @@ private nothrow fn isRemoved(fd: S32) -> Bool {
         return true
     }
 
-    listing = openat(fd, CURRENT_DIRECTORY.pointer, O_RDONLY | O_DIRECTORY | O_CLOEXEC, NO_MODE)
+    listing = openat(fd, CURRENT_DIRECTORY.pointer, O_RDONLY | openFlagDirectory() | O_CLOEXEC, NO_MODE)
     if listing < 0 {
         return false
     }
