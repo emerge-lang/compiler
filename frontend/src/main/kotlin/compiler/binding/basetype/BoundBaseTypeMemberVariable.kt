@@ -37,6 +37,7 @@ import compiler.diagnostic.constClassMemberNotConst
 import compiler.diagnostic.decoratingMemberVariableWithNonReadType
 import compiler.diagnostic.decoratingMemberVariableWithoutConstructorInitialization
 import compiler.diagnostic.quoteIdentifier
+import compiler.diagnostic.variableTypeNotDeclared
 import compiler.lexer.Span
 import io.github.tmarsteel.emerge.backend.api.ir.IrClass
 import io.github.tmarsteel.emerge.backend.api.ir.IrSourceLocation
@@ -53,11 +54,10 @@ class BoundBaseTypeMemberVariable(
     override val entryDeclaration: BaseTypeMemberVariableDeclaration,
 ) : BoundBaseTypeEntry<BaseTypeMemberDeclaration>, DefinitionWithVisibility, AnnotationSubject {
     override val annotationTarget = EmergeConstants.CoreModule.Annotations.MEMBER_VARIABLE_TARGET
-    init {
-        if (boundLocalVariableInConstructorCode == null) {
-            check(entryDeclaration.variableDeclaration.type != null)
-        }
-    }
+
+    /** a member variable that is not initialized by an expression has to say its type; reported by [semanticAnalysisPhase1] */
+    private val missesDeclaredType = boundLocalVariableInConstructorCode == null && entryDeclaration.variableDeclaration.type == null
+
     val name = entryDeclaration.name.value
     override val declaredAt = entryDeclaration.span
     val isReAssignable = entryDeclaration.variableDeclaration.isReAssignable
@@ -87,6 +87,9 @@ class BoundBaseTypeMemberVariable(
             if (isDecorated && !entryDeclaration.isConstructorParameterInitialized) {
                 diagnosis.decoratingMemberVariableWithoutConstructorInitialization(this)
             }
+            if (missesDeclaredType) {
+                diagnosis.variableTypeNotDeclared(BoundVariable.Kind.MEMBER_VARIABLE, name, entryDeclaration.variableDeclaration.declaredAt)
+            }
             boundLocalVariableInConstructorCode?.semanticAnalysisPhase1(diagnosis)
         }
     }
@@ -98,6 +101,8 @@ class BoundBaseTypeMemberVariable(
             val typeDef = getTypeDef()
             val declaredType = boundLocalVariableInConstructorCode?.typeAtDeclarationTime
                 ?: entryDeclaration.variableDeclaration.type?.let(typeRootContext::resolveType)
+                // the missing type is reported in phase 1; the constructor parameter falls back to Any just the same
+                ?: typeRootContext.swCtx.any.getBoundReferenceAssertNoTypeParameters(declaredAt)
             type = declaredType?.let(typeDef::narrowMemberVariableType)
             if (declaredType != null && type != declaredType && !typeDef.isDeclaredNonToken) {
                 // narrowed, without the class having asked for it

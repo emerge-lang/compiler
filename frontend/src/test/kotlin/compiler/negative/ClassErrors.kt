@@ -18,6 +18,7 @@ import compiler.diagnostic.ImmediateWildcardTypeArgumentOnSupertypeDiagnostic
 import compiler.diagnostic.IncompatibleReturnTypeOnOverrideDiagnostic
 import compiler.diagnostic.OverrideTypeParametersMismatchDiagnostic
 import compiler.diagnostic.MissingFunctionBodyDiagnostic
+import compiler.diagnostic.MissingVariableTypeDiagnostic
 import compiler.diagnostic.MultipleClassConstructorsDiagnostic
 import compiler.diagnostic.MutabilityOnSupertypeDiagnostic
 import compiler.diagnostic.RedundantMutabilityOnSupertypeDiagnostic
@@ -72,6 +73,17 @@ class ClassErrors : FreeSpec({
             }
         """.trimIndent())
             .shouldFind<UnknownTypeDiagnostic>()
+    }
+
+    "member type not declared, initialized by a constructor parameter" {
+        validateModule("""
+            class X {
+                a = init
+            }
+        """.trimIndent())
+            .shouldFind<MissingVariableTypeDiagnostic> {
+                it.variableName shouldBe "a"
+            }
     }
 
     "calling a constructor with incorrect argument types" {
