@@ -180,10 +180,8 @@ You can now refactor your code to move the core logic into the `lib` subdirector
 
 *See also: https://bazel.build/concepts/platforms*
 
-The emerge compiler compiles for `x86_64` and for `arm64`, both on `linux`. The toolchain archive bazel downloads
-only brings the C runtime for `x86_64` along, though, so building for `arm64` needs the toolchain configuration to
-be extended first; see [toolchain-without-bazel.md](toolchain-without-bazel.md). To build for a platform that isn't
-the default of your project:
+The emerge compiler compiles for `x86_64` and for `arm64`, both on `linux`, and the toolchain archive bazel
+downloads brings the C runtime for both along. To build for a platform that isn't the default of your project:
 
 1. remove the default platform setting from `.bazelrc`  
    *(if you set up the project using this guide, your .bazelrc contains a fixed `--platforms=` setting)*
