@@ -490,14 +490,16 @@ jobs:
         run: |
           set -ex
           mkdir -p "$GITHUB_WORKSPACE/smoke-test-binaries"
-          for platform in linux_x64 linux_arm64
+          # both target platforms can share one output directory, so the binaries are told apart by the directory
+          # the rules name after the target triple
+          for platform_and_triple in linux_x64:x86_64-pc-linux-gnu linux_arm64:aarch64-unknown-linux-gnu
           do
+            platform="${platform_and_triple%%:*}"
+            triple="${platform_and_triple##*:}"
             bazelisk build //:hello \
               "--platforms=//:$platform" \
               --override_module=rules_emerge=../rules_emerge
-            # every target platform has its own output directory and bazel-bin points at the one just built, so
-            # the binary is taken out right away rather than after the loop
-            cp bazel-bin/*/runnable "$GITHUB_WORKSPACE/smoke-test-binaries/$platform"
+            cp "bazel-bin/$triple/runnable" "$GITHUB_WORKSPACE/smoke-test-binaries/$platform"
           done
       - name: check what was built
         run: |
@@ -653,12 +655,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -Type Directory -Force -Path "$Env:GITHUB_WORKSPACE/smoke-test-binaries"
-          foreach ($platform in @('linux_x64', 'linux_arm64')) {
-            bazelisk build //:hello "--platforms=//:$platform" --override_module=rules_emerge=../rules_emerge
-            # every target platform has its own output directory and bazel-bin points at the one just built, so
-            # the binary is taken out right away rather than after the loop
-            Copy-Item -Path (Get-ChildItem -Path "bazel-bin" -Filter "runnable" -Recurse)[0].FullName `
-              -Destination "$Env:GITHUB_WORKSPACE/smoke-test-binaries/$platform"
+          # both target platforms can share one output directory, so the binaries are told apart by the directory
+          # the rules name after the target triple
+          foreach ($target in @(
+            @{ platform = 'linux_x64'; triple = 'x86_64-pc-linux-gnu' },
+            @{ platform = 'linux_arm64'; triple = 'aarch64-unknown-linux-gnu' }
+          )) {
+            bazelisk build //:hello "--platforms=//:$($target.platform)" --override_module=rules_emerge=../rules_emerge
+            Copy-Item -Path "bazel-bin/$($target.triple)/runnable" `
+              -Destination "$Env:GITHUB_WORKSPACE/smoke-test-binaries/$($target.platform)"
           }
       # the compiler only ever builds for linux, so nothing built here can run on this host; what the ELF header
       # says about the architecture is all this job can check
