@@ -159,6 +159,42 @@ reference with no more mutability than that has, and it froze along with the obj
 argument can't be checked unless it is `read` or `const`: `x as read Box<ref mut Dog>` would make a `mut Dog` of
 what a frozen `Box<mut Dog>` owns.
 
+## Compared to Pony
+
+`own` is Pony's `iso` with the isolation weakened to what an object owns. For a reader who knows Pony's reference
+capabilities:
+
+| Pony                        | here                                                                 |
+|-----------------------------|----------------------------------------------------------------------|
+| `iso`                       | `own`                                                                  |
+| `val`                       | `const`                                                                |
+| `ref`                       | `mut`                                                                  |
+| `box`                       | `read`                                                                 |
+| `trn`, `tag`                | nothing                                                                |
+| viewpoint adaptation        | reading an owned slot                                                  |
+| `consume`                   | handing an `own` value over, which ends its lifetime                   |
+| `recover val consume x`     | using an `own` value as `const`                                        |
+| capability-polymorphic code | mutability parameters, `^m`                                            |
+
+Where it differs:
+
+* **A `ref` slot points out of the graph.** `iso` promises that nothing outside can reach _anything_ in the graph;
+  `own` promises that only for what the graph owns. So `const` means "this object and everything it owns never
+  changes", not "nothing reachable changes": a `const Array<ref mut Person>` hands out `mut Person`s. Pony has no
+  such field - what survives a send is `val` or `tag`.
+* **Isolation is checked where values flow in, not in a `recover` block.** There is no scope in which a graph is
+  built from sendable values and lifted to `own` at the end; every site that stores into an owned slot requires an
+  isolated value (see the table above), and a constructor that is handed something else gives back a `mut` object
+  instead of an `own` one.
+* **Freezing is implicit:** using the value as `const` freezes it, there is nothing to write. The variable is
+  tracked as frozen from there on, and freezing in a loop is an error.
+* **Nothing takes a value back out of a slot.** There is no destructive read (`x = consume y`), so an `own` value
+  stored in a slot is never `own` again; see item 14 of the [roadmap](../roadmap.md).
+* **No opaque capability.** Without `tag` there is no identity-only alias into a graph that is going to freeze;
+  `Weak` is the library stand-in.
+* **Tokens** ([tokens.md](tokens.md)) have no Pony counterpart: they never freeze, so what they are made of needn't
+  be isolated. Much of the isolation checking carries an exemption for them.
+
 ## Where it is implemented
 
 | rule                                         | where                                                                                  |
