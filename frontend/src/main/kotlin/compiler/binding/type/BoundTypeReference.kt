@@ -219,11 +219,11 @@ sealed interface BoundTypeReference {
     fun isTokenByBaseType(): Boolean = false
 
     /**
-     * Whether nothing can be changed through a reference of this type, whatever it is instantiated with: it is `read` or
-     * `const`, and so is what its type arguments let reach, except for `in` type arguments, through which nothing can be
-     * read. Through a `read Array<mut Box>`, the boxes can be changed.
+     * Whether something can be changed through a reference of this type, in some instantiation of it: it is `mut` or
+     * `own`, or what its type arguments let reach can be changed, except for `in` type arguments, through which nothing
+     * can be read. Through a `read Array<mut Box>`, the boxes can be changed.
      */
-    val cannotChangeThrough: Boolean get() = false
+    val canChangeThrough: Boolean get() = true
 
     /**
      * Objects don't know the mutability of the references they hold, so a check at runtime cannot tell an
@@ -244,7 +244,7 @@ sealed interface BoundTypeReference {
     /**
      * @return this type as a type argument reached through a reference of [limitToMutability]:
      * [withMutabilityLimitedTo] and [withTypeArgumentsLimitedTo]. A type parameter stays as it is: what it is bound
-     * to is visible where the reference is, see [compiler.binding.type.cannotChangeThrough].
+     * to is visible where the reference is, see [compiler.binding.type.canChangeThrough].
      */
     fun limitedAsTypeArgument(limitToMutability: TypeMutability?): BoundTypeReference =
         withTypeArgumentsLimitedTo(limitToMutability).withMutabilityLimitedTo(limitToMutability)

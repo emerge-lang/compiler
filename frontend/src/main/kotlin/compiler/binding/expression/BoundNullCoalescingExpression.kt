@@ -91,7 +91,7 @@ class BoundNullCoalescingExpression(
         alternativeExpression.setExpectedReturnType(type, diagnosis)
     }
 
-    override val ownDerivation: Set<BoundVariable> get() = nullableExpression.ownDerivation + alternativeExpression.ownDerivation
+    override val borrowsFrom: Set<BoundVariable> get() = nullableExpression.borrowsFrom + alternativeExpression.borrowsFrom
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         nullableExpression.setEvaluationResultUsage(valueUsage)

@@ -142,11 +142,11 @@ class BoundObjectMemberAssignmentStatement(
         capturesIntoIsolatedGraph = storesIntoOwnObject,
     )
 
-    /** whether the value is stored in an `own` object, so it has to be isolated; see [BoundExpression.ownDerivation] */
+    /** whether the value is stored in an `own` object, so it has to be isolated; see [BoundExpression.borrowsFrom] */
     private val storesIntoOwnObject: Boolean get() = physicalMembers.isNotEmpty()
         && physicalMembers.none { it.ownership == SlotOwnership.REF }
         && assignmentTargetType?.isReferredInSlot != true
-        && targetObjectExpression.ownDerivation.isNotEmpty()
+        && targetObjectExpression.borrowsFrom.isNotEmpty()
         && targetObjectExpression.type?.holdsOnlyConst() != true
 
     override fun setTargetNothrow(boundary: NothrowViolationDiagnostic.SideEffectBoundary) {

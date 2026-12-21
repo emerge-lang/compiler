@@ -174,11 +174,11 @@ class RootResolvedTypeReference private constructor(
 
     // an owned object is read with no more mutability than its holder has, a referred one with its own; the
     // ownership of a type parameter is that of what it is bound to
-    override val cannotChangeThrough: Boolean get() = (mutability == TypeMutability.READONLY || mutability == TypeMutability.IMMUTABLE)
-        && (arguments ?: emptyList()).all { argument ->
-            argument.variance == TypeVariance.IN
-                || argument.type.cannotChangeThrough
-                || (argument.ownership == SlotOwnership.OWNED && !argument.type.isOrIntersectsGenericTypeReference && argument.type.withMutability(TypeMutability.READONLY).cannotChangeThrough)
+    override val canChangeThrough: Boolean get() = (mutability != TypeMutability.READONLY && mutability != TypeMutability.IMMUTABLE)
+        || (arguments ?: emptyList()).any { argument ->
+            argument.variance != TypeVariance.IN
+                && argument.type.canChangeThrough
+                && (argument.ownership != SlotOwnership.OWNED || argument.type.isOrIntersectsGenericTypeReference || argument.type.withMutability(TypeMutability.READONLY).canChangeThrough)
         }
 
     // the runtime knows the mutability of a type argument, not whether the object owns what it holds; what it owns is

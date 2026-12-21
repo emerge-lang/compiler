@@ -217,7 +217,7 @@ class BoundCastExpression(
         value.setNothrow(boundary)
     }
 
-    override val ownDerivation: Set<BoundVariable> get() = value.ownDerivation
+    override val borrowsFrom: Set<BoundVariable> get() = value.borrowsFrom
 
     override val notIsolatedBecause: List<SourceHint> get() = value.notIsolatedBecause
 

@@ -115,11 +115,11 @@ class BoundVariable(
     var isSelfOfConstructor: Boolean = false
 
     /**
-     * [compiler.binding.expression.BoundExpression.ownDerivation] of the value of this variable: the variable itself if
+     * [compiler.binding.expression.BoundExpression.borrowsFrom] of the value of this variable: the variable itself if
      * it holds an `own` object graph; for a borrowed local variable, that of the value it borrows. Available after
      * [semanticAnalysisPhase2].
      */
-    val ownDerivationOfValue: Set<BoundVariable> get() {
+    val valueBorrowsFrom: Set<BoundVariable> get() {
         if (isSelfOfConstructor) {
             return emptySet()
         }
@@ -128,7 +128,7 @@ class BoundVariable(
             return if (type.requiresIsolatedInflow()) setOf(this) else emptySet()
         }
         if (ownershipAtDeclarationTime == VariableOwnership.BORROWED && kind == Kind.LOCAL_VARIABLE) {
-            return initializerExpression?.ownDerivation ?: emptySet()
+            return initializerExpression?.borrowsFrom ?: emptySet()
         }
         return emptySet()
     }

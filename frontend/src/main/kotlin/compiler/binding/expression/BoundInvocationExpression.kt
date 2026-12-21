@@ -274,11 +274,11 @@ class BoundInvocationExpression(
                 }
             notIsolatedArgument = plainUsages.firstOrNull { (argument, usage) -> usage.capturesIntoIsolatedGraph && !isIsolatedValue(argument, usage) }?.first
             val usages = checkArgumentsAlongsideMutableOwnObjects(plainUsages, diagnosis)
-            derivationOfBorrowedArguments = usages
+            argumentsBorrowFrom = usages
                 .filter { (_, usage) ->
                     usage.usageOwnership == VariableOwnership.BORROWED || (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph)
                 }
-                .flatMap { (argument, _) -> argument.ownDerivation }
+                .flatMap { (argument, _) -> argument.borrowsFrom }
                 .toSet()
             if (operandUsagesAppliedByCaller) {
                 operandUsages = usages.toMap()
@@ -329,14 +329,14 @@ class BoundInvocationExpression(
         val mutableOwnObjects = usages
             .filter { (argument, usage) ->
                 usage.usageOwnership == VariableOwnership.BORROWED && usage.mayMutate
-                    && argument.ownDerivation.isNotEmpty() && argument.type?.holdsOnlyConst() != true
+                    && argument.borrowsFrom.isNotEmpty() && argument.type?.holdsOnlyConst() != true
             }
             .map { it.first }
         if (mutableOwnObjects.isEmpty()) {
             return usages
         }
 
-        val ownVariables = mutableOwnObjects.flatMap { it.ownDerivation }.toSet()
+        val ownVariables = mutableOwnObjects.flatMap { it.borrowsFrom }.toSet()
         val ownObjectDescription = describeOwnObjectGraph(ownVariables)
         return usages.map { (argument, usage) ->
             if (usage.usedAsType?.isReferredInSlot == true) {
@@ -344,7 +344,7 @@ class BoundInvocationExpression(
                 return@map argument to usage
             }
             val isolatingUsage = usage.copy(capturesIntoIsolatedGraph = true)
-            val isSameObject = argument.ownDerivation.any { it in ownVariables }
+            val isSameObject = argument.borrowsFrom.any { it in ownVariables }
             if (!isSameObject && !isIsolatedValue(argument, isolatingUsage)) {
                 diagnosis.add(ValueNotIsolatedDiagnostic(
                     ValueNotIsolatedDiagnostic.Reason.PassedAlongsideOwnObject(ownObjectDescription),
@@ -677,19 +677,19 @@ class BoundInvocationExpression(
         valueArguments.forEach { it.setNothrow(boundary) }
     }
 
-    override val ownDerivation: Set<BoundVariable> get() {
+    override val borrowsFrom: Set<BoundVariable> get() {
         val type = type ?: return emptySet()
-        if (type.mutability == TypeMutability.OWN || type.cannotChangeThrough) {
+        if (type.mutability == TypeMutability.OWN || !type.canChangeThrough) {
             return emptySet()
         }
-        return derivationOfBorrowedArguments
+        return argumentsBorrowFrom
     }
 
     /**
-     * the [BoundExpression.ownDerivation] of the arguments that the function borrows, or captures as a `read` reference
+     * the [BoundExpression.borrowsFrom] of the arguments that the function borrows, or captures as a `read` reference
      * only: it may give back a part of them
      */
-    private var derivationOfBorrowedArguments: Set<BoundVariable> = emptySet()
+    private var argumentsBorrowFrom: Set<BoundVariable> = emptySet()
 
     private var evaluationResultUsage: ValueUsage? = null
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
@@ -701,9 +701,9 @@ class BoundInvocationExpression(
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
             evaluationResultUsage?.let { usage ->
-                val derivation = ownDerivation
-                if (escapesOwnObjectGraph(derivation, usage)) {
-                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(derivation), declaration.span))
+                val borrowedFrom = borrowsFrom
+                if (escapesOwnObjectGraph(borrowedFrom, usage)) {
+                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(borrowedFrom), declaration.span))
                 }
             }
             notIsolatedArgument?.let { argument ->

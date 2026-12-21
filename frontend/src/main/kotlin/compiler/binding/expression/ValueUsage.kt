@@ -63,10 +63,10 @@ interface ValueUsage {
 
     /**
      * Whether the using side refers to the value through a `read` reference for certain, through which nothing can
-     * be changed at all ([compiler.binding.type.cannotChangeThrough]): not so for a `read Array<mut Box>`, through
+     * be changed at all (see [compiler.binding.type.canChangeThrough]): not so for a `read Array<mut Box>`, through
      * which the boxes can be changed.
      */
-    val isHarmlessReadReference: Boolean get() = isUsedAsReadReference && usedAsType?.cannotChangeThrough != false
+    val isHarmlessReadReference: Boolean get() = isUsedAsReadReference && usedAsType?.canChangeThrough != true
 
     /**
      * Whether using an `own` value like this freezes it: the using side refers to it as `const`, and may hold on to it

@@ -75,7 +75,7 @@ class NullableTypeReference private constructor(
     override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = nested.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead)
     override fun holdsOnlyConst() = nested.holdsOnlyConst()
     override fun isTokenByBaseType() = nested.isTokenByBaseType()
-    override val cannotChangeThrough get() = nested.cannotChangeThrough
+    override val canChangeThrough get() = nested.canChangeThrough
     override fun firstTypeArgumentNotCheckableAtRuntime() = nested.firstTypeArgumentNotCheckableAtRuntime()
 
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {

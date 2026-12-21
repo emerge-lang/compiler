@@ -98,9 +98,7 @@ class BoundBaseTypeMemberVariable(
             val typeDef = getTypeDef()
             val declaredType = boundLocalVariableInConstructorCode?.typeAtDeclarationTime
                 ?: entryDeclaration.variableDeclaration.type?.let(typeRootContext::resolveType)
-            // a decorated value is of the mutability of the object, so it is stored as a read one
             type = declaredType?.let(typeDef::narrowMemberVariableType)
-                ?.let { if (isDecorated && it.mutability == TypeMutability.READONLY) it.withMutability(TypeMutability.READONLY) else it }
             if (declaredType != null && type != declaredType && !typeDef.isDeclaredNonToken) {
                 // narrowed, without the class having asked for it
                 diagnosis.missingTokenModifier(typeDef, MissingTokenModifierDiagnostic.Reason.MemberVariable(this))

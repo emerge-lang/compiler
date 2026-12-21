@@ -108,7 +108,7 @@ class BoundIntersectionTypeReference private constructor(
     override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = components.all { it.isDeeplyConst(mayBeRead, typeArgumentsMayBeRead) }
     override fun holdsOnlyConst() = components.any { it.holdsOnlyConst() }
     override fun isTokenByBaseType() = components.all { it.isTokenByBaseType() }
-    override val cannotChangeThrough get() = components.all { it.cannotChangeThrough }
+    override val canChangeThrough get() = components.any { it.canChangeThrough }
     override fun firstTypeArgumentNotCheckableAtRuntime() = components.firstNotNullOfOrNull { it.firstTypeArgumentNotCheckableAtRuntime() }
 
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {

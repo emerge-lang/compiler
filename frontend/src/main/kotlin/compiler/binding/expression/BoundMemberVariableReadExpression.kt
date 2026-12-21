@@ -125,16 +125,16 @@ class BoundMemberVariableReadExpression(
         return physicalMember?.type?.instantiateAllParameters(valueType.inherentTypeBindings)?.isReferredInSlot == true
     }
 
-    override val ownDerivation: Set<BoundVariable> get() {
+    override val borrowsFrom: Set<BoundVariable> get() {
         if (physicalMember == null) {
-            return getterInvocation.ownDerivation
+            return getterInvocation.borrowsFrom
         }
-        val holderDerivation = valueExpression.ownDerivation
+        val holderBorrowsFrom = valueExpression.borrowsFrom
         // a referred object isn't part of the holder's object graph
-        if (holderDerivation.isEmpty() || type?.cannotChangeThrough != false || physicalMember!!.ownership == SlotOwnership.REF || isReadFromReferringSlot) {
+        if (holderBorrowsFrom.isEmpty() || type?.canChangeThrough != true || physicalMember!!.ownership == SlotOwnership.REF || isReadFromReferringSlot) {
             return emptySet()
         }
-        return holderDerivation
+        return holderBorrowsFrom
     }
 
     override val modifiedContext = getterInvocation.modifiedContext
@@ -237,7 +237,7 @@ class BoundMemberVariableReadExpression(
             return
         }
 
-        if (physicalMember != null && type?.cannotChangeThrough != false) {
+        if (physicalMember != null && type?.canChangeThrough != true) {
             // using the derived value doesn't have an impact on the holder object because the invariants are guaranteed
             // by the member variable type alone, and don't depend on the type of the reference to the holder object
             valueExpression.setEvaluationResultUsage(TransientValueUsage(valueExpression.declaration.span))
@@ -258,9 +258,9 @@ class BoundMemberVariableReadExpression(
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         seanHelper.phase3(diagnosis, runIfErrorsPreviously = false) {
             resultUsage?.let { usage ->
-                val derivation = ownDerivation
-                if (escapesOwnObjectGraph(derivation, usage)) {
-                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(derivation), declaration.span))
+                val borrowedFrom = borrowsFrom
+                if (escapesOwnObjectGraph(borrowedFrom, usage)) {
+                    diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(borrowedFrom), declaration.span))
                 }
             }
             if (physicalMember != null) {

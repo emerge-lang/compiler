@@ -130,7 +130,7 @@ class BoundCodeChunk(
         statements.forEach { it.setNothrow(boundary) }
     }
 
-    override val ownDerivation: Set<BoundVariable> get() = lastStatementAsExpression?.ownDerivation ?: emptySet()
+    override val borrowsFrom: Set<BoundVariable> get() = lastStatementAsExpression?.borrowsFrom ?: emptySet()
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         lastStatementAsExpression?.setEvaluationResultUsage(valueUsage)

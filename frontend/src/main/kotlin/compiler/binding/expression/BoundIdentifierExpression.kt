@@ -117,7 +117,7 @@ class BoundIdentifierExpression(
         (referral as? ReferringVariable)?.allowPartiallyUninitializedValue()
     }
 
-    override val ownDerivation: Set<BoundVariable> get() = (referral as? ReferringVariable)?.variable?.ownDerivationOfValue ?: emptySet()
+    override val borrowsFrom: Set<BoundVariable> get() = (referral as? ReferringVariable)?.variable?.valueBorrowsFrom ?: emptySet()
 
     override val notIsolatedBecause: List<SourceHint> get() {
         // a var could hold the value of any of its assignments, so only a value that is initialized once is explained

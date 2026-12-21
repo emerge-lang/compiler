@@ -96,7 +96,7 @@ interface BoundExpression<out AstNode : Expression> : BoundStatement<AstNode> {
      * the graph is frozen. Empty for values that cannot be changed through, or that are not part of such a graph.
      * Available after [semanticAnalysisPhase2].
      */
-    val ownDerivation: Set<BoundVariable> get() = emptySet()
+    val borrowsFrom: Set<BoundVariable> get() = emptySet()
 
     /**
      * Why the value of this expression is not isolated (see [compiler.binding.expression.isIsolatedValue]), beyond

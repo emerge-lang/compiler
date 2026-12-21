@@ -138,7 +138,7 @@ class GenericTypeReference private constructor(
     }
 
     override fun isDeeplyConst(mayBeRead: Boolean, typeArgumentsMayBeRead: Boolean) = !hasTypeVariables && boundIsDeeplyConst
-    override val cannotChangeThrough get() = !hasTypeVariables && boundIsDeeplyConst
+    override val canChangeThrough get() = hasTypeVariables || !boundIsDeeplyConst
 
     override fun withCombinedNullability(nullability: TypeReference.Nullability): BoundTypeReference {
         return when(nullability) {
@@ -234,9 +234,12 @@ class GenericTypeReference private constructor(
                 } else if (this.mutabilityParameter is TypeVariable) {
                     // `^m T` with `^m` being inferred takes a `T` of any mutability, `^m` is that of the value
                     return this.mutabilityParameter.unify(BoundTypeReference.mutabilityCarrier(context, assigneeType.effectiveBound), assignmentLocation, carry)
-                } else if (!acceptsViewOf(assigneeType)) {
+                } else if (
                     // a `T` limited to a mutability parameter is no `T`, and vice versa
-                } else if (assigneeType.assignmentMutability.isAssignableTo(this.assignmentMutability) && (!assigneeType.isNullable || this.isNullable)) {
+                    acceptsViewOf(assigneeType)
+                    && assigneeType.assignmentMutability.isAssignableTo(this.assignmentMutability)
+                    && (!assigneeType.isNullable || this.isNullable)
+                ) {
                     // the same type parameter; an own value of it must not freeze where it may be a token
                     return TokenRule.check(this, assigneeType, assignmentLocation)?.let(carry::plusDiagnostic) ?: carry
                 }

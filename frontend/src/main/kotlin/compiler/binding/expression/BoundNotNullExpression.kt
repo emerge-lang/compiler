@@ -104,7 +104,7 @@ class BoundNotNullExpression(
     }
 
     private var usageContextSet = false
-    override val ownDerivation: Set<BoundVariable> get() = nullableExpression.ownDerivation
+    override val borrowsFrom: Set<BoundVariable> get() = nullableExpression.borrowsFrom
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         check(!usageContextSet)

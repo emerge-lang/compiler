@@ -86,7 +86,7 @@ class BoundTryCatchExpression(
         catchBlock.setNothrow(boundary)
     }
 
-    override val ownDerivation: Set<BoundVariable> get() = fallibleCode.ownDerivation + catchBlock.ownDerivation
+    override val borrowsFrom: Set<BoundVariable> get() = fallibleCode.borrowsFrom + catchBlock.borrowsFrom
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         fallibleCode.setEvaluationResultUsage(valueUsage)

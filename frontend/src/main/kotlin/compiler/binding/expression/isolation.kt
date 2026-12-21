@@ -44,25 +44,25 @@ internal fun BoundTypeReference.requiresIsolatedInflow(): Boolean =
     mutability == TypeMutability.OWN && !isTokenByBaseType() && !holdsOnlyConst()
 
 /**
- * Whether using a value of [derivation] (see [BoundExpression.ownDerivation]) as described by [usage] lets it escape
+ * Whether using a value of [borrowedFrom] (see [BoundExpression.borrowsFrom]) as described by [usage] lets it escape
  * its `own` object graph: it is captured as anything but a `read` reference. Returning it is fine if the graph ends
  * with the function anyway: all the variables it is part of are local to the function, and not borrowed.
  */
-internal fun escapesOwnObjectGraph(derivation: Set<BoundVariable>, usage: ValueUsage): Boolean {
-    if (derivation.isEmpty() || usage.usageOwnership != VariableOwnership.CAPTURED || !usage.createsReference) {
+internal fun escapesOwnObjectGraph(borrowedFrom: Set<BoundVariable>, usage: ValueUsage): Boolean {
+    if (borrowedFrom.isEmpty() || usage.usageOwnership != VariableOwnership.CAPTURED || !usage.createsReference) {
         return false
     }
     if (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph) {
         return false
     }
-    if (usage.leavesFunction && derivation.all { it.ownershipAtDeclarationTime == VariableOwnership.CAPTURED }) {
+    if (usage.leavesFunction && borrowedFrom.all { it.ownershipAtDeclarationTime == VariableOwnership.CAPTURED }) {
         return false
     }
     return true
 }
 
-/** @return how to refer to the `own` object graph of [derivation] in a diagnostic */
-internal fun describeOwnObjectGraph(derivation: Set<BoundVariable>): String = derivation.joinToString(" and ") { "`${it.name}`" }
+/** @return how to refer to the `own` object graph of [borrowedFrom] in a diagnostic */
+internal fun describeOwnObjectGraph(borrowedFrom: Set<BoundVariable>): String = borrowedFrom.joinToString(" and ") { "`${it.name}`" }
 
 /**
  * Whether [usage] may change the value it uses, or what is reachable through it: it is `mut`, of a type parameter

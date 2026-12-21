@@ -82,7 +82,7 @@ class BoundIfExpression(
         elseCode?.markEvaluationResultUsed()
     }
 
-    override val ownDerivation: Set<BoundVariable> get() = thenCode.ownDerivation + (elseCode?.ownDerivation ?: emptySet())
+    override val borrowsFrom: Set<BoundVariable> get() = thenCode.borrowsFrom + (elseCode?.borrowsFrom ?: emptySet())
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         thenCode.setEvaluationResultUsage(valueUsage)
