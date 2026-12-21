@@ -36,6 +36,7 @@ def _emerge_binary_impl(ctx):
             llvm_target_triple,
             output_file.dirname,
             all_modules,
+            ctx.attr.emit_debug_info,
         )),
     )
 
