@@ -6,4 +6,4 @@ Section: devel
 Priority: optional
 Homepage: https://github.com/emerge-lang/compiler
 Description: emerge toolchain built from ${RELEASE_REF} (commit ${RELEASE_COMMIT_SHA})
-Architecture: all
+Architecture: ${DEB_ARCHITECTURE}
