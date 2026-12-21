@@ -176,7 +176,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       other, which makes it thread-local (the LLVM backend emits globals as such), and `take` reads and sets it
       in separate steps. With threads the flag has to be one per process, and checking and setting it one atomic
       step; a constructor that throws has to release it again. See `UniqueClassCode` in the frontend.
-19. review which other predefined classes should be declared `: const Any`: `String`, `ReflectionBaseType`,
+19. review which other predefined classes should be declared `: const Any`: `String`,
     `StackTraceElement` and the boxes of the platform module (`S32Box`, ...) are never mutated after construction.
     Declaring them const changes what their fields read as and lets their values fit any mutability
 20. diagnostics about the static bound of a type variable show the other type variables in it, not their values:
@@ -244,6 +244,17 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * moving owned elements: `Array.copy` copies references, so shifting the elements of an `ArrayList` shares them
       for a moment; an intrinsic `Array.move` would keep the array the only owner
     * closures: capturing into an own object graph (item 10)
+    * `read` on a member whose type is a type parameter restricts only the class' own code: `value: read T` in a
+      `Holder<mut Box>` holds a `mut Box` and gives one back, because `m T` means "a `T` whose mutability is
+      assignable to `m`" (see `GenericTypeReference.withGivenMutability`) and nothing but a `mut Box` can enter the
+      slot. A concrete `value: read Box` does restrict what readers of the member get. The two look alike and mean
+      different things; decide whether the parametric one should restrict the same way, or give the difference a name
+      in the docs
+    * a decorated member variable whose declared type is not a single named type (an intersection, a union, or no
+      type at all) is not tied to the mutability of the object: `bindConstructorAndMemberVariables` puts the
+      constructor's mutability parameter only on a `NamedTypeReference`, so `^M` stays unbound and
+      `class W : NonToken { decorates value: Marker & Other = init }` constructs a `read W` for every argument,
+      never a `mut` or `const` one
     * `InMemoryPrintStream.copyToByteArray` copies the bytes (TODO in `inmemory.em`). Freezing the bytes along with
       the stream is possible now, but an `ArrayList` keeps its elements in an `Array<X?>` with room to spare; it
       would need to hand over its storage, trimmed (item 22) and as an `Array<X>`. `copyToArrayOfConst` is a
