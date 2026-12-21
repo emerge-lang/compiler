@@ -319,7 +319,8 @@ class BoundInvocationExpression(
 
     /**
      * A function that is passed an `own` object it may change may store the other arguments in it. So these have to be
-     * isolated, see [isIsolatedValue], unless they are that same object.
+     * isolated, see [isIsolatedValue], unless they are that same object, or the function only borrows them: what it
+     * borrows it cannot store anywhere.
      * @return [usages], with [ValueUsage.capturesIntoIsolatedGraph] where the arguments have to be isolated
      */
     private fun checkArgumentsAlongsideMutableOwnObjects(
@@ -339,6 +340,10 @@ class BoundInvocationExpression(
         val ownVariables = mutableOwnObjects.flatMap { it.borrowsFrom }.toSet()
         val ownObjectDescription = describeOwnObjectGraph(ownVariables)
         return usages.map { (argument, usage) ->
+            if (usage.usageOwnership == VariableOwnership.BORROWED) {
+                // what the function only borrows, it cannot store in the own object
+                return@map argument to usage
+            }
             if (usage.usedAsType?.isReferredInSlot == true) {
                 // it can go into referring slots only
                 return@map argument to usage

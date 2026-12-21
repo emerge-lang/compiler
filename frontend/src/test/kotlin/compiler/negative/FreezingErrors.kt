@@ -374,6 +374,20 @@ class FreezingErrors : FreeSpec({
                 }
         }
 
+        "a shared value can be passed alongside an own object if the function only borrows it" {
+            validateModule("""
+                $container
+                fn add(borrow c: mut Container, borrow b: mut Box) {
+                    set c.box.value = b.value
+                }
+                fn test(shared: mut Box) {
+                    c: own Container = Container(Box())
+                    add(c, shared)
+                    frozen: const Container = c
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
         "a new value can be passed to a function along with an own object it may change" {
             validateModule("""
                 $container
