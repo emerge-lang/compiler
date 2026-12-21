@@ -203,9 +203,9 @@ class RootResolvedTypeReference private constructor(
         if (baseType.isConst) {
             return this
         }
-        if (parameter.isMutabilityCarrier) {
+        parameter.carriedMutability?.let { carriedMutability ->
             // the carrier of a mutability, see BoundTypeReference.mutabilityCarrier
-            return withMutability(parameter.mutability)
+            return withMutability(carriedMutability)
         }
         return RootResolvedTypeReference(context, original, true, null, baseType, arguments, parameter)
     }
@@ -620,7 +620,7 @@ class RootResolvedTypeReference private constructor(
         var result = baseType.hashCode()
         result = 31 * result + arguments.hashCode()
         result = 31 * result + mutability.hashCode()
-        result = 31 * result + (mutabilityParameter?.hashCode() ?: 0)
+        result = 31 * result + (mutabilityParameter?.mutabilityDenoted?.hashCode() ?: 0)
         return result
     }
 

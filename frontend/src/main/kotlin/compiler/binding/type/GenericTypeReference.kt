@@ -119,7 +119,7 @@ class GenericTypeReference private constructor(
         if (limitToMutability != TypeMutability.READONLY && limitToMutability != TypeMutability.IMMUTABLE) {
             return this
         }
-        if (boundIsDeeplyConst || mutabilityParameter?.let { it.isMutabilityCarrier && it.mutability.isAssignableTo(limitToMutability) } == true) {
+        if (boundIsDeeplyConst || mutabilityParameter?.carriedMutability?.isAssignableTo(limitToMutability) == true) {
             return this
         }
         return withMutabilityParameter(BoundTypeReference.mutabilityCarrier(context, limitToMutability))
@@ -272,19 +272,17 @@ class GenericTypeReference private constructor(
             return true
         }
         if (own == null && others != null) {
-            val viewMutability = if (others.isMutabilityCarrier) others.mutability else TypeMutability.READONLY
+            val viewMutability = others.carriedMutability ?: TypeMutability.READONLY
             return givenMutability != null && viewMutability.isAssignableTo(givenMutability)
         }
-        if (own == null || !own.isMutabilityCarrier) {
-            return false
-        }
+        val ownMutability = own?.carriedMutability ?: return false
         if (others == null) {
-            return own.mutability == TypeMutability.READONLY
+            return ownMutability == TypeMutability.READONLY
         }
-        return others.isMutabilityCarrier && others.mutability.isAssignableTo(own.mutability)
+        return others.carriedMutability?.isAssignableTo(ownMutability) == true
     }
 
-    override val mutabilityDenoted: Any get() = mutabilityParameter?.mutabilityDenoted ?: parameter
+    override val mutabilityDenoted: MutabilityDenotation get() = mutabilityParameter?.mutabilityDenoted ?: MutabilityDenotation.Parameter(parameter)
 
     override fun defaultMutabilityTo(mutability: TypeMutability?): GenericTypeReference {
         /*

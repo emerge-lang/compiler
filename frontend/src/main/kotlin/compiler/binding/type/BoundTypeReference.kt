@@ -167,9 +167,9 @@ sealed interface BoundTypeReference {
 
     /**
      * Of a mutability parameter, or of a carrier (see [mutabilityCarrier]): the mutability it stands for, or the
-     * [BoundTypeParameter] if that is a mutability parameter. Equal for all the forms of the same one.
+     * parameter if that is a mutability parameter. Equal for all the forms of the same one.
      */
-    val mutabilityDenoted: Any get() = mutabilityParameter?.mutabilityDenoted ?: mutability
+    val mutabilityDenoted: MutabilityDenotation get() = mutabilityParameter?.mutabilityDenoted ?: MutabilityDenotation.Concrete(mutability)
 
     /**
      * As the type of a slot: whether the object in it is referred to rather than owned, see
@@ -177,8 +177,11 @@ sealed interface BoundTypeReference {
      */
     val isReferredInSlot: Boolean get() = false
 
-    /** whether this is the carrier of a concrete mutability, rather than of a mutability parameter, see [mutabilityCarrier] */
-    val isMutabilityCarrier: Boolean get() = mutabilityParameter == null && this !is GenericTypeReference && this !is TypeVariable
+    /**
+     * The mutability this carries (see [mutabilityCarrier]), `null` if it stands for a mutability parameter instead:
+     * neither a reference to a mutability parameter nor a carrier of one carries a mutability of its own.
+     */
+    val carriedMutability: TypeMutability? get() = (mutabilityDenoted as? MutabilityDenotation.Concrete)?.mutability
 
     /**
      * This type as read through a reference that has the mutability [carrier] carries (see [mutabilityCarrier]): like
