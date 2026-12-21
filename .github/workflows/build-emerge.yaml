@@ -46,11 +46,14 @@ on:
 
 env:
   GLIBC_SOURCE_BALL_URL: "https://mirror.dogado.de/gnu/libc/glibc-2.41.tar.bz2"
+  # part of the glibc cache key: bump it whenever the files taken out of the build below change, so that the cache
+  # hands out a build that has all of them
+  GLIBC_BUILD_REVISION: "2"
   GCC_GIT_REF: "releases/gcc-14.1.0"
   LIBUNWIND_GIT_REF: "v1.8.1"
   # part of the libunwind cache key: bump it whenever the configure options or CFLAGS below change, so that the
   # cache hands out a library built the way the job now asks for
-  LIBUNWIND_BUILD_REVISION: "2"
+  LIBUNWIND_BUILD_REVISION: "3"
   LLVM_MAJOR_VERSION: "20"
   LLVM_MINOR_VERSION: "1"
   LINUX_TARBALL_X86_64: "emerge-toolchain-linux-x86_64.tar.gz"
@@ -66,8 +69,10 @@ jobs:
         target:
           - triple: x86_64-pc-linux-gnu
             runner-suffix: ''
+            dynamic-linker-name: ld-linux-x86-64.so.2
           - triple: aarch64-unknown-linux-gnu
             runner-suffix: '-arm'
+            dynamic-linker-name: ld-linux-aarch64.so.1
     steps:
       - id: cache-glibc
         uses: actions/cache@v6
@@ -75,7 +80,8 @@ jobs:
           path: |
             ${{ github.workspace }}/glibc-build/csu
             ${{ github.workspace }}/glibc-build/libc.so
-          key: glibc-${{ matrix.target.triple }}-${{ env.GLIBC_SOURCE_BALL_URL }}
+            ${{ github.workspace }}/glibc-build/elf/ld.so
+          key: glibc-${{ matrix.target.triple }}-${{ env.GLIBC_SOURCE_BALL_URL }}-${{ env.GLIBC_BUILD_REVISION }}
       - name: build glibc
         if: steps.cache-glibc.outputs.cache-hit != 'true'
         run: |
@@ -91,6 +97,18 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/c-runtime/${{ matrix.target.triple }}"
           cp "$GITHUB_WORKSPACE/glibc-build/csu/Scrt1.o" "$GITHUB_WORKSPACE/c-runtime/${{ matrix.target.triple }}/"
           cp "$GITHUB_WORKSPACE/glibc-build/libc.so" "$GITHUB_WORKSPACE/c-runtime/${{ matrix.target.triple }}/"
+          # the dynamic linker: emerge programs name it as their interpreter anyway, and it is what exports
+          # __stack_chk_guard, which libc.so does not
+          cp "$GITHUB_WORKSPACE/glibc-build/elf/ld.so" "$GITHUB_WORKSPACE/c-runtime/${{ matrix.target.triple }}/"
+          # linking against it records its SONAME as the dependency, so a build that carries none would put this
+          # file's path into every binary instead of the name of the interpreter installed on the target machine
+          soname="$(readelf -d "$GITHUB_WORKSPACE/c-runtime/${{ matrix.target.triple }}/ld.so" \
+            | sed -nE 's/.*SONAME.*\[(.+)\].*/\1/p')"
+          echo "the dynamic linker calls itself: $soname"
+          if [ "$soname" != "${{ matrix.target.dynamic-linker-name }}" ]; then
+            echo "expected ${{ matrix.target.dynamic-linker-name }}"
+            exit 1
+          fi
       - name: archive the C-runtime files
         uses: actions/upload-artifact@v7
         with:
@@ -182,17 +200,13 @@ jobs:
           # emerge programs link libunwind, libc and nothing else, so libunwind must not reach for anything else
           # either. Both of the compression options default to "auto", which is to say to whatever the runner image
           # happens to have installed - the aarch64 image has zlib and the x86_64 one does not, which is how
-          # libunwind-aarch64.a came to need `uncompress`.
-          # The stack protector is off because on aarch64 it reads its canary from __stack_chk_guard, which
-          # ld-linux-aarch64.so.1 exports and libc.so does not; a normal toolchain resolves it through the
-          # AS_NEEDED in libcs linker script, which is not how the emerge backend links. On x86_64 the canary comes
-          # from thread-local storage and needs no symbol, so the flag only matters for aarch64 - it is passed for
-          # both so that the two libraries are built the same way.
+          # libunwind-aarch64.a came to need `uncompress`. The stack protector is left alone: its canary comes
+          # from __stack_chk_guard on aarch64, which the toolchain now links the dynamic linker for.
           ./configure \
             "--prefix=${{ github.workspace }}/libunwind-install" \
             --disable-minidebuginfo \
             --disable-zlibdebuginfo \
-            CFLAGS="-g -O2 -fno-stack-protector ${{ matrix.target.extra-cflags }}"
+            CFLAGS="-g -O2 ${{ matrix.target.extra-cflags }}"
           make
           make install
       # also guards against a cache that still holds a library built with older options
@@ -200,7 +214,7 @@ jobs:
         run: |
           set -e
           undefined="$(nm --undefined-only "${{ github.workspace }}/libunwind-install/lib/libunwind-${{ matrix.target.library-architecture }}.a" \
-            | sed -nE 's/^\s+U (.+)$/\1/p' | sort -u | grep -E '^(__stack_chk_guard|__aarch64_|uncompress|lzma_)' || true)"
+            | sed -nE 's/^\s+U (.+)$/\1/p' | sort -u | grep -E '^(__aarch64_|uncompress|lzma_)' || true)"
           if [ -n "$undefined" ]; then
             echo "libunwind-${{ matrix.target.library-architecture }}.a needs symbols that no emerge program links:"
             echo "$undefined"

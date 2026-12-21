@@ -51,7 +51,7 @@ every backend and nothing further is needed, whichever host you installed the to
 
 A compiler built from this repository is different: `toolchain-config.yml.dist` configures `x86_64-pc-linux-gnu`
 alone and has the section for `aarch64-unknown-linux-gnu` commented out, because the aarch64 `Scrt1.o`,
-`crtbeginS.o`, `crtendS.o`, `libc.so` and `libunwind-aarch64.a` are not in the repository. Take them from a
+`crtbeginS.o`, `crtendS.o`, `libc.so`, `ld.so` and `libunwind-aarch64.a` are not in the repository. Take them from a
 distributable archive, from a cross toolchain (`gcc-aarch64-linux-gnu` and a libunwind configured with
 `--host=aarch64-linux-gnu`), or from an aarch64 machine, and uncomment the section.
 

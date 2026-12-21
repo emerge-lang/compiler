@@ -12,6 +12,11 @@ class LinuxLinker(val linkerBinary: Path) {
         dynamicallyLinkAtRuntime: List<String> = emptyList(),
         runtimeDynamicLinker: UnixPath = UnixPath("/usr/lib64/ld-linux-x86-64.so.2"),
         libraryPaths: List<Path> = emptyList(),
+        /**
+         * Shared objects to take symbols from, each recorded as a dependency only if something actually needs it -
+         * the same deal as the `AS_NEEDED` in the linker script that a libc installation calls `libc.so`.
+         */
+        asNeededSharedObjects: List<Path> = emptyList(),
     ) {
         val command = mutableListOf(
             linkerBinary.toString(),
@@ -30,6 +35,12 @@ class LinuxLinker(val linkerBinary: Path) {
 
         objectFiles.forEach {
             command += it.toString()
+        }
+        if (asNeededSharedObjects.isNotEmpty()) {
+            command += "--as-needed"
+            asNeededSharedObjects.forEach {
+                command += it.toString()
+            }
         }
 
         val result = runSyncCapturing(command)

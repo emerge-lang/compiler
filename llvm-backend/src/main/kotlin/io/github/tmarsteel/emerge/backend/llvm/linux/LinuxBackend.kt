@@ -118,6 +118,9 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
             libraryPaths = listOf(
                 toolchainConfig.staticLibs.libCSharedObject,
             ).map { it.parent }.distinct(),
+            asNeededSharedObjects = listOf(
+                toolchainConfig.staticLibs.dynamicLinkerSharedObject,
+            ),
         )
     }
 
@@ -327,6 +330,15 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
             @param:JsonProperty("libunwind")
             @param:JsonDeserialize(using = ExistingFileDeserializer::class)
             val libUnwindObjectFile: Path,
+
+            /**
+             * The dynamic linker, which exports what libc.so leaves to it - on aarch64 that includes
+             * `__stack_chk_guard`. A programs interpreter is the one installed on the machine it runs on, named by
+             * [runtimeDynamicLinker]; this one is only here to link against.
+             */
+            @param:JsonProperty("ldSO")
+            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
+            val dynamicLinkerSharedObject: Path,
         )
     }
 

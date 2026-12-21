@@ -15,6 +15,7 @@ backends:
       Scrt1: backends/x86_64-pc-linux-gnu/lib/Scrt1.o
       libcSO: backends/x86_64-pc-linux-gnu/lib/libc.so
       libunwind: backends/x86_64-pc-linux-gnu/lib/libunwind-x86_64.a
+      ldSO: backends/x86_64-pc-linux-gnu/lib/ld.so
   aarch64-unknown-linux-gnu:
     ffi-c-sources: backends/native/emerge-ffi-c
     libc-sources: backends/linux-gnu/emerge-linux-libc
@@ -26,3 +27,4 @@ backends:
       Scrt1: backends/aarch64-unknown-linux-gnu/lib/Scrt1.o
       libcSO: backends/aarch64-unknown-linux-gnu/lib/libc.so
       libunwind: backends/aarch64-unknown-linux-gnu/lib/libunwind-aarch64.a
+      ldSO: backends/aarch64-unknown-linux-gnu/lib/ld.so
