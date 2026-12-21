@@ -126,6 +126,19 @@ class MutabilityParameterTests : FreeSpec({
                 }
             """.trimIndent()) should haveNoDiagnostics()
         }
+
+        "gives a member of a type parameter as of that mutability" {
+            validateModule("""
+                $box
+                class Holder<T> {
+                    value: T = init
+                    fn fetch<^m>(self: ^m _) -> ^m T = self.value
+                }
+                fn test(h: mut Holder<mut Box>) {
+                    x: mut Box = h.fetch()
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
     }
 
     "a class with a mutability parameter" - {
