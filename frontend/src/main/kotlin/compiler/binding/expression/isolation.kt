@@ -24,6 +24,19 @@ internal fun isIsolatedValue(value: BoundExpression<*>, usage: ValueUsage): Bool
 }
 
 /**
+ * Whether no value for this parameter can ever be isolated (see [isIsolatedValue]): it is borrowed, so an `own` value
+ * given for it is not handed over, and nothing that is `const` throughout can be assigned to its type either. A
+ * function that returns `own` and has such a parameter gives a `mut` value for every call it ever gets.
+ */
+internal fun BoundVariable.canNeverTakeIsolatedValue(): Boolean {
+    if (ownershipAtDeclarationTime != VariableOwnership.CAPTURED) {
+        val type = typeAtDeclarationTime ?: return false
+        return !type.isDeeplyConst() && !type.isReferredInSlot && !TypeMutability.IMMUTABLE.isAssignableTo(type.mutability)
+    }
+    return false
+}
+
+/**
  * Whether what is stored in an object of this type, or passed to a function along with it, has to be isolated (see
  * [isIsolatedValue]): it is an `own` value that might be frozen, and could hold something that isn't `const`.
  */

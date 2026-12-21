@@ -2,6 +2,7 @@ package compiler.compiler.negative
 
 import compiler.diagnostic.NotIsolatedArgumentDiagnostic
 import compiler.diagnostic.OwnDerivedValueCapturedDiagnostic
+import compiler.diagnostic.OwnResultNeverIsolatedDiagnostic
 import compiler.diagnostic.ReturnTypeMismatchDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.diagnostic.ValueNotIsolatedDiagnostic
@@ -203,6 +204,59 @@ class FreezingErrors : FreeSpec({
             validateModule("""
                 fn test() {
                     arr: own Array<S32> = Array.new::<S32>(1, 0)
+                }
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+    }
+
+    "a signature that can never give an own value is reported" - {
+        val container = """
+            class Container {
+                box: mut Box = init
+            }
+        """.trimIndent()
+
+        "a borrowed mut parameter can never be isolated" {
+            validateModule("""
+                $box
+                $container
+                intrinsic fn make(borrow b: mut Box) -> own Container
+            """.trimIndent())
+                .shouldFind<OwnResultNeverIsolatedDiagnostic>()
+        }
+
+        "a borrowed own parameter can never be isolated either" {
+            validateModule("""
+                $box
+                $container
+                intrinsic fn make(borrow b: own Box) -> own Container
+            """.trimIndent())
+                .shouldFind<OwnResultNeverIsolatedDiagnostic>()
+        }
+
+        "a captured parameter can take an own value" {
+            validateModule("""
+                $box
+                $container
+                intrinsic fn make(capture b: mut Box) -> own Container
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a borrowed read parameter can take a const value" {
+            validateModule("""
+                $box
+                $container
+                intrinsic fn make(borrow b: read Box) -> own Container
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "a function with a body is not reported: its body is checked instead" {
+            validateModule("""
+                $box
+                $container
+                fn make(borrow b: mut Box) -> own Container {
+                    set b.value = 1
+                    return Container(Box())
                 }
             """.trimIndent()) should haveNoDiagnostics()
         }
