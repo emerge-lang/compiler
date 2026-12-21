@@ -19,18 +19,18 @@ The layout of `struct stat` differs between the architectures, so the emerge cod
 spell it out. These intrinsics hand out the parts of it that differ; the fields that sit at the same offset
 everywhere (st_dev at word 0, st_ino at word 1, st_size at word 6) are read by the emerge code directly.
 
-x86_64 (glibc, asm/stat.h):
-   0 st_dev      (64 bit)
-   8 st_ino      (64 bit)
-  16 st_nlink    (64 bit)
-  24 st_mode     (32 bit)
-  28 st_uid, 32 st_gid, 36 pad
-  40 st_rdev     (64 bit)
-  48 st_size     (64 bit)
-  56 st_blksize, 64 st_blocks
-  72..119 atime/mtime/ctime
-  120..143 unused
-  144 bytes in total = 18 words
+x86_64 (glibc, asm/stat.h):            aarch64 (glibc, asm-generic/stat.h):
+   0 st_dev      (64 bit)                 0 st_dev      (64 bit)
+   8 st_ino      (64 bit)                 8 st_ino      (64 bit)
+  16 st_nlink    (64 bit)                16 st_mode     (32 bit)
+  24 st_mode     (32 bit)                20 st_nlink    (32 bit)
+  28 st_uid, 32 st_gid, 36 pad           24 st_uid, 28 st_gid
+  40 st_rdev     (64 bit)                32 st_rdev, 40 pad
+  48 st_size     (64 bit)                48 st_size     (64 bit)
+  56 st_blksize, 64 st_blocks            56 st_blksize, 60 pad, 64 st_blocks
+  72..119 atime/mtime/ctime              72..119 atime/mtime/ctime
+  120..143 unused                        120..127 unused
+  144 bytes in total = 18 words          128 bytes in total = 16 words
 */
 
 /**
@@ -43,6 +43,7 @@ internal val statSizeInWords = KotlinLlvmFunction.define<EmergeLlvmContext, Emer
     body {
         ret(context.uWord(when (context.target.triple) {
             "x86_64-pc-linux-gnu" -> 18u
+            "aarch64-unknown-linux-gnu" -> 16u
             else -> throw CodeGenerationException("unsupported target")
         }))
     }
@@ -59,6 +60,7 @@ internal val statMode = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmU64Type
     body {
         ret(read32BitFieldAsU64(statBuf, when (context.target.triple) {
             "x86_64-pc-linux-gnu" -> 24u
+            "aarch64-unknown-linux-gnu" -> 16u
             else -> throw CodeGenerationException("unsupported target")
         }))
     }
@@ -82,6 +84,7 @@ internal val statLinkCount = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmU6
                 ).get()
                 ret(field.dereference())
             }
+            "aarch64-unknown-linux-gnu" -> ret(read32BitFieldAsU64(statBuf, 20u))
             else -> throw CodeGenerationException("unsupported target")
         }
     }
