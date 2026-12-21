@@ -40,7 +40,9 @@ on:
 #   dist/linux/all/toolchain-config.yml configures one backend per target and has to list the same set.
 #
 # Either matrix picks a runner of its own architecture: both the LLVM builds and the C runtime builds are native
-# builds, no cross toolchains involved.
+# builds, no cross toolchains involved. None of them fails fast: the point of the matrices is seeing the result for
+# every host and every target, which a cancelled sibling does not give (and it would throw away a long build whose
+# cache is only written once it succeeds).
 
 env:
   GLIBC_SOURCE_BALL_URL: "https://mirror.dogado.de/gnu/libc/glibc-2.41.tar.bz2"
@@ -56,6 +58,7 @@ jobs:
     name: "build glibc for ${{ matrix.target.triple }}"
     runs-on: "ubuntu-24.04${{ matrix.target.runner-suffix }}"
     strategy:
+      fail-fast: false
       matrix:
         target:
           - triple: x86_64-pc-linux-gnu
@@ -94,6 +97,7 @@ jobs:
     name: "build gcc for ${{ matrix.target.triple }}"
     runs-on: "ubuntu-24.04${{ matrix.target.runner-suffix }}"
     strategy:
+      fail-fast: false
       matrix:
         target:
           - triple: x86_64-pc-linux-gnu
@@ -139,6 +143,7 @@ jobs:
     name: "build nongnu libunwind for ${{ matrix.target.triple }}"
     runs-on: "ubuntu-24.04${{ matrix.target.runner-suffix }}"
     strategy:
+      fail-fast: false
       matrix:
         target:
           # nongnu libunwind names its library after the architecture it unwinds, not after the whole triple
@@ -183,6 +188,7 @@ jobs:
     runs-on: "ubuntu-22.04${{ matrix.host.runner-suffix }}"
     name: "emerge compiler maven verify on ${{ matrix.host.arch }}"
     strategy:
+      fail-fast: false
       matrix:
         host:
           - os: linux
@@ -226,6 +232,7 @@ jobs:
     name: "Linux distributable archive for ${{ matrix.host.arch }}"
     runs-on: "ubuntu-22.04${{ matrix.host.runner-suffix }}"
     strategy:
+      fail-fast: false
       matrix:
         host:
           - os: linux
@@ -345,6 +352,7 @@ jobs:
     # like the job that builds LLVM, whose libraries the toolchain loads
     runs-on: "ubuntu-24.04${{ matrix.host.runner-suffix }}"
     strategy:
+      fail-fast: false
       matrix:
         host:
           - os: linux
@@ -400,6 +408,7 @@ jobs:
     name: "bazel smoke test on linux ${{ matrix.host.arch }}"
     runs-on: "ubuntu-24.04${{ matrix.host.runner-suffix }}"
     strategy:
+      fail-fast: false
       matrix:
         host:
           - os: linux
@@ -475,6 +484,7 @@ jobs:
     name: "Windows distributable archive for ${{ matrix.host.arch }}"
     runs-on: ${{ matrix.host.runner }}
     strategy:
+      fail-fast: false
       matrix:
         host:
           - os: windows
@@ -560,6 +570,7 @@ jobs:
     name: "bazel smoke test on windows ${{ matrix.host.arch }}"
     runs-on: ${{ matrix.host.runner }}
     strategy:
+      fail-fast: false
       matrix:
         host:
           - os: windows
