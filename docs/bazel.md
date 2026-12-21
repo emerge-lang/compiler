@@ -10,14 +10,20 @@ bazel documentation and sources quite a bunch. However, setting up a project by 
 
 ### 1. Install necessary software
 
+Both operating systems are supported on `x86_64` and on `arm64`, and either can build for either target
+architecture; see [Cross-compilation](#cross-compilation) below.
+
 #### On Linux
 
-1. install the latest version of the emerge toolchain, see [the main readme](../readme.md).
+1. install the latest version of the emerge toolchain, see [the main readme](../readme.md). Take the package or
+   archive for the architecture of the machine you are building *on*, `amd64`/`x86_64` or `arm64`/`aarch64`;
+   whichever you install, it can compile for both.
 2. install bazelisk, a version management for bazel: https://github.com/bazelbuild/bazelisk
 
 #### On Windows
 
-All you need is bazelisk. I recommend getting it through [Chocolatey](https://chocolatey.org/); so you
+All you need is bazelisk; bazel downloads the toolchain itself, picking the archive for your machines
+architecture. I recommend getting bazelisk through [Chocolatey](https://chocolatey.org/); so you
 should be ready to with these three commands:
 
 ```powershell

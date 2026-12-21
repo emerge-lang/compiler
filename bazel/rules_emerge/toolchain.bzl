@@ -79,7 +79,7 @@ def register_emerge_toolchains(version):
     # register_toolchains picks them up does not matter
 
     # on linux the toolchain is installed, not downloaded, and always to the same place, so one rule instance
-    # serves both architectures; see roadmap item 31 for making this hermetic
+    # serves both architectures; see roadmap item 30 for making this hermetic
     emerge_toolchain_on_linux(
         name = "emerge_toolchain_on_linux",
         version = version,
