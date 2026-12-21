@@ -7,7 +7,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.isRegularFile
 
 /**
- * The built toolchain to test, and how to run what it produces for [TARGET] on this machine.
+ * The built toolchain to test, and how to run what it produces for [target] on this machine.
  */
 class TestEnvironment private constructor(
     val programsDirectory: Path,
@@ -15,6 +15,8 @@ class TestEnvironment private constructor(
     val javaExecutable: Path,
     val toolchainJar: Path,
     val toolchainConfig: Path,
+    /** the target to compile for: the one whose binaries this machine can run, so that they can be tested */
+    val target: String,
     val executor: Executor,
 ) {
     /** How to run a linux binary on this machine */
@@ -36,7 +38,6 @@ class TestEnvironment private constructor(
     }
 
     companion object {
-        const val TARGET = "x86_64-pc-linux-gnu"
         const val PROPERTY_TOOLCHAIN_DIR = "emerge.integration-tests.toolchain-dir"
         const val PROPERTY_OPTIONAL = "emerge.integration-tests.optional"
 
@@ -80,8 +81,12 @@ class TestEnvironment private constructor(
                 }
             }
 
+            val architecture = System.getProperty("os.arch").lowercase()
+            val target = TARGET_BY_ARCHITECTURE[architecture]
+                ?: return Detection.Unavailable("the compiler has no backend for this machines architecture ($architecture); it compiles for ${TARGET_BY_ARCHITECTURE.values.joinToString()}")
+
             val executor = detectExecutor()
-                ?: return Detection.Unavailable("found no way to run a linux binary: this is not x86_64 linux, and wsl.exe is not usable")
+                ?: return Detection.Unavailable("found no way to run a linux binary: this is neither linux nor a windows with a usable wsl.exe")
 
             return Detection.Available(TestEnvironment(
                 programsDirectory,
@@ -89,6 +94,7 @@ class TestEnvironment private constructor(
                 javaExecutable,
                 toolchainJar,
                 toolchainConfig,
+                target,
                 executor,
             ))
         }
@@ -98,10 +104,21 @@ class TestEnvironment private constructor(
             return Paths.get(value).toAbsolutePath().normalize()
         }
 
+        /**
+         * The target to compile for, by the architecture of the machine running the tests. The programs have to
+         * run to be tested, so this is always the architecture at hand; on windows that is the architecture of
+         * WSL, which matches the host.
+         */
+        private val TARGET_BY_ARCHITECTURE = mapOf(
+            "amd64" to "x86_64-pc-linux-gnu",
+            "x86_64" to "x86_64-pc-linux-gnu",
+            "aarch64" to "aarch64-unknown-linux-gnu",
+            "arm64" to "aarch64-unknown-linux-gnu",
+        )
+
         private fun detectExecutor(): Executor? {
             val osName = System.getProperty("os.name").lowercase()
-            val osArch = System.getProperty("os.arch").lowercase()
-            if ("linux" in osName && osArch in setOf("amd64", "x86_64")) {
+            if ("linux" in osName) {
                 return Executor.NATIVE
             }
 

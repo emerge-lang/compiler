@@ -40,7 +40,7 @@ class EmergeProgram(val directory: Path) {
               - name: $name
                 sources: ${sourceDirectory.yamlString()}
             targets:
-              ${TestEnvironment.TARGET}:
+              ${environment.target}:
                 output-directory: ${outputDirectory.yamlString()}
         """.trimIndent())
 
@@ -52,7 +52,7 @@ class EmergeProgram(val directory: Path) {
                 "project",
                 "--project-config", projectConfig.toString(),
                 "compile",
-                "--target", TestEnvironment.TARGET,
+                "--target", environment.target,
             ),
             workDirectory,
             COMPILE_TIMEOUT_SECONDS,
