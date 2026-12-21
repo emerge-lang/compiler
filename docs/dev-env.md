@@ -26,9 +26,9 @@ distribution. Say you extract the files to `F:\LLVM\20.1.8` so that e.g. `llc` i
 `F:\LLVM\20.1.8\bin\llc.exe`. Then you need to set `backends.x86_64-pc-linux-gnu.llvm-installation-directory`
 in toolchain-config.yml to `F:\LLVM\20.1.8` (copy from [](toolchain-config.yml.dist))
 
-LLVM has to have been built with the targets you want to compile for in `LLVM_TARGETS_TO_BUILD`: `X86` for
-`x86_64-pc-linux-gnu` and `AArch64` for `aarch64-unknown-linux-gnu`. The workflows in this repository build both.
-An LLVM without a target still works for the others; the compiler says so when a backend asks for a missing one.
+LLVM has to have been built with every target the compiler has a backend for in `LLVM_TARGETS_TO_BUILD`, which
+is `X86;AArch64`, whichever of them you want to compile for: the compiler binds all of LLVMs functions in one go,
+so a target missing from the build makes it unusable. The workflows in this repository build both.
 
 ### Pre-Built binaries
 

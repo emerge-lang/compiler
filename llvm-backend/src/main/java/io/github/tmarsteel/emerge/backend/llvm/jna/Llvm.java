@@ -11,20 +11,6 @@ import java.util.*;
  */
 public class Llvm {
     private volatile static Path LLVM_DIR = null;
-    private volatile static NativeLibrary LLVM_LIB = null;
-
-    /**
-     * The LLVM library {@link #loadNativeLibrary} has bound this class to, for the classes that bind to it
-     * separately because their functions are not in every LLVM build.
-     */
-    public static NativeLibrary nativeLibrary() {
-        NativeLibrary lib = LLVM_LIB;
-        if (lib == null) {
-            throw new IllegalStateException("The LLVM library has not been loaded yet; call loadNativeLibrary first.");
-        }
-        return lib;
-    }
-
     public static void loadNativeLibrary(Path llvmInstallationDirectory) {
         synchronized (Llvm.class) {
             if (LLVM_DIR != null) {
@@ -77,7 +63,6 @@ public class Llvm {
                 }
             }
             Native.register(Llvm.class, llvmLib);
-            LLVM_LIB = llvmLib;
         }
     }
 
@@ -580,6 +565,21 @@ public class Llvm {
 
     /** see Target.h */
     public static native void LLVMInitializeX86AsmParser();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64TargetInfo();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64Target();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64TargetMC();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64AsmPrinter();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64AsmParser();
 
     /** see TargetMachine.h */
     public static native @LlvmBool int LLVMGetTargetFromTriple(@NotNull String triple, @Out PointerByReference target, @Out PointerByReference errorMessage);

@@ -1,7 +1,6 @@
 package io.github.tmarsteel.emerge.backend.llvm.linux_aarch64
 
-import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
-import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmAArch64
+import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
 import io.github.tmarsteel.emerge.backend.llvm.linux.LinuxBackend
 import io.github.tmarsteel.emerge.backend.llvm.linux.UnixPath
 import io.github.tmarsteel.emerge.common.CanonicalElementName
@@ -13,21 +12,11 @@ class Linux_aarch64_Backend : LinuxBackend() {
     override val runtimeDynamicLinker = UnixPath("/lib/ld-linux-aarch64.so.1")
 
     override fun initializeLlvmTarget() {
-        try {
-            LlvmAArch64.loadNativeLibrary()
-        } catch (ex: UnsatisfiedLinkError) {
-            throw CodeGenerationException(
-                "This LLVM was built without the AArch64 target, so it cannot compile for $targetTriple; " +
-                    "it needs to be built with AArch64 in LLVM_TARGETS_TO_BUILD.",
-                ex,
-            )
-        }
-
-        LlvmAArch64.LLVMInitializeAArch64TargetInfo()
-        LlvmAArch64.LLVMInitializeAArch64Target()
-        LlvmAArch64.LLVMInitializeAArch64TargetMC()
-        LlvmAArch64.LLVMInitializeAArch64AsmPrinter()
-        LlvmAArch64.LLVMInitializeAArch64AsmParser()
+        Llvm.LLVMInitializeAArch64TargetInfo()
+        Llvm.LLVMInitializeAArch64Target()
+        Llvm.LLVMInitializeAArch64TargetMC()
+        Llvm.LLVMInitializeAArch64AsmPrinter()
+        Llvm.LLVMInitializeAArch64AsmParser()
     }
 
     override val functionSymbolNameOverrides = libunwindSymbolNameOverrides("aarch64") + mapOf(
