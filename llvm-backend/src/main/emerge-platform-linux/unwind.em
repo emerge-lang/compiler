@@ -67,7 +67,8 @@ UNWIND_ERROR_INVALID: S32                     = -8  // unsupported operation or 
 UNWIND_ERROR_UNSUPPORTED_VERSION: S32         = -9
 UNWIND_ERROR_NO_INFO: S32                     = -10 // no unwind info found
 
-UNWIND_REGISTER_IP: S32 = 16
+// the register number that denotes the instruction pointer; libunwind numbers the registers per architecture
+private intrinsic nothrow fn unwind_register_ip() -> S32
 
 private nothrow fn knownUnwindErrorToStringSafe(code: S32) -> String? {
     // TODO: when/switch
@@ -173,7 +174,7 @@ private fn unwindCursorTryStepUp(cursorPtr: COpaquePointer) -> Bool {
 }
 
 private nothrow fn unwindCursorGetInstructionPointer(cursorPtr: COpaquePointer, borrow registerBuffer: mut Array<UWord>) -> UWord {
-    errorCode = unw_get_reg(cursorPtr, UNWIND_REGISTER_IP, registerBuffer.addressOfFirst())
+    errorCode = unw_get_reg(cursorPtr, unwind_register_ip(), registerBuffer.addressOfFirst())
     return registerBuffer.getOrPanic(0)
 }
 

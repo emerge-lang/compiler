@@ -2,8 +2,6 @@ package emerge.linux.libc
 
 import emerge.ffi.c.COpaquePointer
 
-// values for x86_64
-
 export O_RDONLY: S32 = 0
 export O_WRONLY: S32 = 1
 export O_CREAT: S32 = 64
@@ -32,12 +30,23 @@ export S_IFDIR: U64 = 16384
 export S_IFREG: U64 = 32768
 export S_IFLNK: U64 = 40960
 
-// the size of struct stat, in 64-bit words. Fields, as indices into an Array<U64> of that size:
-// st_dev 0, st_ino 1, st_nlink 2, st_mode in the lower 32 bits of 3, st_size 6
-export STAT_SIZE_IN_WORDS: UWord = 18
+// the size of struct stat, in 64-bit words; depends on the target architecture
+export intrinsic nothrow fn statSizeInWords() -> UWord
 
-// the mode argument is only read with O_CREAT; openat is variadic in C, the x86_64 calling convention makes this
-// declaration work
+// st_dev and st_ino sit in the first two words of struct stat on every architecture, and st_size in the seventh
+export STAT_WORD_DEVICE: UWord = 0
+export STAT_WORD_INODE: UWord = 1
+export STAT_WORD_SIZE: UWord = 6
+
+// the remaining fields are not in the same place on every architecture, so they are read by the backend
+// @param statBuf points to a buffer of [statSizeInWords] words that fstat or one of its relatives has filled
+export intrinsic nothrow fn statMode(statBuf: COpaquePointer) -> U64
+
+// @param statBuf points to a buffer of [statSizeInWords] words that fstat or one of its relatives has filled
+export intrinsic nothrow fn statLinkCount(statBuf: COpaquePointer) -> U64
+
+// the mode argument is only read with O_CREAT; openat is variadic in C, and the calling conventions of the
+// supported architectures pass a variadic argument the same way a declared one would, so this declaration works
 export external(C) nothrow fn openat(dirfd: S32, path: COpaquePointer, flags: S32, mode: U32) -> S32
 
 export external(C, "close") nothrow fn closeFd(fd: S32) -> S32

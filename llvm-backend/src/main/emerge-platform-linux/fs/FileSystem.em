@@ -439,11 +439,17 @@ private fn renameBetween(fromDirectoryFd: S32, from: RelativePath, toDirectoryFd
 }
 
 private fn statusOf(fd: S32, pathForMessages: String) -> own FileStatus {
-    buffer: mut _ = Array.new::<U64>(STAT_SIZE_IN_WORDS, 0 as U64)
+    buffer: mut _ = Array.new::<U64>(statSizeInWords(), 0 as U64)
     if fstat(fd, buffer.addressOfFirst()) != 0 {
         throw fileSystemError(getErrno(), pathForMessages)
     }
-    return FileStatus(buffer[0], buffer[1], buffer[2], buffer[3] & (4294967295 as U64), buffer[6])
+    return FileStatus(
+        buffer[STAT_WORD_DEVICE],
+        buffer[STAT_WORD_INODE],
+        statLinkCount(buffer.addressOfFirst()),
+        statMode(buffer.addressOfFirst()),
+        buffer[STAT_WORD_SIZE]
+    )
 }
 
 private fn requireRegularFile(borrow status: read FileStatus, path: RelativePath) {
@@ -488,18 +494,18 @@ private fn errorAt(errno: S32, borrow parent: read ParentDirectory, path: Relati
 // whether the last component of [parent] is a symbolic link. Only to choose an error: by the time this answers,
 // it can be wrong.
 private nothrow fn isSymbolicLinkAt(borrow parent: read ParentDirectory) -> Bool {
-    buffer: mut _ = Array.new::<U64>(STAT_SIZE_IN_WORDS, 0 as U64)
+    buffer: mut _ = Array.new::<U64>(statSizeInWords(), 0 as U64)
     if fstatat(parent.fd, parent.name.pointer, buffer.addressOfFirst(), AT_SYMLINK_NOFOLLOW) != 0 {
         return false
     }
-    return buffer.getOrPanic(3) & S_IFMT == S_IFLNK
+    return statMode(buffer.addressOfFirst()) & S_IFMT == S_IFLNK
 }
 
 // whether the directory [fd] refers to was deleted. Its link count is 0 then, but not on every file system
 // (virtiofs reports 2); listing it fails with ENOENT on all of them.
 private nothrow fn isRemoved(fd: S32) -> Bool {
-    status: mut _ = Array.new::<U64>(STAT_SIZE_IN_WORDS, 0 as U64)
-    if fstat(fd, status.addressOfFirst()) == 0 and status.getOrPanic(2) == 0 {
+    status: mut _ = Array.new::<U64>(statSizeInWords(), 0 as U64)
+    if fstat(fd, status.addressOfFirst()) == 0 and statLinkCount(status.addressOfFirst()) == 0 {
         return true
     }
 
