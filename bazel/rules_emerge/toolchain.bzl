@@ -31,7 +31,7 @@ emerge_toolchain_on_linux = rule(
 
 def _emerge_toolchain_on_windows_impl(ctx):
     toolchain_dir = None
-    for f in ctx.files._all_toolchain_files:
+    for f in ctx.files.toolchain_files:
         fdir = f.dirname
         if toolchain_dir == None:
             toolchain_dir = fdir
@@ -58,43 +58,61 @@ emerge_toolchain_on_windows = rule(
     implementation = _emerge_toolchain_on_windows_impl,
     attrs = {
         "version": attr.string(mandatory = True),
-        "_all_toolchain_files": attr.label(
+        "toolchain_files": attr.label(
             cfg = "exec",
-            default = "@toolchain-windows//:all_files",
+            mandatory = True,
+            doc = "the all_files filegroup of the toolchain archive built for this host architecture",
         ),
     },
 )
 
+# the host architectures the compiler is distributed for, as (constraint value, name suffix). The compiler itself
+# always compiles for linux, whichever of these it runs on, so the target architecture is not decided here but by
+# //target:selected_target_triple
+_HOST_ARCHITECTURES = [
+    ("@platforms//cpu:x86_64", "x86_64"),
+    ("@platforms//cpu:arm64", "aarch64"),
+]
+
 def register_emerge_toolchains(version):
+    # one toolchain per host; their exec constraints are mutually exclusive, so the order in which
+    # register_toolchains picks them up does not matter
+
+    # on linux the toolchain is installed, not downloaded, and always to the same place, so one rule instance
+    # serves both architectures; see roadmap item 31 for making this hermetic
     emerge_toolchain_on_linux(
         name = "emerge_toolchain_on_linux",
         version = version,
     )
-    native.toolchain(
-        name = "emerge_linux_toolchain",
-        exec_compatible_with = [
-            "@platforms//os:linux",
-        ],
-        target_compatible_with = [
-            "@platforms//os:linux",
-        ],
-        toolchain = "@rules_emerge//:emerge_toolchain_on_linux",
-        toolchain_type = "@rules_emerge//:toolchain",
-    )
+    for (cpu_constraint, architecture) in _HOST_ARCHITECTURES:
+        native.toolchain(
+            name = "emerge_linux_" + architecture + "_toolchain",
+            exec_compatible_with = [
+                "@platforms//os:linux",
+                cpu_constraint,
+            ],
+            target_compatible_with = [
+                "@platforms//os:linux",
+            ],
+            toolchain = "@rules_emerge//:emerge_toolchain_on_linux",
+            toolchain_type = "@rules_emerge//:toolchain",
+        )
 
-    emerge_toolchain_on_windows(
-        name = "emerge_toolchain_on_windows",
-        version = version,
-    )
-    native.toolchain(
-        name = "emerge_windows_toolchain",
-        exec_compatible_with = [
-            "@platforms//os:windows",
-            "@platforms//cpu:x86_64",
-        ],
-        target_compatible_with = [
-            "@platforms//os:linux",
-        ],
-        toolchain = "@rules_emerge//:emerge_toolchain_on_windows",
-        toolchain_type = "@rules_emerge//:toolchain",
-    )
+    for (cpu_constraint, architecture) in _HOST_ARCHITECTURES:
+        emerge_toolchain_on_windows(
+            name = "emerge_toolchain_on_windows_" + architecture,
+            version = version,
+            toolchain_files = "@toolchain-windows-" + architecture + "//:all_files",
+        )
+        native.toolchain(
+            name = "emerge_windows_" + architecture + "_toolchain",
+            exec_compatible_with = [
+                "@platforms//os:windows",
+                cpu_constraint,
+            ],
+            target_compatible_with = [
+                "@platforms//os:linux",
+            ],
+            toolchain = "@rules_emerge//:emerge_toolchain_on_windows_" + architecture,
+            toolchain_type = "@rules_emerge//:toolchain",
+        )
