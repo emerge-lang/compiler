@@ -180,25 +180,26 @@ You can now refactor your code to move the core logic into the `lib` subdirector
 
 *See also: https://bazel.build/concepts/platforms*
 
-Right now, the emerge compiler only supports compiling for `x86_64` on `linux`, so it's not like you have much
-of a choice.  But if other targets get supported, you can declare additional `platform`s:
+The emerge compiler compiles for `x86_64` and for `arm64`, both on `linux`. The toolchain archive bazel downloads
+only brings the C runtime for `x86_64` along, though, so building for `arm64` needs the toolchain configuration to
+be extended first; see [toolchain-without-bazel.md](toolchain-without-bazel.md). To build for a platform that isn't
+the default of your project:
 
 1. remove the default platform setting from `.bazelrc`  
    *(if you set up the project using this guide, your .bazelrc contains a fixed `--platforms=` setting)*
-1. declare another platform in your `BUILD` file
+1. declare the platform in your `BUILD` file
    ```python
-   # !!! hypothetical - currently not supported!!
    platform(
-       name = "linux_aarch64",          
+       name = "linux_arm64",
        constraint_values = [
            "@platforms//os:linux",
-           "@platforms//cpu:aarch64",
+           "@platforms//cpu:arm64",
        ]
    )
    ```
 2. invoke bazel with the different platform:
    ```bash
-   bazelisk build //:my_binary --platforms=//:linux_aarch64
+   bazelisk build //:my_binary --platforms=//:linux_arm64
    ```
 
 ## Accessing the C FFI

@@ -40,3 +40,17 @@ So an example invocation of the compiler would look like so:
 ```
 
 **!! Keep in mind that this is intended for computer consumption. Humans should always get a much nicer UX from a build tool.**
+
+## Targets
+
+The compiler has a backend for `x86_64-pc-linux-gnu` and one for `aarch64-unknown-linux-gnu`. Name the one you want
+under `targets` in the project config and as `--target` on the command line.
+
+The installed `toolchain-config.yml` only configures `x86_64-pc-linux-gnu`, because the distributable archives carry
+the C runtime for that architecture alone. To compile for `aarch64-unknown-linux-gnu`, add a section for it, pointing
+`static-libs` at an aarch64 `Scrt1.o`, `crtbeginS.o`, `crtendS.o`, `libc.so` and `libunwind-aarch64.a` - for instance
+from a cross toolchain (`gcc-aarch64-linux-gnu` and a libunwind configured with `--host=aarch64-linux-gnu`), or from
+an aarch64 machine. The template in `toolchain-config.yml.dist` has the section, commented out.
+
+Mind that every backend in the configuration is read when the toolchain starts, and all the paths in it have to
+exist by then, whichever target is being compiled.
