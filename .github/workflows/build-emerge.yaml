@@ -48,6 +48,9 @@ env:
   GLIBC_SOURCE_BALL_URL: "https://mirror.dogado.de/gnu/libc/glibc-2.41.tar.bz2"
   GCC_GIT_REF: "releases/gcc-14.1.0"
   LIBUNWIND_GIT_REF: "v1.8.1"
+  # part of the libunwind cache key: bump it whenever the configure options or CFLAGS below change, so that the
+  # cache hands out a library built the way the job now asks for
+  LIBUNWIND_BUILD_REVISION: "2"
   LLVM_MAJOR_VERSION: "20"
   LLVM_MINOR_VERSION: "1"
   LINUX_TARBALL_X86_64: "emerge-toolchain-linux-x86_64.tar.gz"
@@ -150,16 +153,20 @@ jobs:
           - triple: x86_64-pc-linux-gnu
             library-architecture: x86_64
             runner-suffix: ''
+            extra-cflags: ''
           - triple: aarch64-unknown-linux-gnu
             library-architecture: aarch64
             runner-suffix: '-arm'
+            # GCC calls out to libgcc for atomics on aarch64 (__aarch64_cas8_acq_rel and friends), and emerge
+            # programs link no libgcc; inline LL/SC needs nothing from outside
+            extra-cflags: '-mno-outline-atomics'
     steps:
       - id: cache-libunwind
         uses: actions/cache@v6
         with:
           path: |
             ${{ github.workspace }}/libunwind-install/lib
-          key: libunwind-${{ matrix.target.triple }}-${{ env.LIBUNWIND_GIT_REF }}
+          key: libunwind-${{ matrix.target.triple }}-${{ env.LIBUNWIND_GIT_REF }}-${{ env.LIBUNWIND_BUILD_REVISION }}
       - name: checkout libunwind source
         if: steps.cache-libunwind.outputs.cache-hit != 'true'
         uses: actions/checkout@v7
@@ -172,9 +179,33 @@ jobs:
         run: |
           cd ${{ github.workspace }}/libunwind-source
           autoreconf -i
-          ./configure "--prefix=${{ github.workspace }}/libunwind-install" --disable-minidebuginfo
+          # emerge programs link libunwind, libc and nothing else, so libunwind must not reach for anything else
+          # either. Both of the compression options default to "auto", which is to say to whatever the runner image
+          # happens to have installed - the aarch64 image has zlib and the x86_64 one does not, which is how
+          # libunwind-aarch64.a came to need `uncompress`.
+          # The stack protector is off because on aarch64 it reads its canary from __stack_chk_guard, which
+          # ld-linux-aarch64.so.1 exports and libc.so does not; a normal toolchain resolves it through the
+          # AS_NEEDED in libcs linker script, which is not how the emerge backend links. On x86_64 the canary comes
+          # from thread-local storage and needs no symbol, so the flag only matters for aarch64 - it is passed for
+          # both so that the two libraries are built the same way.
+          ./configure \
+            "--prefix=${{ github.workspace }}/libunwind-install" \
+            --disable-minidebuginfo \
+            --disable-zlibdebuginfo \
+            CFLAGS="-g -O2 -fno-stack-protector ${{ matrix.target.extra-cflags }}"
           make
           make install
+      # also guards against a cache that still holds a library built with older options
+      - name: check that nothing outside libc is needed
+        run: |
+          set -e
+          undefined="$(nm --undefined-only "${{ github.workspace }}/libunwind-install/lib/libunwind-${{ matrix.target.library-architecture }}.a" \
+            | sed -nE 's/^\s+U (.+)$/\1/p' | sort -u | grep -E '^(__stack_chk_guard|__aarch64_|uncompress|lzma_)' || true)"
+          if [ -n "$undefined" ]; then
+            echo "libunwind-${{ matrix.target.library-architecture }}.a needs symbols that no emerge program links:"
+            echo "$undefined"
+            exit 1
+          fi
       - name: collect the C-runtime files for the distributables
         run: |
           mkdir -p "$GITHUB_WORKSPACE/c-runtime/${{ matrix.target.triple }}"
