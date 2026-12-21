@@ -109,10 +109,6 @@ class BoundVariable(
         }
 
     /**
-     * publicly mutable so that it can be changed depending on context. However, the value must be set before
-     * [semanticAnalysisPhase1]
-     */
-    /**
      * Whether this is `self` in the code of a constructor. It is `own`, but what is stored in it needn't be isolated:
      * the constructor gives an `own` object only if everything it was passed is, see [compiler.binding.expression.isIsolatedValue].
      */
@@ -137,6 +133,10 @@ class BoundVariable(
         return emptySet()
     }
 
+    /**
+     * publicly mutable so that it can be changed depending on context. However, the value must be set before
+     * [semanticAnalysisPhase1]
+     */
     var defaultOwnership: VariableOwnership = VariableOwnership.CAPTURED
         set(value) {
             seanHelper.requirePhase1NotDone()

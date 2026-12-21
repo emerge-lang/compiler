@@ -196,15 +196,15 @@ sealed interface BoundTypeReference {
 
     /**
      * Whether every value of this type is `const`, and so is everything reachable from it through its type arguments.
-     * A type parameter is if its bound is.
-     * @param mayBeRead whether this type itself may also be `read`
-     * @param typeArgumentsMayBeRead whether a type argument may also be `read`
+     * A type parameter is deeply const if its bound is.
+     * @param mayBeRead whether to consider this type `const` when its mutability is `read`
+     * @param typeArgumentsMayBeRead whether to consider type arguments `const` when their mutability is `read`
      */
     fun isDeeplyConst(mayBeRead: Boolean = false, typeArgumentsMayBeRead: Boolean = false): Boolean = false
 
     /**
-     * Whether an object of this type can hold nothing but `const` values, so that nothing that is not `const` can flow
-     * into it: objects of const classes, and arrays of elements that are const throughout.
+     * Whether an object of this type can hold exclusively `const` values, so that anything that can flow into it
+     * is `const`; objects of const classes, and arrays of elements that are const throughout.
      */
     fun holdsOnlyConst(): Boolean = false
 

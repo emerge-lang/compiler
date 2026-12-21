@@ -62,17 +62,17 @@ interface ValueUsage {
     val capturesIntoIsolatedGraph: Boolean get() = false
 
     /**
-     * Whether using an `own` value like this freezes it: the using side refers to it as `const`, and may hold on to it
-     * that way, so it must not change any more. Not so for a value derived from it, e.g. a member variable read from
-     * it, which is only `const` if the member variable is.
-     */
-    /**
      * Whether the using side refers to the value through a `read` reference for certain, through which nothing can
      * be changed at all ([compiler.binding.type.cannotChangeThrough]): not so for a `read Array<mut Box>`, through
      * which the boxes can be changed.
      */
     val isHarmlessReadReference: Boolean get() = isUsedAsReadReference && usedAsType?.cannotChangeThrough != false
 
+    /**
+     * Whether using an `own` value like this freezes it: the using side refers to it as `const`, and may hold on to it
+     * that way, so it must not change any more. Not so for a value derived from it, e.g. a member variable read from
+     * it, which is only `const` if the member variable is.
+     */
     val freezes: Boolean get() = createsReference && usedWithMutabilityForAliasing == TypeMutability.IMMUTABLE
 
     /**
