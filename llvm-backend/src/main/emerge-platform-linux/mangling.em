@@ -1,12 +1,14 @@
 package emerge.platform
 
 import emerge.std.io.PrintStream
+import emerge.core.annotations.{Suppress, SideEffectInCondition}
 
 // Puts the name of a function, as the stack trace gives it (see StackTraceElement.procedureName), to [stream].
 // If it is the mangled name of an emerge function, puts the demangled form, e.g. `lists.main(mut emerge.platform.World)`
 // for `$EMTNElistsDmain.RCEWorld`. Other names are put as they are.
 export fn putDemangledNameTo(mangledName: String, borrow stream: mut PrintStream) {
     demangler: mut _ = NameDemangler()
+    #[Suppress(SideEffectInCondition)]
     if not demangler.demangle(mangledName.utf8Data, mangledName.utf8Data.size) {
         stream.put(mangledName)
         return
@@ -64,6 +66,7 @@ class NameDemangler {
         set self.nBaseTypes = 0
         set self.nTypeParameters = 0
 
+        #[Suppress(SideEffectInCondition)]
         if not self.skipPrefix(input) {
             return false
         }
@@ -92,6 +95,7 @@ class NameDemangler {
             return false
         }
 
+        #[Suppress(SideEffectInCondition)]
         if not self.readAndPutText(input) {
             return false
         }
@@ -103,6 +107,7 @@ class NameDemangler {
                 self.putString(", ")
             }
             set isFirstParameter = false
+            #[Suppress(SideEffectInCondition)]
             if not self.readAndPutType(input) {
                 return false
             }
@@ -260,6 +265,7 @@ class NameDemangler {
     // reads a type written by appendType and puts it to the output
     // @return false if the name doesn't continue with a type
     private fn readAndPutType(self: mut _, borrow input: read Array<S8>) -> Bool {
+        #[Suppress(SideEffectInCondition)]
         if not self.readAndPutTypeComponent(input) {
             return false
         }
@@ -274,6 +280,7 @@ class NameDemangler {
             }
             set self.position = self.position + 1
 
+            #[Suppress(SideEffectInCondition)]
             if not self.readAndPutTypeComponent(input) {
                 return false
             }
@@ -346,6 +353,7 @@ class NameDemangler {
                 self.putString(", ")
             }
             set isFirstArgument = false
+            #[Suppress(SideEffectInCondition)]
             if not self.readAndPutType(input) {
                 return false
             }

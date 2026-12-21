@@ -127,7 +127,8 @@ class AnnotationErrors : FreeSpec({
 
     "circular reference between toplevel functions" {
         validateModule("""
-            #[Annotatable()]
+            import emerge.core.annotations.FunctionTarget
+            #[Annotatable([FunctionTarget])]
             class SomeAnnotation {}
             
             #[b()]
@@ -161,7 +162,8 @@ class AnnotationErrors : FreeSpec({
 
         "not const" {
             validateModule("""
-                #[Annotatable()]
+                import emerge.core.annotations.FunctionTarget
+                #[Annotatable([FunctionTarget])]
                 class A {}
                 
                 fn someA() -> mut A = A()
@@ -179,7 +181,8 @@ class AnnotationErrors : FreeSpec({
     "invalid annotation member" - {
         "reassignable" {
             validateModule("""
-                #[Annotatable()]
+                import emerge.core.annotations.FunctionTarget
+                #[Annotatable([FunctionTarget])]
                 class A {
                     var x = 0
                 }
@@ -189,8 +192,9 @@ class AnnotationErrors : FreeSpec({
 
         "non scalar type" {
             validateModule("""
+                import emerge.core.annotations.FunctionTarget
                 class A {}
-                #[Annotatable()]
+                #[Annotatable([FunctionTarget])]
                 class B {
                     foo: A = A()
                 }
@@ -200,7 +204,8 @@ class AnnotationErrors : FreeSpec({
 
         "regression for valid annotation classes" {
             validateModule("""
-                #[Annotatable()]
+                import emerge.core.annotations.FunctionTarget
+                #[Annotatable([FunctionTarget])]
                 class A {
                     a: Bool
                     b: S8
@@ -228,7 +233,8 @@ class AnnotationErrors : FreeSpec({
         "ref".config(enabled = false) {
             // disabled because ref is not yet implemented in this branch
             validateModule("""
-                #[Annotatable()]
+                import emerge.core.annotations.FunctionTarget
+                #[Annotatable([FunctionTarget])]
                 class A {
                     ref x = 0
                 }

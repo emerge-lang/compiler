@@ -706,6 +706,19 @@ fun Diagnosis.disallowedAnnotation(annotation: BoundAnnotation, message: String?
     add(DisallowedAnnotationDiagnostic(annotation.astNode, message))
 }
 
+fun Diagnosis.annotationNotApplicable(
+    annotation: BoundAnnotation,
+    annotationType: CanonicalElementName.BaseType,
+    target: CanonicalElementName.BaseType,
+    allowedTargets: Set<CanonicalElementName.BaseType>,
+) {
+    add(AnnotationNotApplicableDiagnostic(annotation.astNode, annotationType, target, allowedTargets))
+}
+
+fun Diagnosis.annotationNotInterpretable(annotation: BoundAnnotation, annotationType: CanonicalElementName.BaseType, expectedForm: String) {
+    add(AnnotationNotInterpretableDiagnostic(annotation.astNode, annotationType, expectedForm))
+}
+
 fun Diagnosis.valueNotAnnotatable(annotation: BoundAnnotation) {
     add(ValueNotAnnotatableDiagnostic(annotation.astNode, annotation.expression.type))
 }

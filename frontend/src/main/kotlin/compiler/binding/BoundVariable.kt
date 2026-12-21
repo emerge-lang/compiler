@@ -19,6 +19,7 @@
 package compiler.binding
 
 import compiler.binding.context.effect.VariableTypeRefinement
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import compiler.diagnostic.MutableGlobalVariableDiagnostic
 import compiler.binding.type.BoundIntersectionTypeReference
@@ -81,7 +82,9 @@ class BoundVariable(
     val kind: Kind,
     /** applied to the type of this variable as declared or inferred; see [BoundBaseType.narrowMemberVariableType] */
     private val typeTransform: (BoundTypeReference) -> BoundTypeReference = { it },
-) : BoundStatement<VariableDeclaration>, DefinitionWithVisibility {
+) : BoundStatement<VariableDeclaration>, DefinitionWithVisibility, AnnotationSubject {
+    override val annotationTarget get() = kind.annotationTarget
+
     private val seanHelper = SeanHelper()
 
     val name: String = declaration.name.value
@@ -372,6 +375,8 @@ class BoundVariable(
         val allowsVisibility: Boolean,
         val runInitializerInSubScope: Boolean,
         val allowsShadowingGlobals: Boolean = false,
+        /** @see AnnotationSubject.annotationTarget */
+        val annotationTarget: CanonicalElementName.BaseType? = null,
     ) {
         LOCAL_VARIABLE(
             "local variable",
@@ -409,6 +414,7 @@ class BoundVariable(
             isInitializedByDefault = true,
             allowsVisibility = true,
             runInitializerInSubScope = true,
+            annotationTarget = EmergeConstants.CoreModule.Annotations.GLOBAL_VARIABLE_TARGET,
         ),
         PARAMETER(
             readableKindName = "parameter",
@@ -417,6 +423,7 @@ class BoundVariable(
             isInitializedByDefault = true,
             allowsVisibility = false,
             runInitializerInSubScope = false,
+            annotationTarget = EmergeConstants.CoreModule.Annotations.PARAMETER_TARGET,
         ),
         /**
          * By definition identical to [PARAMETER], except that [TypeVariance] of the declared type is not relevant

@@ -254,6 +254,7 @@ Two checks reason about effects without function purity:
 
 * A condition (`if`, `while`) that uses a token as `mut`, directly or through a field, gets the "mutation in
   condition" warning. A token used as `read`, or created inside the condition, does not.
+  `#[Suppress(SideEffectInCondition)]` on the statement silences it, see [annotations.md](annotations.md).
 * An annotation argument must be a compile-time constant. An invocation is one if its arguments are and the
   function is not `external`.
 

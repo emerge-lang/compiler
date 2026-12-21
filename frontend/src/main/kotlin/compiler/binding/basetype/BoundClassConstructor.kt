@@ -24,6 +24,7 @@ import compiler.lexer.IdentifierToken
 import compiler.lexer.Span
 import io.github.tmarsteel.emerge.backend.api.ir.*
 import io.github.tmarsteel.emerge.common.CanonicalElementName
+import io.github.tmarsteel.emerge.common.EmergeConstants
 import java.util.*
 
 /**
@@ -50,6 +51,7 @@ class BoundClassConstructor(
     val buildReceiverType: (Span) -> AstAbsoluteTypeReference,
     getClassDef: () -> BoundBaseType,
 ) : BoundFunction, BoundBaseTypeEntry<BaseTypeConstructorDeclaration> {
+    override val annotationTarget = EmergeConstants.CoreModule.Annotations.CONSTRUCTOR_TARGET
     override val parentContext = fileContextWithDeclaredTypeParameters
 
     val classDef: BoundBaseType by lazy(getClassDef)
@@ -93,6 +95,7 @@ class BoundClassConstructor(
             allTypeParameters.forEach { it.semanticAnalysisPhase1(diagnosis) }
 
             attributes.semanticAnalysisPhase1(diagnosis)
+            annotations.semanticAnalysisPhase1(diagnosis)
             selfVariableForInitCode.semanticAnalysisPhase1(diagnosis)
             parameters.semanticAnalysisPhase1(diagnosis)
             boundInitCode.semanticAnalysisPhase1(diagnosis)
@@ -124,6 +127,7 @@ class BoundClassConstructor(
             allTypeParameters.forEach { it.semanticAnalysisPhase2(diagnosis) }
 
             attributes.semanticAnalysisPhase2(diagnosis)
+            annotations.semanticAnalysisPhase2(diagnosis)
             selfVariableForInitCode.semanticAnalysisPhase2(diagnosis)
             parameters.parameters.forEach { it.semanticAnalysisPhase2(diagnosis) }
             boundInitCode.semanticAnalysisPhase2(diagnosis)
@@ -141,6 +145,7 @@ class BoundClassConstructor(
             allTypeParameters.forEach { it.semanticAnalysisPhase3(diagnosis) }
 
             attributes.semanticAnalysisPhase3(diagnosis)
+            annotations.semanticAnalysisPhase3(diagnosis)
             selfVariableForInitCode.semanticAnalysisPhase3(diagnosis)
             parameters.parameters.forEach { it.semanticAnalysisPhase3(diagnosis) }
             if (attributes.isDeclaredNothrow) {

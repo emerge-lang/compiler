@@ -21,6 +21,7 @@ package compiler.binding.basetype
 import compiler.ast.BaseTypeMemberDeclaration
 import compiler.ast.BaseTypeMemberVariableDeclaration
 import compiler.ast.type.TypeMutability
+import compiler.binding.AnnotationSubject
 import compiler.binding.BoundAnnotationSet
 import compiler.binding.BoundVariable
 import compiler.binding.BoundVisibility
@@ -40,6 +41,7 @@ import compiler.lexer.Span
 import io.github.tmarsteel.emerge.backend.api.ir.IrClass
 import io.github.tmarsteel.emerge.backend.api.ir.IrSourceLocation
 import io.github.tmarsteel.emerge.backend.api.ir.IrType
+import io.github.tmarsteel.emerge.common.EmergeConstants
 
 class BoundBaseTypeMemberVariable(
     private val typeRootContext: CTContext,
@@ -49,7 +51,8 @@ class BoundBaseTypeMemberVariable(
     val attributes: BoundBaseTypeMemberVariableAttributes,
     private val getTypeDef: () -> BoundBaseType,
     override val entryDeclaration: BaseTypeMemberVariableDeclaration,
-) : BoundBaseTypeEntry<BaseTypeMemberDeclaration>, DefinitionWithVisibility {
+) : BoundBaseTypeEntry<BaseTypeMemberDeclaration>, DefinitionWithVisibility, AnnotationSubject {
+    override val annotationTarget = EmergeConstants.CoreModule.Annotations.MEMBER_VARIABLE_TARGET
     init {
         if (boundLocalVariableInConstructorCode == null) {
             check(entryDeclaration.variableDeclaration.type != null)

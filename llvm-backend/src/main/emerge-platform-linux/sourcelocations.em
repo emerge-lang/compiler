@@ -11,12 +11,14 @@ import emerge.linux.libc.openat
 import emerge.linux.libc.pread
 import emerge.linux.libc.write
 import emerge.std.io.PrintStream
+import emerge.core.annotations.{Suppress, SideEffectInCondition}
 
 // Puts the location in the source code that the code at [address] was compiled from to [stream], e.g. `main.em:17`,
 // for the addresses that the stack trace gives (see StackTraceElement.address).
 // If that isn't known, puts the address in hex.
 export fn putSourceLocationTo(address: UWord, borrow stream: mut PrintStream) {
     resolver: mut _ = SourceLocationResolver()
+    #[Suppress(SideEffectInCondition)]
     if not resolver.resolve(address) {
         putHexAddressTo(address, stream)
         return
@@ -96,6 +98,7 @@ class SourceLocationResolver {
     // the instruction that execution returns to, after the call
     // @return whether the location is known. If true, it is in [fileName], [fileNameLength] and [lineNumber].
     fn resolve(self: mut _, address: UWord) -> Bool {
+        #[Suppress(SideEffectInCondition)]
         if not self.openExecutable() {
             return false
         }
@@ -118,6 +121,7 @@ class SourceLocationResolver {
     // writes the source location of the code at [address] to the file descriptor [fd], as `file.em:17`.
     // @return whether the location is known. If false, nothing was written.
     fn writeSourceLocation(self: mut _, address: UWord, fd: S32) -> Bool {
+        #[Suppress(SideEffectInCondition)]
         if not self.resolve(address) {
             return false
         }
@@ -189,6 +193,7 @@ class SourceLocationResolver {
             headerOffset = sectionHeadersOffset + index * sectionHeaderSize
             self.seek(headerOffset)
             nameOffset = self.readU32()
+            #[Suppress(SideEffectInCondition)]
             if self.hasNameAt(sectionNamesOffset + nameOffset, DEBUG_LINE_SECTION_NAME) {
                 self.seek(headerOffset + SECTION_HEADER_OFFSET_OFFSET)
                 sectionOffset = self.readU64()
@@ -304,7 +309,9 @@ class SourceLocationResolver {
             // other versions and 64-bit DWARF come from linked objects that were not compiled from emerge code
             version = self.readU16()
             if not isDwarf64 and version == 4 {
+                #[Suppress(SideEffectInCondition)]
                 if self.readLineProgramHeader(unitEnd) {
+                    #[Suppress(SideEffectInCondition)]
                     if self.runLineProgram(target, unitEnd) {
                         return true
                     }
@@ -501,6 +508,7 @@ class SourceLocationResolver {
     // @return the byte at [position], or 0 if it can't be read. Advances [position].
     private fn readByte(self: mut _) -> S8 {
         if self.position < self.windowStart or self.position - self.windowStart >= self.windowLength {
+            #[Suppress(SideEffectInCondition)]
             if not self.fillWindow() {
                 return 0
             }

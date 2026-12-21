@@ -38,6 +38,25 @@ data object EmergeConstants {
         val STRING_TYPE_NAME = CanonicalElementName.BaseType(NAME, "String")
         val ANNOTATABLE_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Annotatable")
 
+        /** Not in [NAME] itself, so it isn't imported by default */
+        data object Annotations {
+            val NAME = CoreModule.NAME + "annotations"
+
+            val SUPPRESS_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Suppress")
+            val SIDE_EFFECT_IN_CONDITION_WARNING_NAME = CanonicalElementName.BaseType(NAME, "SideEffectInCondition")
+
+            val CLASS_TARGET = CanonicalElementName.BaseType(NAME, "ClassTarget")
+            val INTERFACE_TARGET = CanonicalElementName.BaseType(NAME, "InterfaceTarget")
+            val ATOM_TARGET = CanonicalElementName.BaseType(NAME, "AtomTarget")
+            val FUNCTION_TARGET = CanonicalElementName.BaseType(NAME, "FunctionTarget")
+            val CONSTRUCTOR_TARGET = CanonicalElementName.BaseType(NAME, "ConstructorTarget")
+            val DESTRUCTOR_TARGET = CanonicalElementName.BaseType(NAME, "DestructorTarget")
+            val MEMBER_VARIABLE_TARGET = CanonicalElementName.BaseType(NAME, "MemberVariableTarget")
+            val GLOBAL_VARIABLE_TARGET = CanonicalElementName.BaseType(NAME, "GlobalVariableTarget")
+            val PARAMETER_TARGET = CanonicalElementName.BaseType(NAME, "ParameterTarget")
+            val STATEMENT_TARGET = CanonicalElementName.BaseType(NAME, "StatementTarget")
+        }
+
         val IS_NULL_FN_NAME = CanonicalElementName.Function(NAME, "isNull")
         val BOOL_BITWISE_NOT_FN_NAME = CanonicalElementName.Function(BOOL_TYPE_NAME, "bitwiseNot")
         val BOOL_BITWISE_AND_FN_NAME = CanonicalElementName.Function(BOOL_TYPE_NAME, "bitwiseAnd")

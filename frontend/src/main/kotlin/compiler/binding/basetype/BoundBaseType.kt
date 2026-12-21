@@ -28,6 +28,7 @@ import compiler.ast.type.AstAbsoluteTypeReference
 import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.TypeVariance
 import compiler.binding.AccessorKind
+import compiler.binding.AnnotationSubject
 import compiler.binding.BoundAnnotationSet
 import compiler.binding.BoundElement
 import compiler.binding.BoundMemberFunction
@@ -75,6 +76,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrParameterizedType
 import io.github.tmarsteel.emerge.backend.api.ir.IrType
 import io.github.tmarsteel.emerge.backend.api.ir.IrTypeMutability
 import io.github.tmarsteel.emerge.common.CanonicalElementName
+import io.github.tmarsteel.emerge.common.EmergeConstants
 import kotlinext.duplicatesBy
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -89,7 +91,12 @@ class BoundBaseType(
     val superTypes: BoundSupertypeList,
     override val declaration: BaseTypeDeclaration,
     private val bindTimeDiagnosis: CollectingDiagnosis,
-) : BoundElement<BaseTypeDeclaration>, DefinitionWithVisibility {
+) : BoundElement<BaseTypeDeclaration>, DefinitionWithVisibility, AnnotationSubject {
+    override val annotationTarget get() = when {
+        isAtom -> EmergeConstants.CoreModule.Annotations.ATOM_TARGET
+        kind == Kind.INTERFACE -> EmergeConstants.CoreModule.Annotations.INTERFACE_TARGET
+        else -> EmergeConstants.CoreModule.Annotations.CLASS_TARGET
+    }
     private val seanHelper = SeanHelper()
 
     /** see [SeanHelper.phase1InProgress] */
@@ -498,6 +505,13 @@ class BoundBaseType(
      * name evaluates to that instance.
      */
     val isAtom: Boolean get() = declaration.isAtom
+
+    /**
+     * If this type is an annotation class: what its annotations can be written on, see
+     * [compiler.binding.AnnotationSubject.annotationTarget]. `null` if this type doesn't have a valid `Annotatable`
+     * annotation. Available after phase 2.
+     */
+    val annotationTargets: Set<CanonicalElementName.BaseType>? get() = annotations.annotationTargets
 
     /**
      * Whether the instances of this type are tokens: it is declared `token`, or a subtype of a type that is (which
