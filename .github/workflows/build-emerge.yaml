@@ -396,6 +396,79 @@ jobs:
           path: |
             integration-tests/target/programs
             integration-tests/target/surefire-reports
+  bazel-smoke-test-linux:
+    name: "bazel smoke test on linux ${{ matrix.host.arch }}"
+    runs-on: "ubuntu-24.04${{ matrix.host.runner-suffix }}"
+    strategy:
+      matrix:
+        host:
+          - os: linux
+            arch: x86_64
+            runner-suffix: ''
+            tarball-name: "emerge-toolchain-linux-x86_64.tar.gz"
+            # the one target that produces a binary this host can also run
+            native-platform: linux_x64
+          - os: linux
+            arch: aarch64
+            runner-suffix: '-arm'
+            tarball-name: "emerge-toolchain-linux-aarch64.tar.gz"
+            native-platform: linux_arm64
+    needs:
+      - linux-distributables
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          ref: "${{ inputs.kotlin-ref || github.sha }}"
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version-file: .java-version
+          distribution: zulu
+      - name: install bazelisk
+        uses: bazel-contrib/setup-bazel@0.15.0
+      - name: get tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: tarball-${{ matrix.host.arch }}
+          path: ${{ runner.temp }}/tarball
+      - name: install the toolchain where rules_emerge expects it
+        run: |
+          set -ex
+          # register_emerge_toolchains(module_version()) builds the path from the modules own version
+          VERSION="$(sed -nE 's/^\s*version = "([^"]+)",?\s*$/\1/p' bazel/rules_emerge/MODULE.bazel | head -1)"
+          echo "EMERGE_TOOLCHAIN_DIRECTORY=/opt/emerge-toolchain/$VERSION" >> "$GITHUB_ENV"
+          sudo mkdir -p "/opt/emerge-toolchain/$VERSION"
+          sudo tar --extract --gzip \
+            --directory "/opt/emerge-toolchain/$VERSION" \
+            --file "${{ runner.temp }}/tarball/${{ matrix.host.tarball-name }}"
+          # configure.sh looks for a JRE in /usr/lib/jvm, where the JDK set up above does not live; linking it is
+          # the same thing configure.sh would do and what it tells the user to do when it finds nothing suitable
+          sudo ln -s "$JAVA_HOME" "/opt/emerge-toolchain/$VERSION/jre"
+      - name: build for every target
+        working-directory: bazel/smoke-test
+        run: |
+          set -ex
+          mkdir -p "$GITHUB_WORKSPACE/smoke-test-binaries"
+          for platform in linux_x64 linux_arm64
+          do
+            bazelisk build //:hello \
+              "--platforms=//:$platform" \
+              --override_module=rules_emerge=../rules_emerge
+            # every target platform has its own output directory and bazel-bin points at the one just built, so
+            # the binary is taken out right away rather than after the loop
+            cp bazel-bin/*/runnable "$GITHUB_WORKSPACE/smoke-test-binaries/$platform"
+          done
+      - name: check what was built
+        run: |
+          set -ex
+          cd "$GITHUB_WORKSPACE/smoke-test-binaries"
+          file linux_x64 | grep -q 'ELF 64-bit LSB .*x86-64'
+          file linux_arm64 | grep -q 'ELF 64-bit LSB .*ARM aarch64'
+          # only the binary for this hosts own architecture can run here
+          chmod +x "${{ matrix.host.native-platform }}"
+          "./${{ matrix.host.native-platform }}" | tee output.txt
+          grep -q "Hello from the bazel smoke test!" output.txt
   llvm-build-for-windows:
     uses: ./.github/workflows/build-llvm-windows.yaml
   windows-distributables:
@@ -483,3 +556,84 @@ jobs:
           path: |
             ${{ matrix.host.zip-name }}
             ${{ matrix.host.zip-name }}.sha256
+  bazel-smoke-test-windows:
+    name: "bazel smoke test on windows ${{ matrix.host.arch }}"
+    runs-on: ${{ matrix.host.runner }}
+    strategy:
+      matrix:
+        host:
+          - os: windows
+            arch: x86_64
+            runner: windows-2022
+            zip-name: "emerge-toolchain-windows-x86_64.zip"
+            module-variable-infix: X86_64
+          - os: windows
+            arch: aarch64
+            runner: windows-11-arm
+            zip-name: "emerge-toolchain-windows-aarch64.zip"
+            module-variable-infix: AARCH64
+    needs:
+      - windows-distributables
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          ref: "${{ inputs.kotlin-ref || github.sha }}"
+      - name: install bazelisk
+        uses: bazel-contrib/setup-bazel@0.15.0
+      - name: get the toolchain archive
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-zip-${{ matrix.host.arch }}
+          path: ${{ runner.temp }}/windows-zip
+      # rules_emerge downloads its windows toolchain from a release, which does not exist for the commit under
+      # test. Pointing the two sensitive variables at the archive just built has the archive take its place and
+      # covers that .github/workflows/release.yaml can still find them to rewrite
+      - name: point rules_emerge at the archive built here
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = "${{ runner.temp }}/windows-zip/${{ matrix.host.zip-name }}".Replace('\', '/')
+          $hash = (Get-Content "$zip.sha256").Trim()
+          $module = "bazel/rules_emerge/MODULE.bazel"
+          $content = Get-Content $module -Raw
+          $content = $content -replace '_WINDOWS_${{ matrix.host.module-variable-infix }}_DOWNLOAD_URL = ".+?"', "_WINDOWS_${{ matrix.host.module-variable-infix }}_DOWNLOAD_URL = `"file:///$zip`""
+          $content = $content -replace '_WINDOWS_${{ matrix.host.module-variable-infix }}_SHA256 = ".+?"', "_WINDOWS_${{ matrix.host.module-variable-infix }}_SHA256 = `"$hash`""
+          Set-Content -Path $module -Value $content -NoNewline
+          if ((Get-Content $module -Raw) -notmatch [regex]::Escape("file:///$zip")) {
+            throw "could not point _WINDOWS_${{ matrix.host.module-variable-infix }}_DOWNLOAD_URL at the local archive"
+          }
+          Select-String -Path $module -Pattern '_WINDOWS_' | ForEach-Object { $_.Line }
+      - name: build for every target
+        shell: pwsh
+        working-directory: bazel/smoke-test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -Type Directory -Force -Path "$Env:GITHUB_WORKSPACE/smoke-test-binaries"
+          foreach ($platform in @('linux_x64', 'linux_arm64')) {
+            bazelisk build //:hello "--platforms=//:$platform" --override_module=rules_emerge=../rules_emerge
+            # every target platform has its own output directory and bazel-bin points at the one just built, so
+            # the binary is taken out right away rather than after the loop
+            Copy-Item -Path (Get-ChildItem -Path "bazel-bin" -Filter "runnable" -Recurse)[0].FullName `
+              -Destination "$Env:GITHUB_WORKSPACE/smoke-test-binaries/$platform"
+          }
+      # the compiler only ever builds for linux, so nothing built here can run on this host; what the ELF header
+      # says about the architecture is all this job can check
+      - name: check what was built
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # offset 18 of an ELF header is e_machine: 0x3E is x86-64, 0xB7 is aarch64
+          $expected = @{ 'linux_x64' = 0x3E; 'linux_arm64' = 0xB7 }
+          foreach ($platform in $expected.Keys) {
+            $header = [System.IO.File]::ReadAllBytes("$Env:GITHUB_WORKSPACE/smoke-test-binaries/$platform")[0..19]
+            if ($header[0] -ne 0x7F -or $header[1] -ne 0x45) {
+              throw "$platform is not an ELF file"
+            }
+            $machine = $header[18] + ($header[19] -shl 8)
+            if ($machine -ne $expected[$platform]) {
+              throw "$platform has e_machine 0x$('{0:X}' -f $machine), expected 0x$('{0:X}' -f $expected[$platform])"
+            }
+            echo "$platform ok"
+          }

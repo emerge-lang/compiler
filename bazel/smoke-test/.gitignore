@@ -1,0 +1,3 @@
+/bazel-*
+# generated, and generated under --override_module at that, so it would not pin rules_emerge anyway
+/MODULE.bazel.lock

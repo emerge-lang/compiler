@@ -1,0 +1,3 @@
+common --registry=https://raw.githubusercontent.com/emerge-lang/bazel-registry/refs/heads/main
+common --registry=https://bcr.bazel.build
+# no --platforms default on purpose: the smoke test passes one explicitly for each target it checks
