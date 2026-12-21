@@ -1,5 +1,6 @@
 package compiler.diagnostic
 
+import compiler.diagnostic.rendering.CellBuilder
 import compiler.lexer.Span
 
 /**
@@ -10,11 +11,23 @@ import compiler.lexer.Span
 class ValueNotIsolatedDiagnostic(
     val reason: Reason,
     span: Span,
+    /** why the value is not isolated, see [compiler.binding.expression.BoundExpression.notIsolatedBecause] */
+    val becauseOf: List<SourceHint> = emptyList(),
 ) : Diagnostic(
     Severity.ERROR,
     "This value is neither const throughout nor an own value that is handed over, ${reason.consequence}. It could then be changed from outside the own object, even after that is frozen.",
     span,
 ) {
+    context(builder: CellBuilder)
+    override fun renderBody() {
+        with(builder) {
+            sourceHints(
+                listOf(SourceHint(span, severity = severity, relativeOrderMatters = becauseOf.isNotEmpty()))
+                    + becauseOf.map { it.copy(relativeOrderMatters = true) }
+            )
+        }
+    }
+
     sealed interface Reason {
         val consequence: String
 

@@ -30,6 +30,7 @@ import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
+import compiler.diagnostic.SourceHint
 import io.github.tmarsteel.emerge.backend.api.ir.IrCreateStrongReferenceStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
@@ -96,6 +97,13 @@ interface BoundExpression<out AstNode : Expression> : BoundStatement<AstNode> {
      * Available after [semanticAnalysisPhase2].
      */
     val ownDerivation: Set<BoundVariable> get() = emptySet()
+
+    /**
+     * Why the value of this expression is not isolated (see [compiler.binding.expression.isIsolatedValue]), beyond
+     * what its type says: where it was built from something that is not isolated, and what that was, nearest cause
+     * first. Empty where the type of the value explains it on its own. Available after [semanticAnalysisPhase2].
+     */
+    val notIsolatedBecause: List<SourceHint> get() = emptyList()
 
     /**
      * implications depending on the behavior of this expression. Available after [semanticAnalysisPhase2]

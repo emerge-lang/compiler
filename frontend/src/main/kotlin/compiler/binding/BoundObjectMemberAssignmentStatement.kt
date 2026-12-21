@@ -202,7 +202,11 @@ class BoundObjectMemberAssignmentStatement(
 
     override fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis) {
         if (storesIntoOwnObject && !isIsolatedValue(toAssignExpression, assignedValueUsage)) {
-            diagnosis.add(ValueNotIsolatedDiagnostic(ValueNotIsolatedDiagnostic.Reason.StoredInOwnObject, toAssignExpression.declaration.span))
+            diagnosis.add(ValueNotIsolatedDiagnostic(
+                ValueNotIsolatedDiagnostic.Reason.StoredInOwnObject,
+                toAssignExpression.declaration.span,
+                toAssignExpression.notIsolatedBecause,
+            ))
         }
 
         if (considerSetters && !setterAnalysed) {

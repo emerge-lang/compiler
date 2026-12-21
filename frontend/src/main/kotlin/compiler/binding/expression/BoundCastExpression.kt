@@ -26,6 +26,7 @@ import compiler.binding.type.StaticTypeCheckResult
 import compiler.binding.type.TypeUseSite
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.diagnostic.SourceHint
 import compiler.diagnostic.TypeArgumentMutabilityNotCheckableDiagnostic
 import compiler.diagnostic.TypeCheckKind
 import compiler.diagnostic.forbiddenCast
@@ -217,6 +218,8 @@ class BoundCastExpression(
     }
 
     override val ownDerivation: Set<BoundVariable> get() = value.ownDerivation
+
+    override val notIsolatedBecause: List<SourceHint> get() = value.notIsolatedBecause
 
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         value.setEvaluationResultUsage(valueUsage.mapType { usedAsType ->

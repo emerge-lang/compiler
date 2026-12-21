@@ -349,6 +349,7 @@ class BoundInvocationExpression(
                 diagnosis.add(ValueNotIsolatedDiagnostic(
                     ValueNotIsolatedDiagnostic.Reason.PassedAlongsideOwnObject(ownObjectDescription),
                     argument.declaration.span,
+                    argument.notIsolatedBecause,
                 ))
             }
             argument to isolatingUsage
@@ -372,6 +373,14 @@ class BoundInvocationExpression(
     /** see [resultMustBeIsolated] */
     private var notIsolatedArgument: BoundExpression<*>? = null
     private val demotesOwnResult: Boolean get() = notIsolatedArgument != null
+
+    override val notIsolatedBecause: List<SourceHint> get() {
+        val argument = notIsolatedArgument ?: return emptyList()
+        return listOf(SourceHint(
+            argument.declaration.span,
+            "${functionNameToken.value} is given a value here that is not isolated, so its result is mut, not own",
+        )) + argument.notIsolatedBecause
+    }
 
     /** for [operandUsagesAppliedByCaller]: whether phase 2 sets the expected types of the [valueArguments] before analysing them */
     var setsExpectedTypesOfArguments = true
@@ -701,7 +710,11 @@ class BoundInvocationExpression(
                 val neededMutability = evaluationResultUsage?.usedAsType?.mutability
                 if (neededMutability == TypeMutability.OWN || neededMutability == TypeMutability.IMMUTABLE) {
                     // the result would be own if not for this argument
-                    diagnosis.add(NotIsolatedArgumentDiagnostic("the result of ${functionNameToken.value}", argument.declaration.span))
+                    diagnosis.add(NotIsolatedArgumentDiagnostic(
+                        "the result of ${functionNameToken.value}",
+                        argument.declaration.span,
+                        argument.notIsolatedBecause,
+                    ))
                 }
             }
             receiverExpression?.semanticAnalysisPhase3(diagnosis)

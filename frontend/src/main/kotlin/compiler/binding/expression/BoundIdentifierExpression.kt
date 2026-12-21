@@ -39,6 +39,7 @@ import compiler.binding.type.ErroneousType
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.diagnostic.SourceHint
 import compiler.diagnostic.notAllMemberVariablesInitialized
 import compiler.diagnostic.notAllMixinsInitialized
 import compiler.diagnostic.undefinedIdentifier
@@ -117,6 +118,18 @@ class BoundIdentifierExpression(
     }
 
     override val ownDerivation: Set<BoundVariable> get() = (referral as? ReferringVariable)?.variable?.ownDerivationOfValue ?: emptySet()
+
+    override val notIsolatedBecause: List<SourceHint> get() {
+        // a var could hold the value of any of its assignments, so only a value that is initialized once is explained
+        val variable = (referral as? ReferringVariable)?.variable
+            ?.takeIf { it.kind == BoundVariable.Kind.LOCAL_VARIABLE && !it.isReAssignable }
+            ?: return emptyList()
+        val initializedFrom = variable.initializerExpression?.notIsolatedBecause?.takeUnless { it.isEmpty() } ?: return emptyList()
+        return listOf(SourceHint(
+            variable.declaration.declaredAt,
+            "${variable.name} holds that value",
+        )) + initializedFrom
+    }
 
     override val isEvaluationResultAnchored get() = referral?.isEvaluationResultAnchored ?: false
     override val isCompileTimeConstant get() = referral?.isCompileTimeConstant ?: false

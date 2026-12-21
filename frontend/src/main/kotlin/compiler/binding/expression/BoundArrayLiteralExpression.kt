@@ -22,6 +22,7 @@ import compiler.binding.type.RootResolvedTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.NotIsolatedArgumentDiagnostic
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.diagnostic.SourceHint
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrNullInitializedArrayExpression
@@ -40,6 +41,9 @@ class BoundArrayLiteralExpression(
     private var expectedEvaluationResultType: BoundTypeReference? = null
     private var expectedElementType: BoundTypeReference? = null
     private var expectedElementsReferred = false
+
+    /** the element that keeps this array from being `own`, see [notIsolatedBecause] */
+    private var notIsolatedElement: BoundExpression<*>? = null
     override var type: BoundTypeReference? = null
         private set
 
@@ -88,11 +92,16 @@ class BoundArrayLiteralExpression(
         expectedEvaluationResultType?.let {
             // the new array is own if its elements are isolated; it fits any expected mutability then
             val isolatingUsage = CreateReferenceValueUsage(elementType, elementUsageSpan, VariableOwnership.CAPTURED, capturesIntoIsolatedGraph = true)
-            val notIsolatedElement = elements.takeUnless { expectedElementsReferred }?.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }
+            val notIsolated = elements.takeUnless { expectedElementsReferred }?.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }
+            notIsolatedElement = notIsolated
             val mutability = when {
-                notIsolatedElement == null -> TypeMutability.OWN
+                notIsolated == null -> TypeMutability.OWN
                 it.mutability == TypeMutability.OWN || it.mutability == TypeMutability.IMMUTABLE -> {
-                    diagnosis.add(NotIsolatedArgumentDiagnostic("the array", notIsolatedElement.declaration.span))
+                    diagnosis.add(NotIsolatedArgumentDiagnostic(
+                        "the array",
+                        notIsolated.declaration.span,
+                        notIsolated.notIsolatedBecause,
+                    ))
                     TypeMutability.MUTABLE
                 }
                 else -> it.mutability
@@ -109,6 +118,14 @@ class BoundArrayLiteralExpression(
         elements.forEach {
             it.setEvaluationResultUsage(valueUsage)
         }
+    }
+
+    override val notIsolatedBecause: List<SourceHint> get() {
+        val element = notIsolatedElement ?: return emptyList()
+        return listOf(SourceHint(
+            element.declaration.span,
+            "this element is not isolated, so the array is mut, not own",
+        )) + element.notIsolatedBecause
     }
 
     override fun setNothrow(boundary: NothrowViolationDiagnostic.SideEffectBoundary) {

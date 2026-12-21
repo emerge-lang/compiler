@@ -1,5 +1,6 @@
 package compiler.diagnostic
 
+import compiler.diagnostic.rendering.CellBuilder
 import compiler.lexer.Span
 
 /**
@@ -10,8 +11,20 @@ import compiler.lexer.Span
 class NotIsolatedArgumentDiagnostic(
     resultDescription: String,
     span: Span,
+    /** why the value at [span] is not isolated, see [compiler.binding.expression.BoundExpression.notIsolatedBecause] */
+    val becauseOf: List<SourceHint> = emptyList(),
 ) : Diagnostic(
     Severity.INFO,
     "This is neither const throughout nor an own value that is handed over, so $resultDescription is mut, not own.",
     span,
-)
+) {
+    context(builder: CellBuilder)
+    override fun renderBody() {
+        with(builder) {
+            sourceHints(
+                listOf(SourceHint(span, severity = severity, relativeOrderMatters = becauseOf.isNotEmpty()))
+                    + becauseOf.map { it.copy(relativeOrderMatters = true) }
+            )
+        }
+    }
+}

@@ -46,6 +46,28 @@ class FreezingErrors : FreeSpec({
                 }
         }
 
+        "the hint traces back to where the value lost its isolation" {
+            validateModule("""
+                $box
+                class Container {
+                    box: mut Box = init
+                }
+                class Wrap {
+                    container: mut Container = init
+                }
+                fn test(shared: mut Box) {
+                    inner: mut _ = Container(shared)
+                    obj: const Wrap = Wrap(inner)
+                }
+            """.trimIndent())
+                .shouldFind<NotIsolatedArgumentDiagnostic> {
+                    it.becauseOf.map { hint -> hint.description } shouldBe listOf(
+                        "inner holds that value",
+                        "Container is given a value here that is not isolated, so its result is mut, not own",
+                    )
+                }
+        }
+
         "no hint where the result needn't be own" {
             validateModule("""
                 $box
