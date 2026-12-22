@@ -19,17 +19,35 @@ class TestEnvironment private constructor(
     val target: String,
     val executor: Executor,
 ) {
-    /** How to run a linux binary on this machine */
+    /** whether the target can load executables at a fixed address */
+    val supportsFixedAddressExecutables: Boolean get() = target != ANDROID_TARGET
+
+    /** How to run a binary for [target] from this machine */
     enum class Executor {
-        NATIVE,
-        WSL,
+        NATIVE {
+            override fun commandFor(binary: Path) = listOf(binary.toAbsolutePath().toString())
+        },
+        WSL {
+            // wsl.exe translates the working directory of the process, so the path is given relative to that
+            override fun commandFor(binary: Path) = listOf("wsl.exe", "-e", "./" + binary.fileName.toString())
+        },
+        /** on the android device or emulator that adb is connected to; if there are more, set ANDROID_SERIAL */
+        ADB {
+            override fun preparationsFor(binary: Path) = listOf(
+                listOf(adbExecutable, "shell", "rm -rf $DEVICE_DIRECTORY && mkdir -p $DEVICE_DIRECTORY"),
+                listOf(adbExecutable, "push", binary.toAbsolutePath().toString(), "$DEVICE_DIRECTORY/runnable"),
+            )
+
+            override fun commandFor(binary: Path) = listOf(
+                adbExecutable, "shell", "cd $DEVICE_DIRECTORY && chmod 755 runnable && ./runnable",
+            )
+        },
         ;
 
-        fun commandFor(binary: Path): List<String> = when (this) {
-            NATIVE -> listOf(binary.toAbsolutePath().toString())
-            // wsl.exe translates the working directory of the process, so the path is given relative to that
-            WSL -> listOf("wsl.exe", "-e", "./" + binary.fileName.toString())
-        }
+        /** commands that have to succeed before the one from [commandFor] */
+        open fun preparationsFor(binary: Path): List<List<String>> = emptyList()
+
+        abstract fun commandFor(binary: Path): List<String>
     }
 
     sealed interface Detection {
@@ -40,6 +58,21 @@ class TestEnvironment private constructor(
     companion object {
         const val PROPERTY_TOOLCHAIN_DIR = "emerge.integration-tests.toolchain-dir"
         const val PROPERTY_OPTIONAL = "emerge.integration-tests.optional"
+        /** the target to compile for; by default the one that matches this machine */
+        const val PROPERTY_TARGET = "emerge.integration-tests.target"
+
+        private const val ANDROID_TARGET = "aarch64-linux-android"
+        /** one of the few places on the device that the shell user may run executables from */
+        private const val DEVICE_DIRECTORY = "/data/local/tmp/emerge-integration-tests"
+
+        private val adbExecutable: String by lazy {
+            listOf("ANDROID_HOME", "ANDROID_SDK_ROOT")
+                .mapNotNull { System.getenv(it)?.takeUnless { path -> path.isBlank() } }
+                .flatMap { listOf("adb", "adb.exe").map { name -> Path.of(it, "platform-tools", name) } }
+                .firstOrNull { it.isRegularFile() }
+                ?.toString()
+                ?: "adb"
+        }
 
         /** if true, an environment that cannot run the tests is a reason to skip them rather than a failure */
         val isOptional: Boolean get() = System.getProperty(PROPERTY_OPTIONAL).toBoolean()
@@ -81,12 +114,27 @@ class TestEnvironment private constructor(
                 }
             }
 
-            val architecture = System.getProperty("os.arch").lowercase()
-            val target = TARGET_BY_ARCHITECTURE[architecture]
-                ?: return Detection.Unavailable("the compiler has no backend for this machines architecture ($architecture); it compiles for ${TARGET_BY_ARCHITECTURE.values.joinToString()}")
+            val target: String
+            val executor: Executor
+            if (System.getProperty(PROPERTY_TARGET) == ANDROID_TARGET) {
+                target = ANDROID_TARGET
+                if (!succeeds(adbExecutable, "shell", "true")) {
+                    return Detection.Unavailable("found no way to run an android binary: `$adbExecutable shell` doesn't work. Connect a device or start an emulator that runs arm64 binaries; if there is more than one, set ANDROID_SERIAL")
+                }
+                executor = Executor.ADB
+            } else {
+                val architecture = System.getProperty("os.arch").lowercase()
+                target = TARGET_BY_ARCHITECTURE[architecture]
+                    ?: return Detection.Unavailable("the compiler has no backend for this machines architecture ($architecture); it compiles for ${TARGET_BY_ARCHITECTURE.values.joinToString()}")
 
-            val executor = detectExecutor()
-                ?: return Detection.Unavailable("found no way to run a linux binary: this is neither linux nor a windows with a usable wsl.exe")
+                val requestedTarget = System.getProperty(PROPERTY_TARGET)?.takeUnless { it.isBlank() }
+                if (requestedTarget != null && requestedTarget != target) {
+                    return Detection.Unavailable("binaries for $requestedTarget don't run on this machine; it can run $target, and $ANDROID_TARGET through adb")
+                }
+
+                executor = detectLinuxExecutor()
+                    ?: return Detection.Unavailable("found no way to run a linux binary: this is neither linux nor a windows with a usable wsl.exe")
+            }
 
             return Detection.Available(TestEnvironment(
                 programsDirectory,
@@ -116,33 +164,30 @@ class TestEnvironment private constructor(
             "arm64" to "aarch64-unknown-linux-gnu",
         )
 
-        private fun detectExecutor(): Executor? {
+        private fun detectLinuxExecutor(): Executor? {
             val osName = System.getProperty("os.name").lowercase()
-            if ("linux" in osName) {
-                return Executor.NATIVE
+            return when {
+                "linux" in osName -> Executor.NATIVE
+                "windows" in osName && succeeds("wsl.exe", "-e", "true") -> Executor.WSL
+                else -> null
             }
+        }
 
-            if ("windows" in osName) {
-                val wslWorks = try {
-                    val process = ProcessBuilder("wsl.exe", "-e", "true")
-                        .redirectErrorStream(true)
-                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                        .start()
-                    if (process.waitFor(60, TimeUnit.SECONDS)) {
-                        process.exitValue() == 0
-                    } else {
-                        process.destroyForcibly()
-                        false
-                    }
-                } catch (_: java.io.IOException) {
+        private fun succeeds(vararg command: String): Boolean {
+            return try {
+                val process = ProcessBuilder(*command)
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                if (process.waitFor(60, TimeUnit.SECONDS)) {
+                    process.exitValue() == 0
+                } else {
+                    process.destroyForcibly()
                     false
                 }
-                if (wslWorks) {
-                    return Executor.WSL
-                }
+            } catch (_: java.io.IOException) {
+                false
             }
-
-            return null
         }
     }
 }

@@ -68,6 +68,13 @@ class EmergeProgram(val directory: Path) {
     }
 
     fun execute(environment: TestEnvironment, binary: Path): ProcessResult {
+        for (command in environment.executor.preparationsFor(binary)) {
+            val result = run(command, binary.parent, RUN_TIMEOUT_SECONDS)
+            if (result.exitCode != 0) {
+                throw AssertionError("`${command.joinToString(" ")}` failed (exit code ${result.exitCode}):\n${result.stdout}\n${result.stderr}")
+            }
+        }
+
         return run(environment.executor.commandFor(binary), binary.parent, RUN_TIMEOUT_SECONDS)
     }
 

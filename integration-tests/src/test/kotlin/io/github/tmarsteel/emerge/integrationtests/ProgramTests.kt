@@ -50,7 +50,7 @@ class ProgramTests : FreeSpec({
     }
 
     // finding source locations depends on where the executable is loaded
-    "stacktraces at a fixed address".config(enabled = environment != null) {
+    "stacktraces at a fixed address".config(enabled = environment?.supportsFixedAddressExecutables == true) {
         compileAndRun(programs.single { it.name == "stacktraces" }, environment!!, positionIndependentExecutable = false)
     }
 })
