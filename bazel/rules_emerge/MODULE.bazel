@@ -44,6 +44,10 @@ http_archive(
     url = _WINDOWS_AARCH64_DOWNLOAD_URL,
 )
 
+android_ndk_location = use_repo_rule("//:android_ndk.bzl", "android_ndk_location")
+
+android_ndk_location(name = "android_ndk_location")
+
 register_toolchains(
     "//:all",
 )

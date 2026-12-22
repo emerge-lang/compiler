@@ -1,5 +1,6 @@
 load("//:emerge_module.bzl", "ModuleInfo", "emerge_module_internal")
 load("//target:triple.bzl", "LlvmTargetTriple")
+load("@android_ndk_location//:location.bzl", "ANDROID_NDK_HOME")
 
 def _build_project_config_json(
         path_from_project_config_toolchain_cwd,
@@ -25,6 +26,13 @@ def _build_project_config_json(
 
 def _emerge_binary_impl(ctx):
     llvm_target_triple = ctx.attr._triple[LlvmTargetTriple].triple
+
+    # only for the target that needs it, so that the others don't get rebuilt when the NDK changes
+    env = {}
+    if llvm_target_triple == "aarch64-linux-android":
+        if not ANDROID_NDK_HOME:
+            fail("Compiling for android needs the android NDK. Set the environment variable ANDROID_NDK_HOME to where it is installed.")
+        env["ANDROID_NDK_HOME"] = ANDROID_NDK_HOME
 
     root_module = ctx.attr.root_module[ModuleInfo]
     all_modules = depset([root_module], transitive = [root_module.uses]).to_list()
@@ -63,6 +71,7 @@ def _emerge_binary_impl(ctx):
         # this is necessary so that io.github.tmarsteel.emerge.backend.llvm.ToolDiscoverer can find dependencies
         # on the system. On linux this is use to find LLVM tools, and on windows even powershell
         use_default_shell_env = True,
+        env = env,
     )
     return DefaultInfo(files = depset([output_file]))
 

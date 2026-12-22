@@ -206,6 +206,14 @@ downloads brings the C runtime for both along. To build for a platform that isn'
    bazelisk build //:my_binary --platforms=//:linux_arm64
    ```
 
+### Android
+
+The compiler also builds command line executables for Android on `arm64`; the constraint for that is
+`@platforms//os:android` instead of `@platforms//os:linux`. This needs the Android NDK, which bazel doesn't download
+for you: install it, and set the environment variable `ANDROID_NDK_HOME` to its directory, e.g.
+`~/Android/Sdk/ndk/28.2.13676358`. See [here](toolchain-without-bazel.md#android) for how to run the executable, which
+Android versions it runs on and what to mind when you publish it.
+
 ## Accessing the C FFI
 
 **Use with extreme caution! The C FFI is not stable, let alone safe to use. It was never intended to be

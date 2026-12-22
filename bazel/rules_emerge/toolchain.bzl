@@ -69,15 +69,33 @@ emerge_toolchain_on_windows = rule(
 )
 
 # the host architectures the compiler is distributed for, as (constraint value, name suffix). The compiler itself
-# always compiles for linux, whichever of these it runs on, so the target architecture is not decided here but by
-# //target:selected_target_triple
+# compiles for all of _TARGET_OPERATING_SYSTEMS, whichever of these it runs on. The target architecture is not decided
+# here but by //target:selected_target_triple
 _HOST_ARCHITECTURES = [
     ("@platforms//cpu:x86_64", "x86_64"),
     ("@platforms//cpu:arm64", "aarch64"),
 ]
 
+_TARGET_OPERATING_SYSTEMS = ["linux", "android"]
+
+def _register_toolchain_for_host(host_os, cpu_constraint, architecture, toolchain):
+    # a toolchain cannot be compatible with either of two operating systems, so there is one per target
+    for target_os in _TARGET_OPERATING_SYSTEMS:
+        native.toolchain(
+            name = "emerge_" + host_os + "_" + architecture + "_to_" + target_os + "_toolchain",
+            exec_compatible_with = [
+                "@platforms//os:" + host_os,
+                cpu_constraint,
+            ],
+            target_compatible_with = [
+                "@platforms//os:" + target_os,
+            ],
+            toolchain = toolchain,
+            toolchain_type = "@rules_emerge//:toolchain",
+        )
+
 def register_emerge_toolchains(version):
-    # one toolchain per host; their exec constraints are mutually exclusive, so the order in which
+    # one toolchain per host and target; their constraints are mutually exclusive, so the order in which
     # register_toolchains picks them up does not matter
 
     # on linux the toolchain is installed, not downloaded, and always to the same place, so one rule instance
@@ -87,18 +105,7 @@ def register_emerge_toolchains(version):
         version = version,
     )
     for (cpu_constraint, architecture) in _HOST_ARCHITECTURES:
-        native.toolchain(
-            name = "emerge_linux_" + architecture + "_toolchain",
-            exec_compatible_with = [
-                "@platforms//os:linux",
-                cpu_constraint,
-            ],
-            target_compatible_with = [
-                "@platforms//os:linux",
-            ],
-            toolchain = "@rules_emerge//:emerge_toolchain_on_linux",
-            toolchain_type = "@rules_emerge//:toolchain",
-        )
+        _register_toolchain_for_host("linux", cpu_constraint, architecture, "@rules_emerge//:emerge_toolchain_on_linux")
 
     for (cpu_constraint, architecture) in _HOST_ARCHITECTURES:
         emerge_toolchain_on_windows(
@@ -106,15 +113,4 @@ def register_emerge_toolchains(version):
             version = version,
             toolchain_files = "@toolchain-windows-" + architecture + "//:all_files",
         )
-        native.toolchain(
-            name = "emerge_windows_" + architecture + "_toolchain",
-            exec_compatible_with = [
-                "@platforms//os:windows",
-                cpu_constraint,
-            ],
-            target_compatible_with = [
-                "@platforms//os:linux",
-            ],
-            toolchain = "@rules_emerge//:emerge_toolchain_on_windows_" + architecture,
-            toolchain_type = "@rules_emerge//:toolchain",
-        )
+        _register_toolchain_for_host("windows", cpu_constraint, architecture, "@rules_emerge//:emerge_toolchain_on_windows_" + architecture)
