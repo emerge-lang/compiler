@@ -1,6 +1,7 @@
 package emerge.platform
 
 import emerge.ffi.c.addressOfFirst
+import emerge.ffi.c.COpaquePointer
 import emerge.linux.libc.AT_FDCWD
 import emerge.linux.libc.AT_PHDR
 import emerge.linux.libc.O_CLOEXEC
@@ -50,7 +51,8 @@ private fn putHexAddressTo(address: UWord, borrow stream: mut PrintStream) {
 // tables (.debug_line) that the LLVM backend puts into every executable, in version 4 (see "Dwarf Version" in
 // EmergeLlvmContext.kt). The format is described in chapter 6.2 of the DWARF 4 standard, https://dwarfstd.org.
 // It doesn't allocate on the heap, so that panics can use it to print the stack trace when no memory is left: the
-// memory it works in is allocated when it is constructed. It reads the executable through /proc/self/exe.
+// memory it works in is allocated when it is constructed. It reads the executable from the path that
+// the loader knows, or else through /proc/self/exe.
 class SourceLocationResolver {
     // after a successful [resolve], holds the name of the source file, without directories, in its first
     // [fileNameLength] bytes
@@ -65,6 +67,10 @@ class SourceLocationResolver {
     // EXECUTABLE_PATH, terminated by a NUL byte for openat(). Not a CString: creating one allocates.
     private executablePath: mut Array<S8> = Array.new::<S8>(32, 0 as S8)
     private var fd: S32 = -1
+    // what the loader knows about the executable, see [locateExecutableThroughLoader]; asked for once
+    private loaderInfo: mut Array<UWord> = Array.new::<UWord>(4, 0 as UWord)
+    private var loaderAsked: Bool = false
+    private var loaderKnowsExecutable: Bool = false
 
     // the bytes of the executable starting at [windowStart], [windowLength] of them
     private window: mut Array<S8> = Array.new::<S8>(65536, 0 as S8)
@@ -167,11 +173,20 @@ class SourceLocationResolver {
     }
 
     private fn openExecutable(self: mut _) -> Bool {
-        pathData = EXECUTABLE_PATH.utf8Data
-        Array.copy(pathData, 0, self.executablePath, 0, pathData.size)
-        self.executablePath.setOrPanic(pathData.size, 0 as S8)
+        if not self.loaderAsked {
+            set self.loaderKnowsExecutable = locateExecutableThroughLoader(self.loaderInfo.addressOfFirst())
+            set self.loaderAsked = true
+        }
 
-        set self.fd = openat(AT_FDCWD, self.executablePath.addressOfFirst(), O_RDONLY.bitwiseOr(O_CLOEXEC), 0)
+        if self.loaderKnowsExecutable {
+            set self.fd = openat(AT_FDCWD, executablePathFromLoader(self.loaderInfo.addressOfFirst()), O_RDONLY.bitwiseOr(O_CLOEXEC), 0)
+        } else {
+            pathData = EXECUTABLE_PATH.utf8Data
+            Array.copy(pathData, 0, self.executablePath, 0, pathData.size)
+            self.executablePath.setOrPanic(pathData.size, 0 as S8)
+
+            set self.fd = openat(AT_FDCWD, self.executablePath.addressOfFirst(), O_RDONLY.bitwiseOr(O_CLOEXEC), 0)
+        }
         set self.windowLength = 0
         set self.readFailed = false
         if self.fd < 0 {
@@ -265,7 +280,11 @@ class SourceLocationResolver {
 
     // finds the load bias by comparing where the program headers are in memory to their address in the executable
     private fn findLoadBias(self: mut _, programHeadersOffset: UWord, programHeaderSize: UWord, nProgramHeaders: UWord) -> Bool {
-        programHeadersAddressInMemory = getauxval(AT_PHDR)
+        var programHeadersAddressInMemory = getauxval(AT_PHDR)
+        if self.loaderKnowsExecutable {
+            // the ELF header is at the very start of what is loaded
+            set programHeadersAddressInMemory = self.loaderInfo.getOrPanic(1) + programHeadersOffset
+        }
         if programHeadersAddressInMemory == 0 {
             return false
         }
@@ -683,6 +702,15 @@ class SourceLocationResolver {
         }
     }
 }
+
+// Asks the loader where the executable is. Needed on android, where /proc/self/exe is the loader if the program was
+// started through it, as Termux does. The other targets always return false: glibc only knows argv[0].
+// @param info gets a Dl_info as of dlfcn.h, four words: the first is the address of the path, the second the address
+// the executable is loaded at
+private intrinsic nothrow fn locateExecutableThroughLoader(info: COpaquePointer) -> Bool
+
+// @param info as filled by [locateExecutableThroughLoader]
+private intrinsic nothrow fn executablePathFromLoader(info: COpaquePointer) -> COpaquePointer
 
 private EXECUTABLE_PATH: String = "/proc/self/exe"
 private DEBUG_LINE_SECTION_NAME: String = ".debug_line"
