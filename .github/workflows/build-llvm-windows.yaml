@@ -2,6 +2,9 @@
 
 env:
   LLVM_REF: llvmorg-20.1.8
+  # part of the cache key: bump it whenever the options LLVM is built with below change, so that the cache hands out a
+  # build that was made with them
+  LLVM_BUILD_REVISION: "2"
 
 name: "Build LLVM for Windows"
 on:
@@ -44,7 +47,7 @@ jobs:
         with:
           path: |
             ${{ env.LLVM_INSTALL_PATH }}
-          key: llvm-built-${{ env.LLVM_REF }}-${{ matrix.host.arch }}
+          key: llvm-built-${{ env.LLVM_REF }}-${{ matrix.host.arch }}-${{ env.LLVM_BUILD_REVISION }}
       - name: Setup Windows
         if: steps.cache.outputs.cache-hit != 'true'
         uses: llvm/actions/setup-windows@main
@@ -76,6 +79,8 @@ jobs:
             -G "Ninja" \
             -S llvm \
             -B $LLVM_BUILD_PATH \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_ENABLE_ASSERTIONS=On \
             -DLLVM_BUILD_LLVM_C_DYLIB=ON \
             -DCMAKE_INSTALL_PREFIX=$LLVM_INSTALL_PATH \
             -DCMAKE_EXE_LINKER_FLAGS="/FORCE:MULTIPLE" \

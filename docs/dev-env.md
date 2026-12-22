@@ -30,6 +30,10 @@ LLVM has to have been built with every target the compiler has a backend for in 
 is `X86;AArch64`, whichever of them you want to compile for: the compiler binds all of LLVMs functions in one go,
 so a target missing from the build makes it unusable. The workflows in this repository build both.
 
+It should also be a release build: a debug build of LLVM is more than ten times slower, and nearly all of the time it
+takes to compile an emerge program is spent in LLVM. `llc --version` prints `Optimized build` for a release build and
+`DEBUG build` for a debug one.
+
 ### Pre-Built binaries
 
 As this project works with binaries entirely outside the JVM world, it's not possible to satisfy
