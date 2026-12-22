@@ -6,7 +6,8 @@ def _build_project_config_json(
         target_triple,
         output_directory,
         all_modules,
-        emit_debug_info):
+        emit_debug_info,
+        position_independent_executable):
     return {
         "modules": [{
             "name": module.name,
@@ -17,6 +18,7 @@ def _build_project_config_json(
             target_triple: {
                 "output-directory": path_from_project_config_toolchain_cwd + output_directory,
                 "emit-debug-info": emit_debug_info,
+                "position-independent-executable": position_independent_executable,
             },
         },
     }
@@ -37,6 +39,7 @@ def _emerge_binary_impl(ctx):
             output_file.dirname,
             all_modules,
             ctx.attr.emit_debug_info,
+            ctx.attr.position_independent_executable,
         )),
     )
 
@@ -69,6 +72,7 @@ emerge_binary = rule(
     attrs = {
         "root_module": attr.label(mandatory = True, allow_files = False, allow_rules = ["emerge_module_internal"]),
         "emit_debug_info": attr.bool(default = True, doc = "If true, the executable will contain debugging symbols (variable names and types). Line numbers and function names are always included."),
+        "position_independent_executable": attr.bool(default = True, doc = "If true, the executable can be loaded at any address, so that address space layout randomization applies to it. If false, it is always loaded at the same address."),
         "_triple": attr.label(
             default = "//target:selected_target_triple",
         ),
