@@ -137,13 +137,8 @@ internal val IrFunction.hasNothrowAbi: Boolean by tackLazyVal {
         return@tackLazyVal true
     }
 
-    if (this is IrMemberFunction) {
-        if (overrides.any { !it.hasNothrowAbi }) {
-            // a super function is not nothrow, so overriding functions need to adhere to that ABI
-            return@tackLazyVal false
-        }
-    }
-
+    // a nothrow override of a throwing function keeps the nothrow ABI; the vtable gets a bridge, see
+    // getVirtualFunctionImplementation
     isNothrow
 }
 
