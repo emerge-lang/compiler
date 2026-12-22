@@ -54,6 +54,10 @@ fun Diagnosis.undefinedIdentifier(expr: IdentifierToken, messageOverride: String
     add(UndefinedIdentifierDiagnostic(expr, messageOverride))
 }
 
+fun Diagnosis.typeNotAValue(reference: IdentifierToken) {
+    add(TypeNotAValueDiagnostic(reference))
+}
+
 /**
  * @param acceptedDeclaration The declaration that is accepted by the compiler as the first / actual one
  * @param additionalDeclaration The erroneous declaration; is rejected (instead of accepted)
