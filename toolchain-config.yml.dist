@@ -32,15 +32,11 @@ backends:
 #      libcSO: local-resources/aarch64-unknown-linux-gnu/libc.so
 #      libunwind: local-resources/aarch64-unknown-linux-gnu/libunwind-aarch64.a
 #      ldSO: local-resources/aarch64-unknown-linux-gnu/ld.so
-# Uncomment to compile for android; where to find the files in the NDK is in docs/toolchain-without-bazel.md.
-#  aarch64-linux-android:
-#    ffi-c-sources: llvm-backend/src/main/emerge-ffi-c
-#    libc-sources: llvm-backend/src/main/emerge-linux-libc
-#    platform-sources: llvm-backend/src/main/emerge-platform-linux
-#    llvm-installation-directory: ~
-#    static-libs:
-#      crtbeginDynamic: local-resources/aarch64-linux-android/crtbegin_dynamic.o
-#      crtendAndroid: local-resources/aarch64-linux-android/crtend_android.o
-#      libcSO: local-resources/aarch64-linux-android/libc.so
-#      libdlSO: local-resources/aarch64-linux-android/libdl.so
-#      libunwind: local-resources/aarch64-linux-android/libunwind.a
+  # needs the android NDK to be installed, but only to compile for this target
+  aarch64-linux-android:
+    ffi-c-sources: llvm-backend/src/main/emerge-ffi-c
+    libc-sources: llvm-backend/src/main/emerge-linux-libc
+    platform-sources: llvm-backend/src/main/emerge-platform-linux
+    llvm-installation-directory: ~
+    # defaults to the environment variable ANDROID_NDK_HOME
+    # ndk-directory: ~/Android/Sdk/ndk/28.2.13676358

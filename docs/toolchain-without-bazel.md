@@ -72,23 +72,17 @@ exist by then, whichever target is being compiled.
 newer. They link against the C library of Android, so they don't run on other linux systems, and executables for
 `aarch64-unknown-linux-gnu` don't run on Android.
 
-The distributable archives don't carry the C runtime for this target yet. Take these files from the Android NDK
-(tested with r28c), where `$PREBUILT` is `toolchains/llvm/prebuilt/<host>` in the NDK:
+The distributable archives don't carry the C runtime for this target; it comes from the Android NDK, which you have to
+install yourself (tested with r28c). Set `ndk-directory` in the section of the target in `toolchain-config.yml`, or the
+environment variable `ANDROID_NDK_HOME`, to the directory of the NDK version, e.g. `~/Android/Sdk/ndk/28.2.13676358`.
+The other targets work without it.
 
-| property in `static-libs` | file in the NDK |
-|---|---|
-| `crtbeginDynamic` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/crtbegin_dynamic.o` |
-| `crtendAndroid` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/crtend_android.o` |
-| `libcSO` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/libc.so` |
-| `libdlSO` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/libdl.so` |
-| `libunwind` | `$PREBUILT/lib/clang/<version>/lib/linux/aarch64/libunwind.a` |
-
-`toolchain-config.yml.dist` has a section for the target to uncomment. To run an executable on a device:
+To run an executable on a device:
 
 ```bash
 adb push runnable /data/local/tmp/
 adb shell "chmod +x /data/local/tmp/runnable && /data/local/tmp/runnable"
 ```
 
-When an executable is started through the dynamic linker (`/system/bin/linker64 ./runnable`), as Termux may do, stack
-traces have addresses only: `/proc/self/exe` is the linker then, not the executable with the names and line numbers.
+Mind the licenses when you publish an executable: it contains startup code from the NDK, which is under the BSD 2-clause
+license and the Apache License 2.0. The notices are in `toolchains/llvm/prebuilt/<host>/sysroot/NOTICE` in the NDK.

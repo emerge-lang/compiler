@@ -1,6 +1,5 @@
 package io.github.tmarsteel.emerge.backend.llvm.android
 
-import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
@@ -9,7 +8,6 @@ import io.github.tmarsteel.emerge.backend.llvm.linux.LinuxLinker
 import io.github.tmarsteel.emerge.backend.llvm.linux.UnixPath
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.config.DirectoryDeserializer
-import io.github.tmarsteel.emerge.common.config.ExistingFileDeserializer
 import java.nio.file.Path
 
 /**
@@ -19,10 +17,10 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
     override val targetName = "aarch64-linux-android"
 
     /**
-     * The number is the lowest API level the executables run on. 30 is the first one with renameat2. The number has to
-     * be there: LLVM emulates thread locals for anything older than 29, which needs a runtime library.
+     * The API level has to be in there: LLVM emulates thread locals for anything older than 29, which needs a runtime
+     * library.
      */
-    override val targetTriple = "aarch64-linux-android30"
+    override val targetTriple = "$targetName$API_LEVEL"
 
     override val toolchainConfigKClass = ToolchainConfig::class
 
@@ -52,20 +50,21 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
             throw CodeGenerationException("Android only runs position independent executables; remove position-independent-executable: false from the project config for $targetName")
         }
 
+        val ndk = AndroidNdk.locate(toolchainConfig.ndkDirectory)
         linker.linkObjectFilesToELF(
             listOf(
                 // also aligns the thread local storage the way bionic demands it
-                toolchainConfig.staticLibs.crtBeginDynamicObjectFile,
+                ndk.getSysrootLibrary(targetName, API_LEVEL, "crtbegin_dynamic.o"),
                 objectFile,
-                toolchainConfig.staticLibs.libUnwindArchive,
-                toolchainConfig.staticLibs.crtEndObjectFile,
+                ndk.getLibunwind("aarch64"),
+                ndk.getSysrootLibrary(targetName, API_LEVEL, "crtend_android.o"),
             ),
             executableFile,
             positionIndependentExecutable = true,
             runtimeDynamicLinker = UnixPath("/system/bin/linker64"),
             asNeededSharedObjects = listOf(
-                toolchainConfig.staticLibs.libCSharedObject,
-                toolchainConfig.staticLibs.libDlSharedObject,
+                ndk.getSysrootLibrary(targetName, API_LEVEL, "libc.so"),
+                ndk.getSysrootLibrary(targetName, API_LEVEL, "libdl.so"),
             ),
         )
     }
@@ -83,31 +82,17 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
         @param:JsonDeserialize(using = DirectoryDeserializer::class)
         override val llvmInstallationDirectory: Path,
 
-        val staticLibs: StaticLibsConfig,
-    ) : LinuxBackend.ToolchainConfig {
         /**
-         * All of these are in the NDK, see docs/toolchain-without-bazel.md
+         * Where the android NDK is installed; see [AndroidNdk.locate] for what happens if it is missing. Whether it
+         * is there is only checked when it is needed, so that it doesn't get in the way of the other targets.
          */
-        data class StaticLibsConfig(
-            @param:JsonProperty("crtbeginDynamic")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val crtBeginDynamicObjectFile: Path,
+        val ndkDirectory: Path? = null,
+    ) : LinuxBackend.ToolchainConfig
 
-            @param:JsonProperty("crtendAndroid")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val crtEndObjectFile: Path,
-
-            @param:JsonProperty("libcSO")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val libCSharedObject: Path,
-
-            @param:JsonProperty("libdlSO")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val libDlSharedObject: Path,
-
-            @param:JsonProperty("libunwind")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val libUnwindArchive: Path,
-        )
+    companion object {
+        /**
+         * The lowest API level the executables run on. 30 is the first one with renameat2.
+         */
+        private const val API_LEVEL = 30
     }
 }

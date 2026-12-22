@@ -28,3 +28,11 @@ backends:
       libcSO: backends/aarch64-unknown-linux-gnu/lib/libc.so
       libunwind: backends/aarch64-unknown-linux-gnu/lib/libunwind-aarch64.a
       ldSO: backends/aarch64-unknown-linux-gnu/lib/ld.so
+  # needs the android NDK to be installed, but only to compile for this target
+  aarch64-linux-android:
+    ffi-c-sources: backends/native/emerge-ffi-c
+    libc-sources: backends/linux-gnu/emerge-linux-libc
+    platform-sources: backends/linux-gnu/emerge-platform-linux
+    llvm-installation-directory: llvm
+    # defaults to the environment variable ANDROID_NDK_HOME
+    # ndk-directory: /path/to/Android/Sdk/ndk/28.2.13676358
