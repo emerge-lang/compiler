@@ -29,15 +29,23 @@ fn collectStackTrace(nFramesToSkip: U32, includeRuntimeFrames: Bool) -> const It
 
     registerBuffer: mut _ = Array.new::<UWord>(1, 0 as UWord)
     var nSkipped = 0 as U32
+    // only needed where libunwind doesn't know the names of functions
+    var resolver: mut SourceLocationResolver? = null
     do {
-        procName = unwindCursorGetProcedureName(cursorBuffer.addressOfFirst())
+        ip = unwindCursorGetInstructionPointer(cursorBuffer.addressOfFirst(), registerBuffer)
+        var knownProcName = unwindCursorGetProcedureName(cursorBuffer.addressOfFirst())
+        if isNull(knownProcName) {
+            if isNull(resolver) {
+                set resolver = SourceLocationResolver()
+            }
+            set knownProcName = resolveFunctionName(resolver!!, ip)
+        }
+        procName = knownProcName ?: UNKNOWN_FUNCTION_NAME
         if (not includeRuntimeFrames) and procName == "main" {
             break
         }
     
         if nSkipped >= nFramesToSkip {
-            ip = unwindCursorGetInstructionPointer(cursorBuffer.addressOfFirst(), registerBuffer)
-
             stackList.append(StackTraceElement(ip, procName))
         } else {
             set nSkipped = nSkipped + 1
@@ -178,14 +186,29 @@ private nothrow fn unwindCursorGetInstructionPointer(cursorPtr: COpaquePointer, 
     return registerBuffer.getOrPanic(0)
 }
 
-// returns the name of the function belonging to the stack frame this cursor is currently pointing at
-private fn unwindCursorGetProcedureName(cursorPtr: COpaquePointer) -> const String {
+private UNKNOWN_FUNCTION_NAME: String = "<unknown function>"
+
+// @return the name of the function the code at [address] belongs to, or null if it isn't known
+private fn resolveFunctionName(borrow resolver: mut SourceLocationResolver, address: UWord) -> const String? {
+    #[Suppress(SideEffectInCondition)]
+    if not resolver.resolveFunctionName(address) {
+        return null
+    }
+
+    name: own _ = Array.new::<S8>(resolver.functionNameLength, 0 as S8)
+    Array.copy(resolver.functionName, 0, name, 0, resolver.functionNameLength)
+    return String.fromUtf8(name)
+}
+
+// @return the name of the function belonging to the stack frame this cursor is currently pointing at, or null if
+// libunwind doesn't know it. The libunwind in the android NDK never does.
+private fn unwindCursorGetProcedureName(cursorPtr: COpaquePointer) -> const String? {
     var nameBuf = Array.new::<S8>(256, 0 as S8)
     offpBuf = Array.new::<UWord>(1, 0 as UWord)
 
     errorCode = unw_get_proc_name(cursorPtr, nameBuf.addressOfFirst(), nameBuf.size, offpBuf.addressOfFirst())
     if errorCode != UNWIND_ERROR_SUCCESS {
-        panic("unw_get_proc_name errored: " + unwindErrorToString(errorCode))
+        return null
     }
 
     var actualNameLength = 0 as UWord
@@ -222,7 +245,7 @@ export token class StackTraceCollector {
 
 private intrinsic nothrow fn writeMemoryAddress(address: UWord, fd: S32)
 
-private fn writeProcedureName(borrow collector: mut StackTraceCollector, cursorPtr: COpaquePointer, fd: S32) {
+private fn writeProcedureName(borrow collector: mut StackTraceCollector, cursorPtr: COpaquePointer, ip: UWord, fd: S32) {
     errorCode = unw_get_proc_name(cursorPtr, collector.procedureNameBuffer.addressOfFirst(), collector.procedureNameBuffer.size, collector.relativeIpBuffer.addressOfFirst())
     if errorCode == UNWIND_ERROR_SUCCESS {
         // TODO: use safe array access to enable nothrow
@@ -239,8 +262,18 @@ private fn writeProcedureName(borrow collector: mut StackTraceCollector, cursorP
         }
     } else {
         // TODO: use early return; currently not possible because just "return;" requires a reference to Unit
-        replacement = "<unknown function>"
-        write(fd, replacement.utf8Data.addressOfFirst(), replacement.utf8Data.size)
+        resolver: mut _ = collector.sourceLocationResolver
+        #[Suppress(SideEffectInCondition)]
+        if resolver.resolveFunctionName(ip) {
+            #[Suppress(SideEffectInCondition)]
+            if collector.demangler.demangle(resolver.functionName, resolver.functionNameLength) {
+                write(fd, collector.demangler.output.addressOfFirst(), collector.demangler.outputLength)
+            } else {
+                write(fd, resolver.functionName.addressOfFirst(), resolver.functionNameLength)
+            }
+        } else {
+            write(fd, UNKNOWN_FUNCTION_NAME.utf8Data.addressOfFirst(), UNKNOWN_FUNCTION_NAME.utf8Data.size)
+        }
     }
 }
 
@@ -273,7 +306,7 @@ fn printStackTraceToStandardError(borrow collector: mut StackTraceCollector) -> 
         ip = unwindCursorGetInstructionPointer(collector.backtraceCursorBuffer.addressOfFirst(), collector.registerBuffer)
         
         printError("  at ")
-        writeProcedureName(collector, collector.backtraceCursorBuffer.addressOfFirst(), FD_STDERR)
+        writeProcedureName(collector, collector.backtraceCursorBuffer.addressOfFirst(), ip, FD_STDERR)
         printError(" (")
         #[Suppress(SideEffectInCondition)]
         if not collector.sourceLocationResolver.writeSourceLocation(ip, FD_STDERR) {

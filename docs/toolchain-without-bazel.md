@@ -47,15 +47,15 @@ These go next to `output-directory` in the project config:
 
 * `position-independent-executable`, defaults to `true`: whether to build a position independent executable (PIE). The
   OS loads these at a different address each time (address space layout randomization). Set it to `false` for an
-  executable that is always loaded at the same address.
+  executable that is always loaded at the same address. Android only runs PIEs, so that target rejects `false`.
 
 ## Targets
 
-The compiler has a backend for `x86_64-pc-linux-gnu` and one for `aarch64-unknown-linux-gnu`. Name the one you want
-under `targets` in the project config and as `--target` on the command line.
+The compiler has backends for `x86_64-pc-linux-gnu`, `aarch64-unknown-linux-gnu` and `aarch64-linux-android` (see
+[Android](#android)). Name the one you want under `targets` in the project config and as `--target` on the command line.
 
-The distributable archives carry the C runtime of every target, so the installed `toolchain-config.yml` configures
-every backend and nothing further is needed, whichever host you installed the toolchain on.
+The distributable archives carry the C runtime of both linux targets, so the installed `toolchain-config.yml` configures
+these backends and nothing further is needed, whichever host you installed the toolchain on.
 
 A compiler built from this repository is different: `toolchain-config.yml.dist` configures `x86_64-pc-linux-gnu`
 alone and has the section for `aarch64-unknown-linux-gnu` commented out, because the aarch64 `Scrt1.o`,
@@ -65,3 +65,30 @@ distributable archive, from a cross toolchain (`gcc-aarch64-linux-gnu` and a lib
 
 Mind that every backend in the configuration is read when the toolchain starts, and all the paths in it have to
 exist by then, whichever target is being compiled.
+
+### Android
+
+`aarch64-linux-android` builds command line executables for 64-bit ARM devices with Android 11 (API level 30) or
+newer. They link against the C library of Android, so they don't run on other linux systems, and executables for
+`aarch64-unknown-linux-gnu` don't run on Android.
+
+The distributable archives don't carry the C runtime for this target yet. Take these files from the Android NDK
+(tested with r28c), where `$PREBUILT` is `toolchains/llvm/prebuilt/<host>` in the NDK:
+
+| property in `static-libs` | file in the NDK |
+|---|---|
+| `crtbeginDynamic` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/crtbegin_dynamic.o` |
+| `crtendAndroid` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/crtend_android.o` |
+| `libcSO` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/libc.so` |
+| `libdlSO` | `$PREBUILT/sysroot/usr/lib/aarch64-linux-android/30/libdl.so` |
+| `libunwind` | `$PREBUILT/lib/clang/<version>/lib/linux/aarch64/libunwind.a` |
+
+`toolchain-config.yml.dist` has a section for the target to uncomment. To run an executable on a device:
+
+```bash
+adb push runnable /data/local/tmp/
+adb shell "chmod +x /data/local/tmp/runnable && /data/local/tmp/runnable"
+```
+
+When an executable is started through the dynamic linker (`/system/bin/linker64 ./runnable`), as Termux may do, stack
+traces have addresses only: `/proc/self/exe` is the linker then, not the executable with the names and line numbers.

@@ -33,7 +33,7 @@ internal val openFlagDirectory = KotlinLlvmFunction.define<EmergeLlvmContext, Ll
     body {
         ret(context.s32(when (context.target.triple) {
             "x86_64-pc-linux-gnu" -> 65536
-            "aarch64-unknown-linux-gnu" -> 16384
+            "aarch64-unknown-linux-gnu", "aarch64-linux-android30" -> 16384
             else -> throw CodeGenerationException("unsupported target")
         }))
     }
@@ -49,7 +49,7 @@ internal val openFlagNoFollow = KotlinLlvmFunction.define<EmergeLlvmContext, Llv
     body {
         ret(context.s32(when (context.target.triple) {
             "x86_64-pc-linux-gnu" -> 131072
-            "aarch64-unknown-linux-gnu" -> 32768
+            "aarch64-unknown-linux-gnu", "aarch64-linux-android30" -> 32768
             else -> throw CodeGenerationException("unsupported target")
         }))
     }

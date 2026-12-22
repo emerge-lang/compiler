@@ -75,4 +75,10 @@ export external(C) nothrow fn fsync(fd: S32) -> S32
 // variadic in C, see openat
 export external(C) nothrow fn fcntl(fd: S32, cmd: S32, arg: S32) -> S32
 
-export external(C) nothrow fn getdents64(fd: S32, dirp: COpaquePointer, count: UWord) -> SWord
+private intrinsic nothrow fn syscallNumberGetdents64() -> UWord
+
+// variadic in C, see openat
+private external(C, "syscall") nothrow fn getdents64Syscall(number: UWord, fd: S32, dirp: COpaquePointer, count: UWord) -> SWord
+
+// makes the syscall itself because androids libc has no function for it
+export nothrow fn getdents64(fd: S32, dirp: COpaquePointer, count: UWord) -> SWord = getdents64Syscall(syscallNumberGetdents64(), fd, dirp, count)

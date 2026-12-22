@@ -40,6 +40,13 @@ internal val unwindContextSize = KotlinLlvmFunction.define<EmergeLlvmContext, Em
                 */
                 ret(context.uWord(4560u))
             }
+            "aarch64-linux-android30" -> {
+                /*
+                The NDK has the libunwind of LLVM. __libunwind_config.h: _LIBUNWIND_CONTEXT_SIZE is 66 words.
+                LLVM grows this from time to time, so there is some room for newer NDKs.
+                */
+                ret(context.uWord(128u * 8u))
+            }
             else -> throw CodeGenerationException("unsupported target")
         }
     }
@@ -67,6 +74,10 @@ internal val unwindCursorSize = KotlinLlvmFunction.define<EmergeLlvmContext, Eme
                 */
                 ret(context.uWord(250u * 8u))
             }
+            "aarch64-linux-android30" -> {
+                // __libunwind_config.h: _LIBUNWIND_CURSOR_SIZE is 78 words; for the rest see unwindContextSize
+                ret(context.uWord(128u * 8u))
+            }
             else -> throw CodeGenerationException("unsupported target")
         }
     }
@@ -93,6 +104,10 @@ internal val unwindRegisterIp = KotlinLlvmFunction.define<EmergeLlvmContext, Llv
                 a frame will resume at.
                 */
                 ret(context.s32(30))
+            }
+            "aarch64-linux-android30" -> {
+                // libunwind.h of LLVM: UNW_REG_IP is -1 on all architectures
+                ret(context.s32(-1))
             }
             else -> throw CodeGenerationException("unsupported target")
         }

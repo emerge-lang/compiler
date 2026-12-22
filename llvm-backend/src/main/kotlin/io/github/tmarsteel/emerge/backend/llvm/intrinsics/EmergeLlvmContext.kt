@@ -71,6 +71,7 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.openFlagNoFollow
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statLinkCount
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statMode
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statSizeInWords
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.syscallNumberGetdents64
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib.addressOfBuiltin
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib.intrinsicNumberOperations
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib.isNullBuiltin
@@ -1234,6 +1235,7 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
             statSizeInWords,
             statMode,
             statLinkCount,
+            syscallNumberGetdents64,
             isNullBuiltin,
             addressOfBuiltin,
             panicOnThrowable,
