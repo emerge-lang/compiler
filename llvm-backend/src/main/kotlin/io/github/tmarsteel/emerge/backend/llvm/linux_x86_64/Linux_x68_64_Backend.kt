@@ -8,12 +8,12 @@ import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS32Type
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmVoidType
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
-import io.github.tmarsteel.emerge.backend.llvm.linux.LinuxBackend
+import io.github.tmarsteel.emerge.backend.llvm.linux.GlibcBackend
 import io.github.tmarsteel.emerge.backend.llvm.linux.UnixPath
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 
-class Linux_x68_64_Backend : LinuxBackend() {
+class Linux_x68_64_Backend : GlibcBackend() {
     override val targetTriple = "x86_64-pc-linux-gnu"
 
     override val runtimeDynamicLinker = UnixPath("/usr/lib64/ld-linux-x86-64.so.2")

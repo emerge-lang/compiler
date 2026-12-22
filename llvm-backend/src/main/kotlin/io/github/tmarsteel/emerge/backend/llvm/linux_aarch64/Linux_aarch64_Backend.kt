@@ -1,12 +1,12 @@
 package io.github.tmarsteel.emerge.backend.llvm.linux_aarch64
 
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
-import io.github.tmarsteel.emerge.backend.llvm.linux.LinuxBackend
+import io.github.tmarsteel.emerge.backend.llvm.linux.GlibcBackend
 import io.github.tmarsteel.emerge.backend.llvm.linux.UnixPath
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 
-class Linux_aarch64_Backend : LinuxBackend() {
+class Linux_aarch64_Backend : GlibcBackend() {
     override val targetTriple = "aarch64-unknown-linux-gnu"
 
     override val runtimeDynamicLinker = UnixPath("/lib/ld-linux-aarch64.so.1")

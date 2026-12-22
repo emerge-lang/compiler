@@ -1,6 +1,5 @@
 package io.github.tmarsteel.emerge.backend.llvm.linux
 
-import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.EmergeBackend
@@ -24,30 +23,24 @@ import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
 import io.github.tmarsteel.emerge.common.config.DirectoryDeserializer
-import io.github.tmarsteel.emerge.common.config.ExistingFileDeserializer
 import com.sun.jna.ptr.PointerByReference
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 
 /**
- * Compiles to an ELF executable for linux with glibc. Everything that differs between the machine architectures
- * is left to the subclasses, one per architecture.
+ * Compiles to an ELF executable for the linux kernel. Everything that differs between the C libraries and the machine
+ * architectures is left to the subclasses.
  */
-abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxBackend.ProjectConfig> {
+abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<TC, LinuxBackend.ProjectConfig> {
     /**
-     * The LLVM target triple to compile for; is also the name this backend is configured under.
+     * The LLVM target triple to compile for; unless [targetName] is overridden, it is also the name this backend is
+     * configured under.
      */
     abstract val targetTriple: String
 
     override val targetName: String get() = targetTriple
 
-    final override val toolchainConfigKClass = ToolchainConfig::class
     final override val projectConfigKClass = ProjectConfig::class
-
-    /**
-     * Where the executables this backend builds look for the dynamic linker at runtime.
-     */
-    protected abstract val runtimeDynamicLinker: UnixPath
 
     /**
      * Makes [targetTriple] available to LLVM; the LLVM target registry only holds the architectures that were
@@ -57,7 +50,7 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
 
     /**
      * The symbols that functions from the platform module bind to, for the ones whose symbol name depends on the
-     * architecture. Most of these are libunwind, which prefixes its symbols with the architecture it was built for.
+     * target.
      */
     protected abstract val functionSymbolNameOverrides: Map<CanonicalElementName.Function, String>
 
@@ -66,7 +59,18 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
      */
     protected open fun registerArchitectureSpecificIntrinsics(llvmContext: EmergeLlvmContext) {}
 
-    override fun getTargetSpecificModules(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig): Iterable<ConfigModuleDefinition> {
+    /**
+     * Links the compiled emerge code with what the C library and the unwinder need to make it an executable
+     */
+    protected abstract fun link(
+        linker: LinuxLinker,
+        toolchainConfig: TC,
+        projectConfig: ProjectConfig,
+        objectFile: Path,
+        executableFile: Path,
+    )
+
+    override fun getTargetSpecificModules(toolchainConfig: TC, projectConfig: ProjectConfig): Iterable<ConfigModuleDefinition> {
         return listOf(
             ConfigModuleDefinition(FFIC_MODULE_NAME, toolchainConfig.ffiCSources),
             ConfigModuleDefinition(LIBC_MODULE_NAME, toolchainConfig.libcSources, uses = setOf(FFIC_MODULE_NAME)),
@@ -74,7 +78,7 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
         )
     }
 
-    override fun emit(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext) {
+    override fun emit(toolchainConfig: TC, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext) {
         Llvm.loadNativeLibrary(toolchainConfig.llvmInstallationDirectory)
         projectConfig.outputDirectory.createDirectories()
 
@@ -101,27 +105,12 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
             objectFilePath,
         )
 
-        val executablePath = projectConfig.outputDirectory.resolve("runnable").toAbsolutePath()
-        LinuxLinker.fromLlvmInstallationDirectory(toolchainConfig.llvmInstallationDirectory).linkObjectFilesToELF(
-            listOf(
-                // here is what all of these object files are for:
-                // https://dev.gentoo.org/~vapier/crt.txt
-                toolchainConfig.staticLibs.sCrt1ObjectFile,
-                toolchainConfig.staticLibs.crtBeginSharedObjectFile,
-                objectFilePath,
-                toolchainConfig.staticLibs.crtEndSharedObjectFile,
-                toolchainConfig.staticLibs.libUnwindObjectFile,
-            ),
-            executablePath,
-            positionIndependentExecutable = projectConfig.positionIndependentExecutable,
-            dynamicallyLinkAtRuntime = listOf("c"),
-            runtimeDynamicLinker = runtimeDynamicLinker,
-            libraryPaths = listOf(
-                toolchainConfig.staticLibs.libCSharedObject,
-            ).map { it.parent }.distinct(),
-            asNeededSharedObjects = listOf(
-                toolchainConfig.staticLibs.dynamicLinkerSharedObject,
-            ),
+        link(
+            LinuxLinker.fromLlvmInstallationDirectory(toolchainConfig.llvmInstallationDirectory),
+            toolchainConfig,
+            projectConfig,
+            objectFilePath,
+            projectConfig.outputDirectory.resolve("runnable").toAbsolutePath(),
         )
     }
 
@@ -272,75 +261,13 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
         private val FREE_FUNCTION_NAME = CanonicalElementName.Function(LIBC_MODULE_NAME, "free")
         private val EXIT_FUNCTION_NAME = CanonicalElementName.Function(LIBC_MODULE_NAME, "exit")
         private val COLLECT_STACK_TRACE_FUNCTION_NAME = CanonicalElementName.Function(EmergeConstants.PlatformModule.NAME, "collectStackTrace")
-
-        /**
-         * The symbol name overrides for the platform functions that bind to libunwind, which prefixes its symbols
-         * with the architecture it was built for, e.g. `_Ux86_64_step`.
-         *
-         * Find these by calling the c-pre-processor on libunwind.h.
-         *
-         * @param architecture as libunwind spells it in its symbols, e.g. `x86_64` or `aarch64`
-         */
-        fun libunwindSymbolNameOverrides(architecture: String): Map<CanonicalElementName.Function, String> {
-            return mapOf(
-                "unw_init_local" to "init_local",
-                "unw_step" to "step",
-                "unw_get_proc_name" to "get_proc_name",
-                "unw_get_proc_info" to "get_proc_info",
-                "unw_get_reg" to "get_reg",
-            ).mapKeys { (emergeName, _) ->
-                CanonicalElementName.Function(EmergeConstants.PlatformModule.NAME, emergeName)
-            }.mapValues { (_, libunwindName) ->
-                "_U${architecture}_$libunwindName"
-            }
-        }
     }
 
-    data class ToolchainConfig(
-        @param:JsonDeserialize(using = DirectoryDeserializer::class)
-        val ffiCSources: Path,
-
-        @param:JsonDeserialize(using = DirectoryDeserializer::class)
-        val libcSources: Path,
-
-        @param:JsonDeserialize(using = DirectoryDeserializer::class)
-        val platformSources: Path,
-
-        @param:JsonDeserialize(using = DirectoryDeserializer::class)
-        val llvmInstallationDirectory: Path,
-
-        val staticLibs: StaticLibsConfig,
-    ) {
-        data class StaticLibsConfig(
-            @param:JsonProperty("crtbeginS")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val crtBeginSharedObjectFile: Path,
-
-            @param:JsonProperty("crtendS")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val crtEndSharedObjectFile: Path,
-
-            @param:JsonProperty("Scrt1")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val sCrt1ObjectFile: Path,
-
-            @param:JsonProperty("libcSO")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val libCSharedObject: Path,
-
-            @param:JsonProperty("libunwind")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val libUnwindObjectFile: Path,
-
-            /**
-             * The dynamic linker, which exports what libc.so leaves to it - on aarch64 that includes
-             * `__stack_chk_guard`. A programs interpreter is the one installed on the machine it runs on, named by
-             * [runtimeDynamicLinker]; this one is only here to link against.
-             */
-            @param:JsonProperty("ldSO")
-            @param:JsonDeserialize(using = ExistingFileDeserializer::class)
-            val dynamicLinkerSharedObject: Path,
-        )
+    interface ToolchainConfig {
+        val ffiCSources: Path
+        val libcSources: Path
+        val platformSources: Path
+        val llvmInstallationDirectory: Path
     }
 
     data class ProjectConfig(
