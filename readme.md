@@ -55,6 +55,21 @@ sudo tar -xp --directory=/opt/emerge-toolchain/$VERSION -f "emerge-toolchain-$VE
 sudo /opt/emerge-toolchain/$VERSION/configure.sh
 ```
 
+### Termux (Android)
+
+On 64-bit ARM devices with Android 11 or newer, the compiler runs in [Termux](https://termux.dev) and compiles for the
+device itself. Download the `emerge-toolchain-termux-aarch64-*.tar.gz` package from the [releases page][1]. Then run
+**after filling in**:
+
+```sh
+VERSION="<INSERT VERSION, e.g. 1.4.2>"
+pkg install openjdk-25 llvm lld ndk-sysroot
+mkdir -p "$PREFIX/opt/emerge-toolchain/$VERSION"
+tar -xz -C "$PREFIX/opt/emerge-toolchain/$VERSION" -f "emerge-toolchain-termux-aarch64-$VERSION.tar.gz"
+```
+
+Bazel is not supported there; see [how to run the compiler in Termux](docs/toolchain-without-bazel.md#in-termux).
+
 ### Windows
 
 Nothing to do 🎉; the build tool bazel will handle downloading and managing compiler installations for you.

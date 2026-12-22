@@ -1,0 +1,21 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# runs the emerge toolchain in termux; takes the same arguments as toolchain.jar, except for --toolchain-config
+set -e
+
+directory="$(dirname "$(dirname "$(realpath "$0")")")"
+
+java="$PREFIX/lib/jvm/java-25-openjdk/bin/java"
+if [ ! -x "$java" ]
+then
+	echo "The emerge toolchain needs Java 25. Install everything it needs with" >&2
+	echo "  pkg install openjdk-25 llvm lld ndk-sysroot" >&2
+	exit 1
+fi
+
+# the JNA library in toolchain.jar is for glibc, the one in lib is for android
+exec "$java" \
+	--enable-native-access=ALL-UNNAMED \
+	"-Djna.boot.library.path=$directory/lib" \
+	-jar "$directory/bin/toolchain.jar" \
+	--toolchain-config "$directory/toolchain-config.yml" \
+	"$@"

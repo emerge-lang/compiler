@@ -1,0 +1,12 @@
+frontend:
+  std-module-sources: stdlib/std
+  core-module-sources: stdlib/core
+backends:
+  noop:
+    platform-sources: backends/noop/platform-sources
+  aarch64-linux-android:
+    ffi-c-sources: backends/native/emerge-ffi-c
+    libc-sources: backends/linux-gnu/emerge-linux-libc
+    platform-sources: backends/linux-gnu/emerge-platform-linux
+    # the packages llvm and lld
+    llvm-installation-directory: /data/data/com.termux/files/usr

@@ -41,6 +41,9 @@ on:
 #   configures android on aarch64, which is not in the matrix: its C runtime comes from the NDK of the user, so there
 #   is nothing to build. The jobs that compile for it get the NDK from .github/actions/android-ndk.
 #
+# Termux is a compiler host, too, but not part of the matrix: LLVM and Java come from its packages, so its archive holds
+# nothing that has to be built. It only configures the android target. The job termux-distributable makes it.
+#
 # Either matrix picks a runner of its own architecture: both the LLVM builds and the C runtime builds are native
 # builds, no cross toolchains involved. None of them fails fast: the point of the matrices is seeing the result for
 # every host and every target, which a cancelled sibling does not give (and it would throw away a long build whose
@@ -60,6 +63,10 @@ env:
   LLVM_MINOR_VERSION: "1"
   LINUX_TARBALL_X86_64: "emerge-toolchain-linux-x86_64.tar.gz"
   LINUX_TARBALL_AARCH64: "emerge-toolchain-linux-aarch64.tar.gz"
+  TERMUX_TARBALL: "emerge-toolchain-termux-aarch64.tar.gz"
+  # has to be the version that ends up in toolchain.jar; termux-distributable checks that
+  JNA_VERSION: "5.14.0"
+  JNA_AAR_SHA256: "81a8b9afc65f9d6b205338c25908af8de0ff8411a00985104c9d83fffdfab380"
 
 jobs:
   build-glibc:
@@ -394,6 +401,90 @@ jobs:
         with:
           name: tarball-${{ matrix.host.arch }}
           path: "${{ steps.tarball.outputs.tarball_path }}"
+  termux-distributable:
+    name: "Termux distributable archive for aarch64"
+    runs-on: "ubuntu-24.04"
+    needs:
+      - linux-distributables
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          ref: "${{ inputs.kotlin-ref || github.sha }}"
+      # what is taken from it does not depend on the host
+      - name: get tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: tarball-aarch64
+          path: ${{ runner.temp }}/tarball
+      - name: make tarball
+        run: |
+          set -ex
+          root="${{ runner.temp }}/tarball-root"
+          mkdir -p "$root/lib"
+          tar --extract --gzip --directory "$root" --file "${{ runner.temp }}/tarball/$LINUX_TARBALL_AARCH64" \
+            ./bin ./stdlib ./backends/noop ./backends/native ./backends/linux-gnu
+          # the directories in there are read-only
+          chmod -R u+w "$root"
+          cp -r dist/termux/. "$root/"
+          chmod a+x "$root/bin/emerge-toolchain"
+
+          # toolchain.jar has the JNA library for glibc, this is the one for android. An older or newer one may not
+          # work with the java part of JNA
+          grep --after-context 1 "<artifactId>jna-platform</artifactId>" llvm-backend/pom.xml | grep --quiet "<version>$JNA_VERSION</version>"
+          aar="${{ runner.temp }}/jna.aar"
+          curl --fail --silent --show-error --location --retry 3 --output "$aar" \
+            "https://repo1.maven.org/maven2/net/java/dev/jna/jna/$JNA_VERSION/jna-$JNA_VERSION.aar"
+          echo "$JNA_AAR_SHA256 *$aar" | sha256sum --check
+          unzip -p "$aar" jni/arm64-v8a/libjnidispatch.so > "$root/lib/libjnidispatch.so"
+
+          tar --create --directory "$root" --owner=root --group=root --mode='u=rwX,go=rX' --gzip --format=gnu . > "$TERMUX_TARBALL"
+      - name: archive tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: termux-tarball-aarch64
+          path: "${{ env.TERMUX_TARBALL }}"
+  # only compiles the programs: the image has the C library of android 9, which can neither run them nor has all the
+  # functions they need. For the latter, the one of the NDK takes the place that the compiler looks at first. The job
+  # integration-tests-android runs the same programs, compiled on linux
+  integration-tests-termux:
+    name: "compile integration tests on termux"
+    runs-on: "ubuntu-24.04-arm"
+    needs:
+      - termux-distributable
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          ref: "${{ inputs.kotlin-ref || github.sha }}"
+      - name: get tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: termux-tarball-aarch64
+          path: ${{ runner.temp }}/tarball
+      - name: unpack toolchain
+        run: |
+          mkdir -p "${{ runner.temp }}/shared/toolchain"
+          tar --extract --gzip --directory "${{ runner.temp }}/shared/toolchain" --file "${{ runner.temp }}/tarball/$TERMUX_TARBALL"
+          cp -r integration-tests/programs integration-tests/termux "${{ runner.temp }}/shared/"
+          # the container has a user of its own
+          chmod -R a+rX "${{ runner.temp }}/shared"
+      - name: get the android NDK
+        uses: ./.github/actions/android-ndk
+      # the packages are the current ones on purpose: that is what users get, and termux doesn't keep older ones
+      - name: compile emerge programs
+        run: |
+          libraries="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/30"
+          chmod -R a+rX "$ANDROID_NDK_HOME"
+          docker run --rm --privileged \
+            --volume "${{ runner.temp }}/shared:/shared:ro" \
+            --volume "$libraries:/data/data/com.termux/files/usr/opt/aosp/lib64/arm64:ro" \
+            termux/termux-docker:aarch64 bash -c '
+            set -e
+            apt-get update
+            apt-get install -yq openjdk-25 llvm lld ndk-sysroot
+            bash /shared/termux/run-programs.sh /shared/toolchain /shared/programs --compile-only
+          '
   integration-tests:
     name: "integration tests on ${{ matrix.host.arch }}"
     # like the job that builds LLVM, whose libraries the toolchain loads

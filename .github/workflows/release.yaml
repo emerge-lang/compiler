@@ -268,6 +268,15 @@ jobs:
             host_arch="${host_arch#emerge-toolchain-linux-}"
             mv "$tarball" "${{ github.workspace }}/release-files/emerge-toolchain-linux-$host_arch-${{ inputs.version }}.tar.gz"
           done
+      - name: download the termux tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: termux-tarball-aarch64
+          path: ${{ github.workspace }}/termux-tarball
+      - name: rename termux tarball for release
+        run: |
+          mv "${{ github.workspace }}/termux-tarball/emerge-toolchain-termux-aarch64.tar.gz" \
+            "${{ github.workspace }}/release-files/emerge-toolchain-termux-aarch64-${{ inputs.version }}.tar.gz"
       - name: download the debian package of every compiler host
         uses: actions/download-artifact@v8
         with:

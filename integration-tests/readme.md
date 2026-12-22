@@ -62,6 +62,12 @@ system image can run arm64 binaries: `adb shell getprop ro.product.cpu.abilist` 
 The toolchain configuration has to have a section for the target and has to find the NDK, see
 [the documentation](../docs/toolchain-without-bazel.md#android).
 
+### In Termux
+
+`termux/run-programs.sh <toolchain directory> <programs directory>` does the same as the tests, for the toolchain
+archive for Termux. It is a script because it has to run where the toolchain does. The CI runs it with `--compile-only`
+in the docker image of Termux, whose C library is too old to run the programs.
+
 ### Requirements
 
 Running a linux binary must be possible: either the tests run on x86_64 linux, or on windows with a working
