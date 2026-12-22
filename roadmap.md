@@ -267,6 +267,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     `rules_java`s `remote_jdk` or `@bazel_tools//tools/jdk:current_java_runtime`. It also adds a URL and a
     checksum per linux host architecture to `MODULE.bazel`, which `.github/workflows/release.yaml` then has to
     rewrite alongside the four windows ones.
+31. dead code removal: every program is compiled together with all of the stdlib and the platform module, whether it
+    uses them or not, so compile times grow with the stdlib. For a small program, roughly half of the LLVM bitcode
+    is unreachable. Open where to do it: in the frontend, in the backend, or some of it in each
 
 ## Future features
 
