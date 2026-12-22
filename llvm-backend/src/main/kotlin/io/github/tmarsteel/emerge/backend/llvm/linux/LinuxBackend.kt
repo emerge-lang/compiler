@@ -113,6 +113,7 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
                 toolchainConfig.staticLibs.libUnwindObjectFile,
             ),
             executablePath,
+            positionIndependentExecutable = projectConfig.positionIndependentExecutable,
             dynamicallyLinkAtRuntime = listOf("c"),
             runtimeDynamicLinker = runtimeDynamicLinker,
             libraryPaths = listOf(
@@ -347,5 +348,10 @@ abstract class LinuxBackend : EmergeBackend<LinuxBackend.ToolchainConfig, LinuxB
         val outputDirectory: Path,
 
         val emitDebugInfo: Boolean,
+
+        /**
+         * Whether the executable can be loaded at any address, which address space layout randomization needs.
+         */
+        val positionIndependentExecutable: Boolean = true,
     )
 }

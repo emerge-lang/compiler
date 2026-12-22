@@ -9,6 +9,8 @@ class LinuxLinker(val linkerBinary: Path) {
     fun linkObjectFilesToELF(
         objectFiles: List<Path>,
         outputFile: Path,
+        /** whether the executable can be loaded at any address, or only at the one chosen by the linker */
+        positionIndependentExecutable: Boolean,
         dynamicallyLinkAtRuntime: List<String> = emptyList(),
         runtimeDynamicLinker: UnixPath = UnixPath("/usr/lib64/ld-linux-x86-64.so.2"),
         libraryPaths: List<Path> = emptyList(),
@@ -22,6 +24,8 @@ class LinuxLinker(val linkerBinary: Path) {
             linkerBinary.toString(),
             "-o", outputFile.toString(),
             "--dynamic-linker=${runtimeDynamicLinker.path}",
+            // always explicit, linkers differ in their default
+            if (positionIndependentExecutable) "-pie" else "-no-pie",
         )
 
         libraryPaths.forEach {

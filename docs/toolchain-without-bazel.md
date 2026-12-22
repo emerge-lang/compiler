@@ -41,6 +41,14 @@ So an example invocation of the compiler would look like so:
 
 **!! Keep in mind that this is intended for computer consumption. Humans should always get a much nicer UX from a build tool.**
 
+## Options of a target
+
+These go next to `output-directory` in the project config:
+
+* `position-independent-executable`, defaults to `true`: whether to build a position independent executable (PIE). The
+  OS loads these at a different address each time (address space layout randomization). Set it to `false` for an
+  executable that is always loaded at the same address.
+
 ## Targets
 
 The compiler has a backend for `x86_64-pc-linux-gnu` and one for `aarch64-unknown-linux-gnu`. Name the one you want
