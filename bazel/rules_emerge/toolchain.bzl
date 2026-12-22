@@ -13,6 +13,7 @@ def _emerge_toolchain_on_linux_impl(ctx):
             version = ctx.attr.version,
             base_command = [
                 directory + "/jre/bin/java",
+                "--enable-native-access=ALL-UNNAMED",
                 "-jar",
                 directory + "/bin/toolchain.jar",
                 "--toolchain-config",
@@ -45,6 +46,7 @@ def _emerge_toolchain_on_windows_impl(ctx):
             version = ctx.attr.version,
             base_command = [
                 toolchain_dir + "\\jre\\bin\\java",
+                "--enable-native-access=ALL-UNNAMED",
                 "-jar",
                 toolchain_dir + "\\bin\\toolchain.jar",
                 "--toolchain-config",
