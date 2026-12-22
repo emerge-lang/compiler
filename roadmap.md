@@ -1,7 +1,38 @@
 This file describes the Items that are next on the TODO list. **This list is NOT EXHAUSTIVE!**
 
 0. findings from alpha testing, to be implemented
-   1. allow annotations on statements/expressions. Allow suppressing   warnings by a name, e.g. `#[suppress(UnusedVariable)]`
+   1. hashMap<U32, *> reports U32 is not a subtype of Equatable
+   2. try modifying a const hashmap (`set map[key] = value`), the diagnostic will say Map<Var(Key), Var(Value)>; instantiate the vars for the error
+   3. when the declared return type of a function is erroneous, suppress return type mismatches on return statements
+   4. get the wording re. platform straight. Sometimes called backend, sometimes target, ...
+   5. the file structure of the project config yaml is nonsensical from a user perspective. It needs
+      1. build profiles instead of targets so users can configure debug vs release builds
+      2. a mandatory build directory, with target output directories derived
+   6. on slower machines, incremental debug builds are a blessing. look into making that possible; simply not recompiling stdlib would already help
+   7. string == codepoint sequence isn't fully coherent, e.g. need to import emerge.core.utf8.codepoints to iterate codepoints
+   8. utf8 encoding, at least to give String a ctor from U32 codepoints
+   9. when writing obj.prop with prop being an extension (or member??) function missing the "get" modifier, the compiler emits 2 diagnostics:
+      one for the missing get attribute, the other for "obj doesn't have a member var prop". The latter one is wrong and superfluous.
+      case in point "abc".codepoints
+   10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
+   11. provide access to argv
+   12. string functions
+       * whitespace, e.g. trim()
+       * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
+         * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
+   14. the error and warning sum reported by the frontend is sometimes higher than the actual number of errors,
+       it probably doesn't consider deduplications
+   15. inference doesn't help with nested generics. E.g. given `var x: ArrayList<ArrayList<String>>`, `set x = ArrayList()`
+       infers the inner type argument to be `Any`, incorrectly
+   16. ByteSource.readText and .readLines helpers
+   17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
+   18. number helpers coerceAtLeast/Most etc
+   19. +=, -= etc operators
+   20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
+   21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though
+   22. compiling aoc26 dd0bf20 on aarch64 ubuntu 24 had LLVM crash
+   23. the termux setup on my tablet is not configured for x64 or aarch64-linux, just for aarch64-android. It CAN cross-compile for both once configured; so why?
+   24. indexing into a mutable array for reading (.getAtIndex) is considered a mutating operation and will trigger the mutation-in-condition warning. It should not.
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
