@@ -55,7 +55,7 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
     protected abstract val functionSymbolNameOverrides: Map<CanonicalElementName.Function, String>
 
     /**
-     * A hook for architecture-specific intrinsics, called after all emerge code has been registered and defined.
+     * A hook for intrinsics that are specific to the architecture or the C library, called after all emerge code has been registered and defined.
      */
     protected open fun registerArchitectureSpecificIntrinsics(llvmContext: EmergeLlvmContext) {}
 

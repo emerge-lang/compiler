@@ -255,6 +255,9 @@ public class Llvm {
     public static native void LLVMSetLinkage(@NotNull LlvmValueRef globalVar, @NotNull LlvmLinkage linkage);
 
     /** see Core.h */
+    public static native void LLVMSetAlignment(@NotNull LlvmValueRef value, @Unsigned int bytes);
+
+    /** see Core.h */
     public static native void LLVMSetThreadLocalMode(@NotNull LlvmValueRef globalVar, @NotNull LlvmThreadLocalMode mode);
 
     /** see Target.h */

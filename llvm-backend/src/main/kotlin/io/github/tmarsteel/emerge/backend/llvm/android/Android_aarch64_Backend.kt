@@ -2,7 +2,10 @@ package io.github.tmarsteel.emerge.backend.llvm.android
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
+import io.github.tmarsteel.emerge.backend.llvm.dsl.s8
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmThreadLocalMode
 import io.github.tmarsteel.emerge.backend.llvm.linux.LinuxBackend
 import io.github.tmarsteel.emerge.backend.llvm.linux.LinuxLinker
 import io.github.tmarsteel.emerge.backend.llvm.linux.UnixPath
@@ -11,7 +14,8 @@ import io.github.tmarsteel.emerge.common.config.DirectoryDeserializer
 import java.nio.file.Path
 
 /**
- * Compiles command line executables for android, against the C library (bionic) and the LLVM libunwind of the NDK.
+ * Compiles command line executables for android, against the C library of android (bionic) and the LLVM
+ * libunwind.
  */
 class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainConfig>() {
     override val targetName = "aarch64-linux-android"
@@ -39,6 +43,15 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
         ) to "__errno",
     )
 
+    /**
+     * Bionic refuses to load an executable whose thread locals have a smaller alignment. The startup code of the NDK
+     * takes care of that from API level 29 on, but termux has the one for 24.
+     */
+    override fun registerArchitectureSpecificIntrinsics(llvmContext: EmergeLlvmContext) {
+        val global = llvmContext.addGlobal(llvmContext.s8(0), LlvmThreadLocalMode.LOCAL_DYNAMIC, "_emerge_tls_alignment")
+        Llvm.LLVMSetAlignment(global.raw, TLS_ALIGNMENT)
+    }
+
     override fun link(
         linker: LinuxLinker,
         toolchainConfig: ToolchainConfig,
@@ -50,21 +63,20 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
             throw CodeGenerationException("Android only runs position independent executables; remove position-independent-executable: false from the project config for $targetName")
         }
 
-        val ndk = AndroidNdk.locate(toolchainConfig.ndkDirectory)
+        val runtimeFiles = AndroidRuntimeFiles.locate(toolchainConfig.ndkDirectory, targetName, "aarch64", API_LEVEL)
         linker.linkObjectFilesToELF(
             listOf(
-                // also aligns the thread local storage the way bionic demands it
-                ndk.getSysrootLibrary(targetName, API_LEVEL, "crtbegin_dynamic.o"),
+                runtimeFiles.crtbeginDynamic,
                 objectFile,
-                ndk.getLibunwind("aarch64"),
-                ndk.getSysrootLibrary(targetName, API_LEVEL, "crtend_android.o"),
+                runtimeFiles.libunwind,
+                runtimeFiles.crtendAndroid,
             ),
             executableFile,
             positionIndependentExecutable = true,
             runtimeDynamicLinker = UnixPath("/system/bin/linker64"),
             asNeededSharedObjects = listOf(
-                ndk.getSysrootLibrary(targetName, API_LEVEL, "libc.so"),
-                ndk.getSysrootLibrary(targetName, API_LEVEL, "libdl.so"),
+                runtimeFiles.libc,
+                runtimeFiles.libdl,
             ),
         )
     }
@@ -83,7 +95,7 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
         override val llvmInstallationDirectory: Path,
 
         /**
-         * Where the android NDK is installed; see [AndroidNdk.locate] for what happens if it is missing. Whether it
+         * Where the android NDK is installed; see [AndroidRuntimeFiles.locate] for what happens if it is missing. Whether it
          * is there is only checked when it is needed, so that it doesn't get in the way of the other targets.
          */
         val ndkDirectory: Path? = null,
@@ -94,5 +106,7 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
          * The lowest API level the executables run on. 30 is the first one with renameat2.
          */
         private const val API_LEVEL = 30
+
+        private const val TLS_ALIGNMENT = 64
     }
 }

@@ -17,18 +17,20 @@ class AndroidNdk(val directory: Path) {
         .firstOrNull { it.resolve("sysroot").isDirectory() }
         ?: throw CodeGenerationException("$directory is not an android NDK: found no toolchains/llvm/prebuilt/<host>/sysroot in it")
 
-    /**
-     * @param triple without the API level, e.g. `aarch64-linux-android`
-     * @param name e.g. `libc.so`
-     */
-    fun getSysrootLibrary(triple: String, apiLevel: Int, name: String): Path {
+    /** @see AndroidRuntimeFiles.locate */
+    fun getRuntimeFiles(triple: String, architecture: String, apiLevel: Int) = AndroidRuntimeFiles(
+        crtbeginDynamic = getSysrootLibrary(triple, apiLevel, "crtbegin_dynamic.o"),
+        crtendAndroid = getSysrootLibrary(triple, apiLevel, "crtend_android.o"),
+        libunwind = getLibunwind(architecture),
+        libc = getSysrootLibrary(triple, apiLevel, "libc.so"),
+        libdl = getSysrootLibrary(triple, apiLevel, "libdl.so"),
+    )
+
+    private fun getSysrootLibrary(triple: String, apiLevel: Int, name: String): Path {
         return prebuiltDirectory.resolve("sysroot/usr/lib/$triple/$apiLevel/$name").requireInNdk()
     }
 
-    /**
-     * @param architecture as clang spells it, e.g. `aarch64`
-     */
-    fun getLibunwind(architecture: String): Path {
+    private fun getLibunwind(architecture: String): Path {
         // the directory has the version of clang in its name; older NDKs have it in lib64
         val candidates = listOf("lib", "lib64")
             .flatMap { prebuiltDirectory.resolve(it).resolve("clang").subdirectories() }
@@ -50,11 +52,12 @@ class AndroidNdk(val directory: Path) {
 
         /**
          * @param configuredDirectory takes precedence over the environment variables that android tools commonly use
+         * @return `null` if neither is set
          */
-        fun locate(configuredDirectory: Path?): AndroidNdk {
+        fun locate(configuredDirectory: Path?): AndroidNdk? {
             val directory = configuredDirectory
                 ?: ENVIRONMENT_VARIABLES.firstNotNullOfOrNull { name -> System.getenv(name)?.takeUnless { it.isBlank() } }?.let(::Path)
-                ?: throw CodeGenerationException("Compiling for android needs the android NDK. Set ndk-directory in the toolchain config or the environment variable ${ENVIRONMENT_VARIABLES.first()} to where it is installed.")
+                ?: return null
 
             return AndroidNdk(directory.toAbsolutePath())
         }
