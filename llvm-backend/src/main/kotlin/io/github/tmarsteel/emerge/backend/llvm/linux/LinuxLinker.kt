@@ -26,6 +26,8 @@ class LinuxLinker(val linkerBinary: Path) {
             "--dynamic-linker=${runtimeDynamicLinker.path}",
             // always explicit, linkers differ in their default
             if (positionIndependentExecutable) "-pie" else "-no-pie",
+            // the index that unwinders find the .eh_frame of a loaded ELF file with
+            "--eh-frame-hdr",
         )
 
         libraryPaths.forEach {
