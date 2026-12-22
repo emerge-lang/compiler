@@ -37,7 +37,9 @@ on:
 #   archive in entirely different ways; each of those jobs covers the hosts of its own operating system.
 # * the supported targets: the machines the compiler compiles *for*, currently linux x (x86_64, aarch64). The C
 #   runtime of every target goes into every host's archive, so that any host can compile for any target.
-#   dist/linux/all/toolchain-config.yml configures one backend per target and has to list the same set.
+#   dist/linux/all/toolchain-config.yml configures one backend per target and has to list the same set. It also
+#   configures android on aarch64, which is not in the matrix: its C runtime comes from the NDK of the user, so there
+#   is nothing to build. The jobs that compile for it get the NDK from .github/actions/android-ndk.
 #
 # Either matrix picks a runner of its own architecture: both the LLVM builds and the C runtime builds are native
 # builds, no cross toolchains involved. None of them fails fast: the point of the matrices is seeing the result for
@@ -449,6 +451,64 @@ jobs:
           path: |
             integration-tests/target/programs
             integration-tests/target/surefire-reports
+  # the emulator needs hardware virtualization, which github only has on its x86_64 runners. The system image
+  # translates arm64 executables, so these are the same binaries that run on an actual device
+  integration-tests-android:
+    name: "integration tests on android"
+    runs-on: "ubuntu-24.04"
+    needs:
+      - linux-distributables
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          ref: "${{ inputs.kotlin-ref || github.sha }}"
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version-file: .java-version
+          distribution: zulu
+          cache: maven
+      - name: get the android NDK
+        uses: ./.github/actions/android-ndk
+      - name: get tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: tarball-x86_64
+          path: ${{ runner.temp }}/tarball
+      - name: unpack toolchain
+        run: |
+          mkdir -p "${{ runner.temp }}/emerge-toolchain"
+          tar --extract --gzip \
+            --directory "${{ runner.temp }}/emerge-toolchain" \
+            --file "${{ runner.temp }}/tarball/$LINUX_TARBALL_X86_64"
+      # see the job integration-tests
+      - name: generate programs
+        run: mvn -B -pl frontend -am test "-Dkotest.filter.specs=*RuntimeSubtypingTests"
+      - name: allow access to hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: run emerge programs
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          # the image for 33 cannot run arm64 executables
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          emulator-options: "-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect"
+          script: mvn -B -pl integration-tests verify "-Demerge.integration-tests.toolchain-dir=${{ runner.temp }}/emerge-toolchain" -Demerge.integration-tests.target=aarch64-linux-android
+      - name: upload compiler output
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-output-android
+          # not the executables, they have parts of the NDK in them
+          path: |
+            integration-tests/target/programs/**/*.ll
+            integration-tests/target/surefire-reports
   bazel-smoke-test-linux:
     name: "bazel smoke test on linux ${{ matrix.host.arch }}"
     runs-on: "ubuntu-24.04${{ matrix.host.runner-suffix }}"
@@ -479,6 +539,8 @@ jobs:
         with:
           java-version-file: .java-version
           distribution: zulu
+      - name: get the android NDK
+        uses: ./.github/actions/android-ndk
       - name: install bazelisk
         uses: bazel-contrib/setup-bazel@0.15.0
       - name: get tarball
@@ -504,9 +566,9 @@ jobs:
         run: |
           set -ex
           mkdir -p "$GITHUB_WORKSPACE/smoke-test-binaries"
-          # both target platforms can share one output directory, so the binaries are told apart by the directory
+          # all target platforms can share one output directory, so the binaries are told apart by the directory
           # the rules name after the target triple
-          for platform_and_triple in linux_x64:x86_64-pc-linux-gnu linux_arm64:aarch64-unknown-linux-gnu
+          for platform_and_triple in linux_x64:x86_64-pc-linux-gnu linux_arm64:aarch64-unknown-linux-gnu android_arm64:aarch64-linux-android
           do
             platform="${platform_and_triple%%:*}"
             triple="${platform_and_triple##*:}"
@@ -521,6 +583,7 @@ jobs:
           cd "$GITHUB_WORKSPACE/smoke-test-binaries"
           file linux_x64 | grep -q 'ELF 64-bit LSB .*x86-64'
           file linux_arm64 | grep -q 'ELF 64-bit LSB .*ARM aarch64'
+          file android_arm64 | grep -q 'ELF 64-bit LSB .*ARM aarch64.*/system/bin/linker64'
           # only the binary for this hosts own architecture can run here
           chmod +x "${{ matrix.host.native-platform }}"
           "./${{ matrix.host.native-platform }}" | tee output.txt
@@ -637,6 +700,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: "${{ inputs.kotlin-ref || github.sha }}"
+      - name: get the android NDK
+        uses: ./.github/actions/android-ndk
       - name: install bazelisk
         uses: bazel-contrib/setup-bazel@0.15.0
       - name: get the toolchain archive
@@ -669,24 +734,25 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -Type Directory -Force -Path "$Env:GITHUB_WORKSPACE/smoke-test-binaries"
-          # both target platforms can share one output directory, so the binaries are told apart by the directory
+          # all target platforms can share one output directory, so the binaries are told apart by the directory
           # the rules name after the target triple
           foreach ($target in @(
             @{ platform = 'linux_x64'; triple = 'x86_64-pc-linux-gnu' },
-            @{ platform = 'linux_arm64'; triple = 'aarch64-unknown-linux-gnu' }
+            @{ platform = 'linux_arm64'; triple = 'aarch64-unknown-linux-gnu' },
+            @{ platform = 'android_arm64'; triple = 'aarch64-linux-android' }
           )) {
             bazelisk build //:hello "--platforms=//:$($target.platform)" --override_module=rules_emerge=../rules_emerge
             Copy-Item -Path "bazel-bin/$($target.triple)/runnable" `
               -Destination "$Env:GITHUB_WORKSPACE/smoke-test-binaries/$($target.platform)"
           }
-      # the compiler only ever builds for linux, so nothing built here can run on this host; what the ELF header
+      # the compiler only builds for linux and android, so nothing built here can run on this host; what the ELF header
       # says about the architecture is all this job can check
       - name: check what was built
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           # offset 18 of an ELF header is e_machine: 0x3E is x86-64, 0xB7 is aarch64
-          $expected = @{ 'linux_x64' = 0x3E; 'linux_arm64' = 0xB7 }
+          $expected = @{ 'linux_x64' = 0x3E; 'linux_arm64' = 0xB7; 'android_arm64' = 0xB7 }
           foreach ($platform in $expected.Keys) {
             $header = [System.IO.File]::ReadAllBytes("$Env:GITHUB_WORKSPACE/smoke-test-binaries/$platform")[0..19]
             if ($header[0] -ne 0x7F -or $header[1] -ne 0x45) {

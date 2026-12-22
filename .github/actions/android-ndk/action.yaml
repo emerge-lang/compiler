@@ -1,0 +1,52 @@
+name: "android NDK"
+description: >
+  Gets the files of the android NDK that emerge programs are linked with, and points ANDROID_NDK_HOME at them. Works on
+  every host: these files are for the target, and the NDK has the same ones for all hosts. They must not end up in an
+  artifact, because the distributables leave it to the users to get the NDK.
+inputs:
+  version:
+    description: "the release name of the NDK"
+    default: "r28c"
+  sha256:
+    description: "checksum of the archive for linux of that version"
+    default: "dfb20d396df28ca02a8c708314b814a4d961dc9074f9a161932746f815aa552f"
+runs:
+  using: composite
+  steps:
+    - id: locate
+      shell: bash
+      run: |
+        directory="$RUNNER_TEMP/android-ndk"
+        # git bash has its own notation for paths, which neither the cache action nor the compiler understand
+        if command -v cygpath > /dev/null; then directory="$(cygpath --mixed "$directory")"; fi
+        echo "directory=$directory" >> "$GITHUB_OUTPUT"
+        echo "ANDROID_NDK_HOME=$directory/android-ndk-${{ inputs.version }}" >> "$GITHUB_ENV"
+    - id: cache-android-ndk
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.locate.outputs.directory }}
+        key: android-ndk-${{ inputs.version }}-${{ inputs.sha256 }}-${{ runner.os }}
+    - name: download the NDK
+      if: steps.cache-android-ndk.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -e
+        archive="$RUNNER_TEMP/android-ndk.zip"
+        curl --fail --silent --show-error --retry 3 --output "$archive" \
+          "https://dl.google.com/android/repository/android-ndk-${{ inputs.version }}-linux.zip"
+        echo "${{ inputs.sha256 }} *$archive" | sha256sum --check
+        prebuilt="android-ndk-${{ inputs.version }}/toolchains/llvm/prebuilt/linux-x86_64"
+        files=(
+          "$prebuilt/sysroot/usr/lib/aarch64-linux-android/30/*"
+          "$prebuilt/lib/clang/*/lib/linux/aarch64/libunwind.a"
+        )
+        destination="${{ steps.locate.outputs.directory }}"
+        mkdir -p "$destination"
+        if [ "$RUNNER_OS" = "Windows" ]
+        then
+          # git bash has no unzip on the runners, but the tar of windows can read zip files
+          "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$archive" -C "$destination" "${files[@]}"
+        else
+          unzip -q "$archive" "${files[@]}" -d "$destination"
+        fi
+        rm "$archive"
