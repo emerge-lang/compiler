@@ -5,8 +5,10 @@ import emerge.std.Printable
 import emerge.std.io.PrintStream
 import emerge.core.hash.{Hashable, HashState}
 
-class S8Box : Hashable & Printable & Copyable {
+class S8Box : Hashable & Equatable<S8> & Printable & Copyable {
     value: S8 = init
+
+    export override nothrow operator fn equals(self, borrow other: S8) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -25,8 +27,10 @@ token class ArrayBox {
     ref value: Array<out Any?> = init
 }
 
-class U8Box : Hashable & Printable & Copyable {
+class U8Box : Hashable & Equatable<U8> & Printable & Copyable {
     value: U8 = init
+
+    export override nothrow operator fn equals(self, borrow other: U8) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -39,8 +43,10 @@ class U8Box : Hashable & Printable & Copyable {
     export override fn copy(self) -> U8Box = identityCopy(self)
 }
 
-class S16Box : Hashable & Printable & Copyable {
+class S16Box : Hashable & Equatable<S16> & Printable & Copyable {
     value: S16 = init
+
+    export override nothrow operator fn equals(self, borrow other: S16) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -53,8 +59,10 @@ class S16Box : Hashable & Printable & Copyable {
     export override fn copy(self) -> S16Box = identityCopy(self)
 }
 
-class U16Box : Hashable & Printable & Copyable {
+class U16Box : Hashable & Equatable<U16> & Printable & Copyable {
     value: U16 = init
+
+    export override nothrow operator fn equals(self, borrow other: U16) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -67,8 +75,10 @@ class U16Box : Hashable & Printable & Copyable {
     export override fn copy(self) -> U16Box = identityCopy(self)
 }
 
-class S32Box : Hashable & Printable & Copyable {
+class S32Box : Hashable & Equatable<S32> & Printable & Copyable {
     value: S32 = init
+
+    export override nothrow operator fn equals(self, borrow other: S32) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -81,8 +91,10 @@ class S32Box : Hashable & Printable & Copyable {
     export override fn copy(self) -> S32Box = identityCopy(self)
 }
 
-class U32Box : Hashable & Printable & Copyable {
+class U32Box : Hashable & Equatable<U32> & Printable & Copyable {
     value: U32 = init
+
+    export override nothrow operator fn equals(self, borrow other: U32) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -95,8 +107,10 @@ class U32Box : Hashable & Printable & Copyable {
     export override fn copy(self) -> U32Box = identityCopy(self)
 }
 
-class S64Box : Hashable & Printable & Copyable {
+class S64Box : Hashable & Equatable<S64> & Printable & Copyable {
     value: S64 = init
+
+    export override nothrow operator fn equals(self, borrow other: S64) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -109,8 +123,10 @@ class S64Box : Hashable & Printable & Copyable {
     export override fn copy(self) -> S64Box = identityCopy(self)
 }
 
-class U64Box : Hashable & Printable & Copyable {
+class U64Box : Hashable & Equatable<U64> & Printable & Copyable {
     value: U64 = init
+
+    export override nothrow operator fn equals(self, borrow other: U64) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -131,8 +147,10 @@ class F64Box {
     value: F64 = init
 }
 
-class SWordBox : Hashable & Printable & Copyable {
+class SWordBox : Hashable & Equatable<SWord> & Printable & Copyable {
     value: SWord = init
+
+    export override nothrow operator fn equals(self, borrow other: SWord) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -145,8 +163,10 @@ class SWordBox : Hashable & Printable & Copyable {
     export override fn copy(self) -> SWordBox = identityCopy(self)
 }
 
-class UWordBox : Hashable & Printable & Copyable {
+class UWordBox : Hashable & Equatable<UWord> & Printable & Copyable {
     value: UWord = init
+
+    export override nothrow operator fn equals(self, borrow other: UWord) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)
@@ -159,8 +179,10 @@ class UWordBox : Hashable & Printable & Copyable {
     export override fn copy(self) -> UWordBox = identityCopy(self)
 }
 
-class BoolBox : Hashable & Printable & Copyable {
+class BoolBox : Hashable & Equatable<Bool> & Printable & Copyable {
     value: Bool = init
+
+    export override nothrow operator fn equals(self, borrow other: Bool) -> Bool = self.value.equals(other)
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         self.value.hashInto(state)

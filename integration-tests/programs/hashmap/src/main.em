@@ -98,6 +98,32 @@ fn exerciseIteration(stdout: mut PrintStream) {
     stdout.println(bothEndsSum.toString())
 }
 
+fn sameAs<T : Equatable<in T>>(a: T, b: T) -> Bool = a.equals(b)
+
+fn exerciseNumericKeys(stdout: mut PrintStream) {
+    var squares = HashMap::<U32, U64>(PolynomialRollingHash.default())
+    var i: U32 = 0
+    while i < 100 {
+        set squares[i] = i.toU64() * i.toU64()
+        set i = i + 1
+    }
+    set squares[7 as U32] = 1 as U64
+    stdout.println(squares.size.toString())
+    stdout.println(squares[7 as U32]?.toString() ?: "<empty>")
+    stdout.println(squares[99 as U32]?.toString() ?: "<empty>")
+    stdout.println(squares[100 as U32]?.toString() ?: "<empty>")
+    stdout.println(squares.contains(12 as U32).toString())
+    squares.remove(12 as U32)
+    stdout.println(squares.contains(12 as U32).toString())
+
+    stdout.println(sameAs::<S8>(-3, -3).toString())
+    stdout.println(sameAs::<S8>(-3, 3).toString())
+    stdout.println(sameAs::<U64>(5000000000, 5000000000).toString())
+    stdout.println(sameAs::<U64>(5000000000, 705032704).toString())
+    stdout.println(sameAs(true, true).toString())
+    stdout.println(sameAs(true, false).toString())
+}
+
 fn main(world: mut World) {
     stdout = StandardOut.take(world)!!
 
@@ -135,4 +161,5 @@ fn main(world: mut World) {
     }
 
     exerciseIteration(stdout)
+    exerciseNumericKeys(stdout)
 }

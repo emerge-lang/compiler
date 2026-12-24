@@ -280,7 +280,7 @@ class ResolvedTypeReferenceTest : FreeSpec() { init {
             }
 
             "A<S32> closestCommonSupertypeWith B<U32> is S<out const Printable>" {
-                swCtx.parseType("A<S32>").closestCommonSupertypeWith(swCtx.parseType("B<U32>")) shouldBe swCtx.parseType("S<out const Copyable & Hashable & Printable>")
+                swCtx.parseType("A<S32>").closestCommonSupertypeWith(swCtx.parseType("B<U32>")) shouldBe swCtx.parseType("S<out const Copyable & Equatable<out read Any?> & Hashable & Printable>")
             }
 
             "A<in Any> closestCommonSupertypeWith B<in S32> is S<in S32>" {

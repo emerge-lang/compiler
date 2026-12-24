@@ -361,13 +361,27 @@ class RootResolvedTypeReference private constructor(
                     // two values that are no tokens have that in common
                     commonSuperBaseTypes = listOf(context.swCtx.nonToken)
                 }
-                // several base types if the two have more than one supertype in common, e.g. two classes that both
-                // implement the unrelated interfaces I and J have I & J in common
-                BoundIntersectionTypeReference.ofComponents(
-                    context,
-                    null,
-                    commonSuperBaseTypes.map { commonSupertypeWithBase(other, it) },
-                )
+                /*
+                the common supertype can be defined in terms of itself: for `A : Equatable<A>` and `B : Equatable<B>`, it
+                is `Equatable<out _the common supertype of A and B_>`, and so on. There is no finite notation for
+                that, so nothing more specific than the top type is known about the inner one.
+                 */
+                val pair = setOf(this, other)
+                val inProgress = commonSupertypesInProgress.get()
+                if (!inProgress.add(pair)) {
+                    return context.swCtx.getTopType(span ?: Span.UNKNOWN)
+                }
+                try {
+                    // several base types if the two have more than one supertype in common, e.g. two classes that both
+                    // implement the unrelated interfaces I and J have I & J in common
+                    BoundIntersectionTypeReference.ofComponents(
+                        context,
+                        null,
+                        commonSuperBaseTypes.map { commonSupertypeWithBase(other, it) },
+                    )
+                } finally {
+                    inProgress.remove(pair)
+                }
             }
             is GenericTypeReference,
             is ErroneousType,
@@ -653,6 +667,7 @@ class RootResolvedTypeReference private constructor(
 
     private companion object {
         val goalsInProgress: ThreadLocal<MutableSet<Triple<RootResolvedTypeReference, RootResolvedTypeReference, Any>>> = ThreadLocal.withInitial { HashSet() }
+        val commonSupertypesInProgress: ThreadLocal<MutableSet<Set<RootResolvedTypeReference>>> = ThreadLocal.withInitial { HashSet() }
     }
 }
 

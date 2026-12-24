@@ -1,7 +1,6 @@
 This file describes the Items that are next on the TODO list. **This list is NOT EXHAUSTIVE!**
 
 0. findings from alpha testing, to be implemented
-   1. hashMap<U32, *> reports U32 is not a subtype of Equatable
    4. get the wording re. platform straight. Sometimes called backend, sometimes target, ...
    5. the file structure of the project config yaml is nonsensical from a user perspective. It needs
       1. build profiles instead of targets so users can configure debug vs release builds
