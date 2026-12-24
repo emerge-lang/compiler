@@ -16,7 +16,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
          * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
    15. inference doesn't help with nested generics. E.g. given `var x: ArrayList<ArrayList<String>>`, `set x = ArrayList()`
        infers the inner type argument to be `Any`, incorrectly
-   16. ByteSource.readText and .readLines helpers
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
    19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
