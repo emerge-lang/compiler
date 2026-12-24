@@ -182,8 +182,8 @@ class InterfaceErrors : FreeSpec({
 
         "a type itself as type argument of its supertype is fine" {
             validateModule("""
-                interface Comparable<T> {}
-                interface Node<T> : Comparable<Node<T>> {}
+                interface Ordered<T> {}
+                interface Node<T> : Ordered<Node<T>> {}
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
         }

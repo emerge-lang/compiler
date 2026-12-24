@@ -18,7 +18,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        infers the inner type argument to be `Any`, incorrectly
    16. ByteSource.readText and .readLines helpers
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
-   18. number helpers coerceAtLeast/Most etc
    19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though

@@ -30,7 +30,7 @@ export class F64 : const Any {
     private nothrow constructor {}
 }
 
-export class S8 : const Any & Printable & Hashable & Equatable<S8> & Copyable {
+export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<S8> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S8
@@ -56,7 +56,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Copyable {
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: S8) -> S8
     export intrinsic nothrow operator fn `xor`(self, borrow other: S8) -> S8
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: S8) -> S8
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: S8) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S8) -> Bool
 
     export nothrow fn abs(self) = if self < 0 -self else self.copy()
@@ -112,7 +112,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Copyable {
     }
 }
 
-export class U8 : const Any & Printable & Hashable & Equatable<U8> & Copyable {
+export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<U8> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U8
@@ -136,7 +136,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Copyable {
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: U8) -> U8
     export intrinsic nothrow operator fn `xor`(self, borrow other: U8) -> U8
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: U8) -> S8
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: U8) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U8) -> Bool
 
     export intrinsic nothrow fn asS8(self) -> S8
@@ -182,7 +182,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Copyable {
     }
 }
 
-export class S16 : const Any & Printable & Hashable & Equatable<S16> & Copyable {
+export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparable<S16> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S16
@@ -208,7 +208,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Copyable 
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: S16) -> S16
     export intrinsic nothrow operator fn `xor`(self, borrow other: S16) -> S16
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: S16) -> S16
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: S16) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S16) -> Bool
 
     export nothrow fn abs(self) = if self < 0 -self else self.copy()
@@ -263,7 +263,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Copyable 
     }
 }
 
-export class U16 : const Any & Printable & Hashable & Equatable<U16> & Copyable {
+export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparable<U16> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U16
@@ -287,7 +287,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Copyable 
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: U16) -> U16
     export intrinsic nothrow operator fn `xor`(self, borrow other: U16) -> U16
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: U16) -> S16
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: U16) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U16) -> Bool
 
     export intrinsic nothrow fn asS16(self) -> S16
@@ -332,7 +332,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Copyable 
     }
 }
 
-export class S32 : const Any & Printable & Hashable & Equatable<S32> & Copyable {
+export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparable<S32> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S32
@@ -358,7 +358,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Copyable 
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: S32) -> S32
     export intrinsic nothrow operator fn `xor`(self, borrow other: S32) -> S32
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: S32) -> S32
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: S32) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S32) -> Bool
 
     export nothrow fn abs(self) = if self < 0 -self else self.copy()
@@ -412,7 +412,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Copyable 
     }
 }
 
-export class U32 : const Any & Printable & Hashable & Equatable<U32> & Copyable {
+export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparable<U32> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U32
@@ -436,7 +436,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Copyable 
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: U32) -> U32
     export intrinsic nothrow operator fn `xor`(self, borrow other: U32) -> U32
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: U32) -> S32
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: U32) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U32) -> Bool
 
     export intrinsic nothrow fn asS32(self) -> S32
@@ -487,7 +487,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Copyable 
     }
 }
 
-export class S64 : const Any & Printable & Hashable & Equatable<S64> & Copyable {
+export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparable<S64> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S64
@@ -513,7 +513,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Copyable 
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: S64) -> S64
     export intrinsic nothrow operator fn `xor`(self, borrow other: S64) -> S64
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: S64) -> S64
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: S64) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S64) -> Bool
 
     export nothrow fn abs(self) = if self < 0 -self else self.copy()
@@ -571,7 +571,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Copyable 
     }
 }
 
-export class U64 : const Any & Printable & Hashable & Equatable<U64> & Copyable {
+export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparable<U64> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U64
@@ -595,7 +595,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Copyable 
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: U64) -> U64
     export intrinsic nothrow operator fn `xor`(self, borrow other: U64) -> U64
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: U64) -> S64
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: U64) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U64) -> Bool
 
     export intrinsic nothrow fn asS64(self) -> S64
@@ -676,7 +676,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Copyable 
     }
 }
 
-export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Copyable {
+export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Comparable<SWord> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> SWord
@@ -702,7 +702,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Copya
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: SWord) -> SWord
     export intrinsic nothrow operator fn `xor`(self, borrow other: SWord) -> SWord
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: SWord) -> SWord
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: SWord) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: SWord) -> Bool
 
     export intrinsic nothrow fn asUWord(self) -> UWord
@@ -742,7 +742,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Copya
     export intrinsic fn fromString(borrow string: String, base: UWord) -> SWord
 }
 
-export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Copyable {
+export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Comparable<UWord> & Copyable {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> UWord
@@ -766,7 +766,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Copya
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: UWord) -> UWord
     export intrinsic nothrow operator fn `xor`(self, borrow other: UWord) -> UWord
 
-    export intrinsic nothrow operator fn compareTo(self, borrow other: UWord) -> SWord
+    export override intrinsic nothrow operator fn compareTo(self, borrow other: UWord) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: UWord) -> Bool
 
     export intrinsic nothrow fn asSWord(self) -> SWord

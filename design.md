@@ -678,6 +678,9 @@ overloads the operator. Dispatch is the same as if the function was invoked dire
 |`a[i]`        |`getAtIndex`      |`a.getAtIndex(i)`                |
 |`set a[i] = b`|`setAtIndex`      |`a.setAtIndex(i, b)`             |
 
+Declaring `compareTo` for `Comparable<T>` makes a type usable with everything that works on ordered values, e.g.
+`a.coerceAtLeast(b)` and `a.coerceIn(b..=c)`.
+
 These operators are built into the language and cannot be overloaded, because the type checker relies on what they
 do: `and`, `or` (see above), `?:`, `?.`, `!!`, `is`, `as`, `as?`.
 

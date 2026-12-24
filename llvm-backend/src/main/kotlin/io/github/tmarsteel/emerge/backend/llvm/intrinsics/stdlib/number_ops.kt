@@ -507,22 +507,20 @@ private val divideBy_u64 = buildUnsignedDivisionWithZeroCheck("U64", LlvmU64Type
 private val divideBy_sWord = buildSignedDivisionWithZeroCheck("SWord", EmergeSWordType)
 private val divideBy_uWord = buildUnsignedDivisionWithZeroCheck("UWord", EmergeUWordType)
 
-private fun <T : LlvmIntegerType> buildSignedCompareFn(
-    emergeSignedTypeSimpleName: String,
-    llvmType: T,
-) : KotlinLlvmFunction<EmergeLlvmContext, T> {
-    assert(llvmType.isSigned)
-
-    val llvmSaturateSubIntrinsic = LlvmIntrinsic<T>(
-        "llvm.ssub.sat.*",
-        listOf(llvmType),
+/**
+ * LLVM folds comparing the result to 0 into a single `icmp` of the operands, for signed and for unsigned types.
+ */
+private fun buildCompareFn(emergeTypeSimpleName: String, llvmType: LlvmIntegerType): KotlinLlvmFunction<EmergeLlvmContext, LlvmS8Type> {
+    val threeWayCompareIntrinsic = LlvmIntrinsic(
+        if (llvmType.isSigned) "llvm.scmp.*" else "llvm.ucmp.*",
+        listOf(LlvmS8Type, llvmType),
         listOf(llvmType, llvmType),
-        llvmType,
+        LlvmS8Type,
     )
 
     return KotlinLlvmFunction.define(
-        "emerge.core.${emergeSignedTypeSimpleName}::compareTo",
-        llvmType,
+        "emerge.core.${emergeTypeSimpleName}::compareTo",
+        LlvmS8Type,
     ) {
         instructionAliasAttributes()
 
@@ -531,60 +529,22 @@ private fun <T : LlvmIntegerType> buildSignedCompareFn(
 
         body {
             ret(
-                call(llvmSaturateSubIntrinsic, listOf(lhs, rhs))
+                call(threeWayCompareIntrinsic, listOf(lhs, rhs))
             )
         }
     }
 }
 
-private fun <R : LlvmIntegerType> buildUnsignedCompareFn(
-    emergeUnsignedTypeSimpleName: String,
-    subjectLlvmType: LlvmIntegerType,
-    signedReturnType: R,
-    constantFactory: EmergeLlvmContext.(Long) -> LlvmValue<R>,
-) : KotlinLlvmFunction<EmergeLlvmContext, R> {
-    assert(!subjectLlvmType.isSigned)
-    assert(signedReturnType.isSigned)
-
-    return KotlinLlvmFunction.define(
-        "emerge.core.${emergeUnsignedTypeSimpleName}::compareTo",
-        signedReturnType,
-    ) {
-        instructionAliasAttributes()
-
-        val lhs by param(subjectLlvmType)
-        val rhs by param(subjectLlvmType)
-
-        body {
-            assert(signedReturnType.getNBitsInContext(context) == subjectLlvmType.getNBitsInContext(context))
-
-            conditionalBranch(
-                condition = icmp(lhs, LlvmIntPredicate.EQUAL, rhs),
-                ifTrue = {
-                    ret(context.constantFactory(0))
-                }
-            )
-            conditionalBranch(
-                condition = icmp(lhs, LlvmIntPredicate.UNSIGNED_GREATER_THAN, rhs),
-                ifTrue = {
-                    ret(context.constantFactory(1))
-                }
-            )
-            ret(context.constantFactory(-1))
-        }
-    }
-}
-
-private val compareTo_s8 = buildSignedCompareFn("S8", LlvmS8Type)
-private val compareTo_u8 = buildUnsignedCompareFn("U8", LlvmU8Type, LlvmS8Type) { s8(it.toByte()) }
-private val compareTo_s16 = buildSignedCompareFn("S16", LlvmS16Type)
-private val compareTo_u16 = buildUnsignedCompareFn("U16", LlvmU16Type, LlvmS16Type) { s16(it.toShort()) }
-private val compareTo_s32 = buildSignedCompareFn("S32", LlvmS32Type)
-private val compareTo_u32 = buildUnsignedCompareFn("U32", LlvmU32Type, LlvmS32Type) { s32(it.toInt()) }
-private val compareTo_s64 = buildSignedCompareFn("S64", LlvmS64Type)
-private val compareTo_u64 = buildUnsignedCompareFn("U64", LlvmU64Type, LlvmS64Type) { s64(it) }
-private val compareTo_sWord = buildSignedCompareFn("SWord", EmergeSWordType)
-private val compareTo_uWord = buildUnsignedCompareFn("UWord", EmergeUWordType, EmergeSWordType) { sWord(it) }
+private val compareTo_s8 = buildCompareFn("S8", LlvmS8Type)
+private val compareTo_u8 = buildCompareFn("U8", LlvmU8Type)
+private val compareTo_s16 = buildCompareFn("S16", LlvmS16Type)
+private val compareTo_u16 = buildCompareFn("U16", LlvmU16Type)
+private val compareTo_s32 = buildCompareFn("S32", LlvmS32Type)
+private val compareTo_u32 = buildCompareFn("U32", LlvmU32Type)
+private val compareTo_s64 = buildCompareFn("S64", LlvmS64Type)
+private val compareTo_u64 = buildCompareFn("U64", LlvmU64Type)
+private val compareTo_sWord = buildCompareFn("SWord", EmergeSWordType)
+private val compareTo_uWord = buildCompareFn("UWord", EmergeUWordType)
 
 private fun buildEqualsFn(emergeTypeSimpleName: String, llvmType: LlvmIntegerType) = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmBooleanType>(
     "emerge.core.${emergeTypeSimpleName}::equals",

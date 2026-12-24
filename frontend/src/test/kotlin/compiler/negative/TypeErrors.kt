@@ -867,12 +867,12 @@ class TypeErrors : FreeSpec({
 
             "of a parameter that is bounded by itself" {
                 validateModule("""
-                    interface Comparable<T> {}
-                    class Max<T : Comparable<T>> {
+                    interface Ordered<T> {}
+                    class Max<T : Ordered<T>> {
                         v: T = init
                     }
-                    class Version : Comparable<Version> {}
-                    fn test(m: Max<Version>) -> Comparable<*> {
+                    class Version : Ordered<Version> {}
+                    fn test(m: Max<Version>) -> Ordered<*> {
                         any: Max<*> = m
                         return any.v
                     }
