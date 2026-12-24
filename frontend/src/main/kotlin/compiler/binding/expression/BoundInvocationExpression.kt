@@ -272,6 +272,7 @@ class BoundInvocationExpression(
                         parameter.ownershipAtDeclarationTime,
                         isInvocationArgument = true,
                         capturesIntoIsolatedGraph = resultMustBeIsolated && !isReferred,
+                        modifiesOnlyThroughResultOf = this.takeIf { parameter.typeAtDeclarationTime?.mutability?.isMutable == false },
                     )
                 }
             notIsolatedArgument = plainUsages.firstOrNull { (argument, usage) -> usage.capturesIntoIsolatedGraph && !isIsolatedValue(argument, usage) }?.first
@@ -704,6 +705,9 @@ class BoundInvocationExpression(
         // inside the function implementation.
         evaluationResultUsage = valueUsage
     }
+
+    /** whether the value returned from the function is modified by the code using it, see [ValueUsage.modifiesValue] */
+    val isResultModified: Boolean get() = evaluationResultUsage?.modifiesValue == true
 
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {

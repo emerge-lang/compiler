@@ -339,6 +339,75 @@ class ConditionErrors : FreeSpec({
         }
     }
 
+    "reading through a function that passes on the mutability" - {
+        val declarations = """
+            class Foo {
+                var x: S32 = 0
+            }
+            class Bar {
+                foo: own _ = Foo()
+                fn same<^m>(capture self: ^m _) -> ^m Bar = self
+                fn getFoo<^m>(self: ^m _) -> ^m Foo = self.foo
+                get fn gotten<^m>(self: ^m _) -> ^m Foo = self.foo
+            }
+            intrinsic fn modify(borrow f: mut Foo) -> Bool
+            intrinsic fn modifyAll(borrow a: mut Array<mut Foo>) -> Bool
+        """.trimIndent()
+
+        listOf(
+            "member function" to "obj.getFoo().x > 1",
+            "getter" to "obj.gotten.x > 1",
+            "type parameter" to "array[0..<1].size > 1",
+            "nested" to "obj.same().getFoo().x > 1",
+        ).forEach { (name, condition) ->
+            "$name, only read from" {
+                validateModule("""
+                    $declarations
+                    fn test(capture array: mut Array<mut Foo>) {
+                        obj: mut _ = Bar()
+                        if $condition {
+                        }
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+        }
+
+        listOf(
+            "member function" to "modify(obj.getFoo())",
+            "getter" to "modify(obj.gotten)",
+            "type parameter" to "modifyAll(array[0..<1])",
+            "nested" to "modify(obj.same().getFoo())",
+        ).forEach { (name, condition) ->
+            "$name, result is modified" {
+                validateModule("""
+                    $declarations
+                    fn test(capture array: mut Array<mut Foo>) {
+                        obj: mut _ = Bar()
+                        if $condition {
+                        }
+                    }
+                """.trimIndent())
+                    .shouldFind<MutationInConditionDiagnostic>()
+            }
+        }
+
+        "elements of collections" {
+            validateModule("""
+                import emerge.std.collections.ArrayList
+
+                $declarations
+                fn test(borrow array: mut Array<mut Foo>, borrow list: mut ArrayList<mut Foo>) {
+                    if array[0].x > 1 {
+                    }
+                    if list[0].x > 1 {
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+    }
+
     "suppressing mutation in condition" - {
         val declarations = """
             import emerge.core.annotations.*

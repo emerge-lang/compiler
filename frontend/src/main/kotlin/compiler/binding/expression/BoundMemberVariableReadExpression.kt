@@ -240,6 +240,7 @@ class BoundMemberVariableReadExpression(
 
         if (physicalMember == null) {
             // the receiver is used as the argument to the getter, see semanticAnalysisPhase2
+            getterInvocation.setEvaluationResultUsage(valueUsage)
             return
         }
 
@@ -263,7 +264,8 @@ class BoundMemberVariableReadExpression(
 
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         seanHelper.phase3(diagnosis, runIfErrorsPreviously = false) {
-            resultUsage?.let { usage ->
+            // the getter invocation checks this by itself
+            resultUsage?.takeIf { physicalMember != null }?.let { usage ->
                 val borrowedFrom = borrowsFrom
                 if (escapesOwnObjectGraph(borrowedFrom, usage)) {
                     diagnosis.add(OwnDerivedValueCapturedDiagnostic(describeOwnObjectGraph(borrowedFrom), declaration.span))

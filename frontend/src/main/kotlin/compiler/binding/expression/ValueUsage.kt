@@ -76,6 +76,11 @@ interface ValueUsage {
     val freezes: Boolean get() = createsReference && usedWithMutabilityForAliasing == TypeMutability.IMMUTABLE
 
     /**
+     * Whether the using side may modify the value, as opposed to only passing on a `mut` reference to it.
+     */
+    val modifiesValue: Boolean get() = usedWithMutability.isMutable
+
+    /**
      * Whether the value leaves the function that is being executed: then a part of an `own` object graph local to
      * that function may be captured, as the graph ends with the function; see [escapesOwnObjectGraph].
      */
@@ -118,8 +123,15 @@ data class CreateReferenceValueUsage(
     override val usageOwnership: VariableOwnership,
     override val isInvocationArgument: Boolean = false,
     override val capturesIntoIsolatedGraph: Boolean = false,
+    /**
+     * Set if the value is an argument to this invocation and the invoked function doesn't declare the parameter as `mut`.
+     * [usedAsType] can still be `mut`, for a parameter like `^m Foo` or `T`; but the function cannot modify the value
+     * by itself then, only the code using the result of the invocation can.
+     */
+    val modifiesOnlyThroughResultOf: BoundInvocationExpression? = null,
 ) : ValueUsage {
     override val span = referenceCreatedAt
+    override val modifiesValue get() = super.modifiesValue && modifiesOnlyThroughResultOf?.isResultModified != false
 
     override fun mapType(mapper: (BoundTypeReference) -> BoundTypeReference): ValueUsage {
         if (usedAsType == null) {
@@ -225,6 +237,7 @@ data class DeriveFromAndThenValueUsage(
 ) : ValueUsage {
     override val span: Span = andThenUsage.span
     override val isInvocationArgument get() = andThenUsage.isInvocationArgument
+    override val modifiesValue get() = super.modifiesValue && andThenUsage.modifiesValue
 
     // a member variable read from the value is only const if the member variable is; the value itself isn't frozen
     override val freezes get() = false
