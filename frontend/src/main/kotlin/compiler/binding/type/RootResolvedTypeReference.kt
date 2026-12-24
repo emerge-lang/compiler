@@ -416,6 +416,40 @@ class RootResolvedTypeReference private constructor(
         )
     }
 
+    /** unifies the [arguments] with those that [assigneeType] has for [baseType]; it must be a subtype of [baseType] */
+    private fun unifyArguments(assigneeType: RootResolvedTypeReference, assignmentLocation: Span, carry: TypeUnification): TypeUnification {
+        val selfArgs = this.arguments ?: emptyList()
+        val assigneeArgs = assigneeType.getInstantiatedSupertype(this.baseType).arguments ?: emptyList()
+        return selfArgs
+            .zip(assigneeArgs)
+            .fold(carry) { innerCarry, (targetArg, sourceArg) ->
+                targetArg.unify(sourceArg, assignmentLocation, innerCarry)
+            }
+    }
+
+    /**
+     * For diagnostics about [assigneeType] not being assignable because of its mutability: the type variables in the
+     * [arguments] are not bound yet at that point, and mean nothing to the user.
+     * @return `this`, with the type variables replaced by what they are in [assigneeType]; `this` if that isn't possible.
+     */
+    private fun instantiateVariablesFrom(assigneeType: RootResolvedTypeReference, assignmentLocation: Span, carry: TypeUnification): BoundTypeReference {
+        if (!mentionsTypeVariables || assigneeType.isNonNullableNothing) {
+            return this
+        }
+
+        val goal = Triple(this, assigneeType, carry.stateOfVariables)
+        val inProgress = goalsInProgress.get()
+        if (!inProgress.add(goal)) {
+            return this
+        }
+        try {
+            val afterArguments = unifyArguments(assigneeType, assignmentLocation, carry)
+            return if (afterArguments.getErrorsNotIn(carry).any()) this else instantiateFreeVariables(afterArguments)
+        } finally {
+            inProgress.remove(goal)
+        }
+    }
+
     override fun unify(assigneeType: BoundTypeReference, assignmentLocation: Span, carry: TypeUnification): TypeUnification {
         when (assigneeType) {
             is RootResolvedTypeReference -> {
@@ -449,7 +483,7 @@ class RootResolvedTypeReference private constructor(
                     }
                 } else if (!(assigneeType.assignmentMutability isAssignableTo this.assignmentMutability)) {
                     return carry.plusDiagnostic(
-                        ValueNotAssignableDiagnostic(this, assigneeType, "cannot assign a ${assigneeType.mutability} value to a ${this.mutability} reference", assignmentLocation)
+                        ValueNotAssignableDiagnostic(instantiateVariablesFrom(assigneeType, assignmentLocation, carry), assigneeType, "cannot assign a ${assigneeType.mutability} value to a ${this.mutability} reference", assignmentLocation)
                     )
                 }
 
@@ -472,14 +506,7 @@ class RootResolvedTypeReference private constructor(
                     return carry.plusDiagnostic(CyclicSubtypeCheckDiagnostic(this, assigneeType, assignmentLocation))
                 }
                 try {
-                    val normalizedAssignee = assigneeType.getInstantiatedSupertype(this.baseType)
-                    val selfArgs = this.arguments ?: emptyList()
-                    val assigneeArgs = normalizedAssignee.arguments ?: emptyList()
-                    val afterArguments = selfArgs
-                        .zip(assigneeArgs)
-                        .fold(carry) { innerCarry, (targetArg, sourceArg) ->
-                            targetArg.unify(sourceArg, assignmentLocation, innerCarry)
-                        }
+                    val afterArguments = unifyArguments(assigneeType, assignmentLocation, carry)
                     if (afterArguments.getErrorsNotIn(carry).any()) {
                         return afterArguments
                     }

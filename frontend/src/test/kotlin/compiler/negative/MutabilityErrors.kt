@@ -116,6 +116,20 @@ class MutabilityErrors : FreeSpec({
     }
 
     "mutability errors when calling functions" - {
+        "the type variables of the receiver are instantiated in the diagnostic" {
+            validateModule("""
+                import emerge.std.collections.Map
+
+                fn test(map: const Map<String, S32>) {
+                    set map["a"] = 1
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    it.targetType.toString() shouldBe "mut emerge.std.collections.Map<const String, const S32>"
+                    it.sourceType.toString() shouldBe "const emerge.std.collections.Map<const String, const S32>"
+                }
+        }
+
         "mut value to const parameter" {
             validateModule("""
                 class S {
