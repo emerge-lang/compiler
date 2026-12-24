@@ -20,8 +20,21 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though
+       * minimal case: `coerceAtLeast` boxes numbers, as every generic function does. 5 million calls of it on a U32 in a loop peak
+         at 459MB
    22. compiling aoc26 dd0bf20 on aarch64 ubuntu 24 had LLVM crash
    23. the termux setup on my tablet is not configured for x64 or aarch64-linux, just for aarch64-android. It CAN cross-compile for both once configured; so why?
+   25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
+       400 times `f(true)` is fine. `CTContext.resolveBaseType` recurses through the nested contexts
+   26. the compiler overflows the stack when the bound of a type parameter mentions the parameter and cannot be resolved, e.g. given
+       `class Max<T : Unknown<T>>`, `any: Max<*> = m`. Also happens when the name is ambiguous, e.g. for a user-defined `Comparable`.
+       It's `TypeUnification.getFinalTypeFor` and `ErroneousType.instantiateFreeVariables` invoking each other
+   27. number literals don't adopt the type inferred for a type parameter. E.g. `size.coerceAtLeast(3)` and `map[7]` need `3 as UWord`
+       and `7 as U32`
+   28. using a function as a setter without declaring it `set` is reported twice: once for the missing attribute, once as a missing
+       member. The same was fixed for getters
+   29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
+       value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
