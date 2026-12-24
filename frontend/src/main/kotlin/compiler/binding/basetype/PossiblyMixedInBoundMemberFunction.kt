@@ -80,6 +80,7 @@ class PossiblyMixedInBoundMemberFunction(
             inheritedFn.supertypeMemberFn.toBackendIr(),
             listOf(IrTemporaryValueReferenceImpl(fieldValueTemporary)) + parameterTemporaries.map(::IrTemporaryValueReferenceImpl),
             emptyMap(),
+            inheritedFn.supertypeMemberFn.computeTypeArgumentsByRootFunction(field.type, emptyMap(), ownerBaseType.declaration.declaredAt),
             inheritedFnIr.returnType,
             null,
         ))

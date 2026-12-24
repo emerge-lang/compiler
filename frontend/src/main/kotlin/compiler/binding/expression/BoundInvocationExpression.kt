@@ -30,6 +30,7 @@ import compiler.ast.type.TypeVariance
 import compiler.binding.*
 import compiler.binding.basetype.BoundClassConstructor
 import compiler.binding.basetype.InheritedBoundMemberFunction
+import compiler.binding.basetype.computeTypeArgumentsByRootFunction
 import compiler.binding.context.*
 import compiler.binding.context.effect.CallFrameExit
 import compiler.binding.context.effect.VariableTypeRefinement
@@ -788,6 +789,7 @@ class BoundInvocationExpression(
                 fn.toBackendIr(),
                 arguments,
                 irResolvedTypeArgs,
+                fn.computeTypeArgumentsByRootFunction(receiverTypeForDispatch!!, irResolvedTypeArgs, declaration.span),
                 returnType,
                 landingpad,
             )
@@ -994,6 +996,7 @@ internal class IrDynamicDispatchFunctionInvocationImpl(
     override val function: IrMemberFunction,
     override val arguments: List<IrTemporaryValueReference>,
     override val typeArgumentsAtCallSite: Map<String, IrType>,
+    override val typeArgumentsByRootFunction: Map<IrMemberFunction, Map<String, IrType>>,
     override val evaluatesTo: IrType,
     override val landingpad: IrInvocationExpression.Landingpad?,
 ) : IrDynamicDispatchFunctionInvocationExpression
