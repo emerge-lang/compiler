@@ -409,4 +409,38 @@ class MutabilityErrors : FreeSpec({
             }
         }
     }
+
+    "a type parameter that is mentioned in its own bound" - {
+        "is const if the bound is" {
+            validateModule("""
+                interface Ordered<T> {}
+                interface Holder<T> {
+                    get fn held(self) -> T
+                }
+                fn test<T : const Ordered<T>>(holder: read Holder<T>) -> T = holder.held
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "is not const if the bound is not" {
+            validateModule("""
+                interface Ordered<T> {}
+                interface Holder<T> {
+                    get fn held(self) -> T
+                }
+                fn test<T : Ordered<T>>(holder: read Holder<T>) -> T = holder.held
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "is not const throughout if the bound mentions a mut one" {
+            validateModule("""
+                interface Ordered<T> {}
+                interface Holder<T> {
+                    get fn held(self) -> T
+                }
+                fn test<T : const Ordered<mut T>>(holder: read Holder<T>) -> T = holder.held
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+    }
 })
