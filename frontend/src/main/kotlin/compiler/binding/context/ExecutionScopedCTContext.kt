@@ -211,6 +211,20 @@ open class MutableExecutionScopedCTContext protected constructor(
         }
     }
 
+    /**
+     * The contexts that join the effects of branches, loops and invocations delegate to the context before those, so they
+     * claim to be the root of a scope, function or `try` when it is that context that is one. Code looking for these
+     * needs the actual one: it is where the variables and the deferred code of the scope are.
+     */
+    private val executionScopedHierarchyWithoutJoins: Sequence<ExecutionScopedCTContext> = hierarchy
+        .filterIsInstance<ExecutionScopedCTContext>()
+        .filter {
+            it !is SingleBranchJoinExecutionScopedCTContext
+                && it !is MultiBranchJoinExecutionScopedCTContext
+                && it !is LoopExitJoinExecutionScopedCTContext
+                && it !is InvocationJoinExecutionScopedCTContext
+        }
+
     override val indexedValue: AstSharedValueExpression?
         get() {
             val expiredIndexedValues = ArrayList<AstSharedValueExpression>()
@@ -227,8 +241,7 @@ open class MutableExecutionScopedCTContext protected constructor(
         }
 
     override val parentScopeContext: ExecutionScopedCTContext? by lazy {
-        val parent = hierarchy.drop(1)
-            .filterIsInstance<ExecutionScopedCTContext>()
+        val parent = executionScopedHierarchyWithoutJoins.drop(1)
             .firstOrNull { it.isScopeBoundary }
 
         if (parent == null) {
@@ -240,8 +253,7 @@ open class MutableExecutionScopedCTContext protected constructor(
     }
 
     private val parentFunctionContext: ExecutionScopedCTContext? by lazy {
-        val parent = hierarchy.drop(1)
-            .filterIsInstance<ExecutionScopedCTContext>()
+        val parent = executionScopedHierarchyWithoutJoins.drop(1)
             .firstOrNull { it.isFunctionRoot }
 
         if (parent == null) {
@@ -256,8 +268,7 @@ open class MutableExecutionScopedCTContext protected constructor(
      * the closest context with [isTryContext] = `true`; that is `this` for the first statement of a `try` block
      */
     private val closestTryContext: ExecutionScopedCTContext? by lazy {
-        hierarchy
-            .filterIsInstance<ExecutionScopedCTContext>()
+        executionScopedHierarchyWithoutJoins
             .firstOrNull { it.isTryContext }
     }
 
