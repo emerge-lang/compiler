@@ -171,6 +171,7 @@ class BoundMemberVariableReadExpression(
                 // partially uninitialized is okay as this class verifies that itself
                 (valueExpression as? BoundIdentifierExpression)?.allowPartiallyUninitializedValue()
             }
+            var isGetterMissingAttribute = false
             diagnosis.doWithTransformedFindings(getterInvocation::semanticAnalysisPhase2) { findings ->
                 findings.mapNotNull { finding ->
                     if (finding is SuperfluousSafeObjectTraversal) {
@@ -186,6 +187,10 @@ class BoundMemberVariableReadExpression(
                     if (finding is UnresolvableFunctionOverloadDiagnostic && finding.functionNameReference.span == declaration.memberName.span) {
                         availableGetters.clear()
                         return@mapNotNull null
+                    }
+
+                    if (finding is FunctionMissingAttributeDiagnostic && finding.span == declaration.span) {
+                        isGetterMissingAttribute = true
                     }
 
                     return@mapNotNull if (physicalMembers.isEmpty()) {
@@ -214,7 +219,8 @@ class BoundMemberVariableReadExpression(
                 diagnosis.ambiguousMemberVariableRead(this, physicalMembers, availableGetters)
             }
 
-            if (availableGetters.size + physicalMembers.size == 0) {
+            // there is a function by that name, and that it isn't a getter has been reported
+            if (availableGetters.size + physicalMembers.size == 0 && !isGetterMissingAttribute) {
                 diagnosis.unresolvableMemberVariable(declaration, valueExpression.type)
             }
         }

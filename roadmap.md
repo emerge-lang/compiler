@@ -10,9 +10,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    6. on slower machines, incremental debug builds are a blessing. look into making that possible; simply not recompiling stdlib would already help
    7. string == codepoint sequence isn't fully coherent, e.g. need to import emerge.core.utf8.codepoints to iterate codepoints
    8. utf8 encoding, at least to give String a ctor from U32 codepoints
-   9. when writing obj.prop with prop being an extension (or member??) function missing the "get" modifier, the compiler emits 2 diagnostics:
-      one for the missing get attribute, the other for "obj doesn't have a member var prop". The latter one is wrong and superfluous.
-      case in point "abc".codepoints
    10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
    11. provide access to argv
    12. string functions
