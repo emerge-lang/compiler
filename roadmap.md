@@ -20,8 +20,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though
-       * minimal case: `coerceAtLeast` boxes numbers, as every generic function does. 5 million calls of it on a U32 in a loop peak
-         at 459MB
+       * the leaks known so far are fixed; to be confirmed with aoc26
    22. compiling aoc26 dd0bf20 on aarch64 ubuntu 24 had LLVM crash
    23. the termux setup on my tablet is not configured for x64 or aarch64-linux, just for aarch64-android. It CAN cross-compile for both once configured; so why?
    25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
@@ -40,22 +39,8 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     toolchain from the linux tarball. Still open:
     * many more programs. The unit tests in the frontend test the negative cases; these should test the positive
       ones. E.g. that 2+3=5, refcounting, control flow + exceptions, ...
-3. integrate valgrind into the integration tests and check every test case. Fix the memory leaks that are discovered;
-   already known:
-   3. autoboxes leak at conversion sites that have no owner: a box (`S32Box`, `ArrayBox`, ...) created for the result
-      of an `if`/`try` branch or a `?:`, or for a temporary whose declared type differs from the value's, is never
-      dropped. An `ArrayBox` keeps its array object alive with it, but never dangles (see item 26 for one that
-      does). Assignments, returns and invocation results move or drop their boxes correctly, and so do call
-      arguments boxed from an array
-   4. a primitive boxed for a call argument of a generic parameter type is never dropped: `consume::<S32>(i)` for
-      `fn consume<T>(x: T) {}` and `Holder::<S32>(i)` for `class Holder<T> { v: T = init }` leak one `S32Box` per
-      call (`prepareArgument` in codegen.kt only drops the boxes of array slices)
-   5. strings leak in shapes not narrowed down yet, each once per evaluation:
-      * every result of `S32.toString()`, also when assigned to a variable first and passed on from there
-      * the result of `fn mk(name: String) -> String = "hello, " + name`, whether passed directly to another call or
-        assigned to a variable first. The same concatenation of a member variable (`"hello, " + self.name`) doesn't
-        leak
-      * `stdout.println(lazy.value)` leaks the value of a `Lazy<String>` once, while `x = lazy.value` doesn't
+3. run all integration tests in valgrind. The programs with a `valgrind.txt` do, and have no known leaks. Missing are the ones
+   that end with an uncaught `Error`: what is alive then is never released
 4. Autocopy / pass-by-value: passing a borrowed `UWord` into a capture slot isn't possible. A `.copy()` call is trivial
    to resolve this; the compiler should automate this:
    1. define a general `Copy` trait/interface
@@ -221,23 +206,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     structurally equal types
 25. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-26. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
-    freed twice (valgrind: invalid reads, writes and frees in the destructors):
-    ```
-    interface Source<T : const Any?> : const NonToken {
-        fn produce(self: const _) -> T
-    }
-    class Constant<T : const Any?> : Source<T> {
-        v: T = init
-        override fn produce(self: const _) -> T = self.v
-    }
-
-    numbers: const Array<S32> = [1, 2, 3]
-    c: const Source<const Array<S32>> = Constant(numbers)
-    x = c.produce()
-    ```
-    The box held by `c.v` loses one reference too many; the same shape with a boxed `S32` has no invalid accesses
-
 27. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
     the code after it:
     ```

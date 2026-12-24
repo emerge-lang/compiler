@@ -25,8 +25,8 @@ Keep the output deterministic, and print a line for everything worth checking: a
 should not be able to produce the expected output by accident.
 
 A program with a `valgrind.txt` is run a second time, in valgrind. It fails on invalid accesses to memory and on
-allocations that are definitely lost. The content of the file is not relevant. Not all programs have one, because there
-are still known leaks (see the roadmap). [valgrind.supp](programs/valgrind.supp) lists what is not a mistake.
+allocations that are definitely lost. The content of the file is not relevant. Programs that end with an uncaught `Error`
+don't have one, because what is alive then is never released. [valgrind.supp](programs/valgrind.supp) lists what is not a mistake.
 
 ## Running them
 
