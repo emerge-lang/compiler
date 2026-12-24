@@ -3,7 +3,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 0. findings from alpha testing, to be implemented
    1. hashMap<U32, *> reports U32 is not a subtype of Equatable
    2. try modifying a const hashmap (`set map[key] = value`), the diagnostic will say Map<Var(Key), Var(Value)>; instantiate the vars for the error
-   3. when the declared return type of a function is erroneous, suppress return type mismatches on return statements
    4. get the wording re. platform straight. Sometimes called backend, sometimes target, ...
    5. the file structure of the project config yaml is nonsensical from a user perspective. It needs
       1. build profiles instead of targets so users can configure debug vs release builds

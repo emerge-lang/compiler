@@ -247,7 +247,8 @@ abstract class BoundDeclaredFunction(
             override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
                 seanHelper.phase3(diagnosis) {
                     expression.semanticAnalysisPhase3(diagnosis)
-                    expectedReturnType?.let { declaredReturnType ->
+                    // a declared type that is erroneous has been reported already, so a mismatch is only a consequence of that
+                    expectedReturnType?.takeUnless { it.isErroneous }?.let { declaredReturnType ->
                         expression.type?.let { actualReturnType ->
                             actualReturnType.evaluateAssignabilityTo(declaredReturnType, expression.declaration.span)
                                 ?.wrapIfMismatch(::ReturnTypeMismatchDiagnostic)
