@@ -1,5 +1,6 @@
 package compiler.binding.expression
 
+import compiler.binding.misc_ir.mayNeedConversionTo
 import compiler.binding.BoundVariable
 import compiler.ast.expression.AstTryCatchExpression
 import compiler.binding.BoundCodeChunk
@@ -29,8 +30,14 @@ class BoundTryCatchExpression(
         listOf(fallibleCode.modifiedContext, catchBlock.modifiedContext)
     )
 
-    override val isEvaluationResultReferenceCounted = fallibleCode.isEvaluationResultReferenceCounted || catchBlock.isEvaluationResultReferenceCounted
-    override val isEvaluationResultAnchored = fallibleCode.isEvaluationResultAnchored && catchBlock.isEvaluationResultAnchored
+    /** see [mayNeedConversionTo] */
+    private val convertsResult: Boolean get() {
+        val resultType = type ?: return false
+        return listOfNotNull(fallibleCode.type, catchBlock.type).any { it.mayNeedConversionTo(resultType) }
+    }
+
+    override val isEvaluationResultReferenceCounted get() = fallibleCode.isEvaluationResultReferenceCounted || catchBlock.isEvaluationResultReferenceCounted || convertsResult
+    override val isEvaluationResultAnchored get() = fallibleCode.isEvaluationResultAnchored && catchBlock.isEvaluationResultAnchored && !convertsResult
 
     override val isCompileTimeConstant: Boolean get() = when (fallibleCode.modifiedContext.getEphemeralState(CallFrameExit).throws) {
         CallFrameExit.Occurrence.NEVER -> fallibleCode.isCompileTimeConstant

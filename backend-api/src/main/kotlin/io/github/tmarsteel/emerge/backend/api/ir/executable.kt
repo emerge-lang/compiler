@@ -17,6 +17,14 @@ interface IrCodeChunk : IrExecutable {
  */
 interface IrCreateTemporaryValue : IrExecutable {
     val value: IrExpression
+
+    /**
+     * If this is not the type [value] evaluates to, the backend has to convert the value to the representation of
+     * this type (e.g. by boxing or unboxing it). In that case, [value] evaluates to a reference that is owned by the
+     * code creating the temporary, and that ownership moves to the converted value: if the backend creates an object
+     * for the conversion, the temporary holds the one reference to it; if the converted value doesn't need the object
+     * that [value] refers to anymore, the backend has to drop the reference to it.
+     */
     val type: IrType get() = value.evaluatesTo
 }
 

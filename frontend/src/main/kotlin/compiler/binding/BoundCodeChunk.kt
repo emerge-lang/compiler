@@ -32,6 +32,8 @@ import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.convertOwnedValue
+import compiler.binding.misc_ir.mayNeedConversionTo
 import compiler.binding.misc_ir.IrUnreachableStatementImpl
 import compiler.binding.misc_ir.IrUpdateSourceLocationStatementImpl
 import compiler.binding.type.BoundTypeReference
@@ -73,10 +75,17 @@ class BoundCodeChunk(
     }
 
     override val isEvaluationResultReferenceCounted: Boolean
-        get() = lastStatementAsExpression != null && lastStatementAsExpression.isEvaluationResultReferenceCounted
+        get() = lastStatementAsExpression != null && (lastStatementAsExpression.isEvaluationResultReferenceCounted || convertsImplicitResult)
 
     override val isEvaluationResultAnchored: Boolean
-        get() = lastStatementAsExpression == null || lastStatementAsExpression.isEvaluationResultAnchored
+        get() = lastStatementAsExpression == null || (lastStatementAsExpression.isEvaluationResultAnchored && !convertsImplicitResult)
+
+    /** see [mayNeedConversionTo] */
+    private val convertsImplicitResult: Boolean get() {
+        val actualType = lastStatementAsExpression?.type ?: return false
+        val expectedType = expectedImplicitEvaluationResultType ?: return false
+        return actualType.mayNeedConversionTo(expectedType)
+    }
 
     private var expectedImplicitEvaluationResultType: BoundTypeReference? = null
     private var isInExpressionContext = false
@@ -213,13 +222,13 @@ class BoundCodeChunk(
             .toMutableList()
 
         val lastStatement = statements.lastOrNull()
-        val irImplicitValueTemporary: IrCreateTemporaryValue
+        var irImplicitValueTemporary: IrCreateTemporaryValue
 
         if (lastStatement is BoundExpression<*>) {
             plainStatements.add(IrUpdateSourceLocationStatementImpl(lastStatement.declaration.span))
             irImplicitValueTemporary = IrCreateTemporaryValueImpl(
                 lastStatement.toBackendIrExpression(),
-                expectedImplicitEvaluationResultType?.toBackendIr(),
+                expectedImplicitEvaluationResultType?.toBackendIr().takeUnless { convertsImplicitResult },
             )
             plainStatements.add(irImplicitValueTemporary)
             if (lastStatement.isEvaluationResultReferenceCounted) {
@@ -228,6 +237,13 @@ class BoundCodeChunk(
                 }
             } else if (assureResultHasReferenceCountIncrement) {
                 plainStatements.add(IrCreateStrongReferenceStatementImpl(irImplicitValueTemporary))
+            }
+            if (convertsImplicitResult) {
+                check(assureResultHasReferenceCountIncrement) {
+                    "Reference counting bug: the implicit result is converted to another type but the code using the result isn't aware that it is reference counted."
+                }
+                irImplicitValueTemporary = convertOwnedValue(irImplicitValueTemporary, expectedImplicitEvaluationResultType!!.toBackendIr())
+                plainStatements.add(irImplicitValueTemporary)
             }
         } else {
             lastStatement?.toBackendIrStatement()?.let(plainStatements::add)

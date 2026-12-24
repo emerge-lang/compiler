@@ -163,6 +163,9 @@ sealed interface IrInvocationExpression : IrExpression {
  * from a source-level finally block into the (potentially many) branches of [catchpad].
  */
 interface IrTryCatchExpression : IrExpression {
+    // where the type of [fallibleCode] or [catchpad] is not the type of this expression, what holds for the branches of
+    // an [IrIfExpression] holds for them, too
+
     /**
      * Code that the source program expects to fail
      */
@@ -268,6 +271,10 @@ interface IrImplicitEvaluationExpression : IrExpression {
     override val evaluatesTo get() = implicitValue.type
 }
 
+/**
+ * Where a branch evaluates to another type than this expression, its result has to be converted. As with
+ * [IrCreateTemporaryValue.type], that moves the ownership of the result of the branch to the converted value.
+ */
 interface IrIfExpression : IrExpression {
     val condition: IrTemporaryValueReference
     val thenBranch: IrImplicitEvaluationExpression

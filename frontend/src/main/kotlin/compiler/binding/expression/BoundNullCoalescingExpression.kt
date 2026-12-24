@@ -12,10 +12,10 @@ import compiler.binding.context.effect.VariableTypeRefinement
 import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
-import compiler.binding.misc_ir.IrDropStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.mayNeedConversionTo
 import compiler.binding.misc_ir.IrUpdateSourceLocationStatementImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
@@ -54,11 +54,8 @@ class BoundNullCoalescingExpression(
         nullableExpression.markEvaluationResultUsed()
     }
 
-    private var evaluationResultUsed = false
 
     override fun markEvaluationResultUsed() {
-        evaluationResultUsed = true
-
         // this one gets dropped, though, if the entire coalesce-op is not used
         alternativeExpression.markEvaluationResultUsed()
     }
@@ -114,10 +111,16 @@ class BoundNullCoalescingExpression(
     }
 
     override val isEvaluationResultReferenceCounted: Boolean
-        get() = nullableExpression.isEvaluationResultReferenceCounted || alternativeExpression.isEvaluationResultReferenceCounted
+        get() = nullableExpression.isEvaluationResultReferenceCounted || alternativeExpression.isEvaluationResultReferenceCounted || convertsResult
 
     override val isEvaluationResultAnchored: Boolean
-        get() = nullableExpression.isEvaluationResultAnchored && alternativeExpression.isEvaluationResultAnchored
+        get() = nullableExpression.isEvaluationResultAnchored && alternativeExpression.isEvaluationResultAnchored && !convertsResult
+
+    /** see [mayNeedConversionTo] */
+    private val convertsResult: Boolean get() {
+        val resultType = type ?: return false
+        return listOfNotNull(nullableExpression.type, alternativeExpression.type).any { it.mayNeedConversionTo(resultType) }
+    }
 
     override val isCompileTimeConstant: Boolean
         get() = nullableExpression.isCompileTimeConstant && alternativeExpression.isCompileTimeConstant
@@ -159,8 +162,6 @@ class BoundNullCoalescingExpression(
                 nullableValueTemporary,
                 isNullTemporary,
                 conditionalResultTemporary,
-                IrDropStrongReferenceStatementImpl(conditionalResultTemporary)
-                    .takeIf { !this.evaluationResultUsed && this.isEvaluationResultReferenceCounted },
             )),
             IrTemporaryValueReferenceImpl(conditionalResultTemporary),
         )

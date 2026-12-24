@@ -1,15 +1,23 @@
 package compiler.binding.context
 
+import compiler.binding.IrCodeChunkImpl
 import compiler.binding.expression.BoundExpression
+import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
+import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
+import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
+import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.convertOwnedValue
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.ir.IrBaseType
 import io.github.tmarsteel.emerge.backend.api.ir.IrClass
+import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import io.github.tmarsteel.emerge.backend.api.ir.IrGlobalVariable
 import io.github.tmarsteel.emerge.backend.api.ir.IrInterface
 import io.github.tmarsteel.emerge.backend.api.ir.IrOverloadGroup
 import io.github.tmarsteel.emerge.backend.api.ir.IrPackage
 import io.github.tmarsteel.emerge.backend.api.ir.IrVariableDeclaration
+import io.github.tmarsteel.emerge.backend.api.ir.independentEquals
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 
 internal class IrPackageImpl(
@@ -68,6 +76,25 @@ internal class IrGlobalVariableImpl(
     override val declaration: IrVariableDeclaration,
     private val boundInitialValue: BoundExpression<*>,
 ) : IrGlobalVariable {
-    override val initializer get() = boundInitialValue.toBackendIrExpression()
+    /** evaluates to a value of the type of the [declaration], that lives as long as the program */
+    override val initializer: IrExpression get() {
+        val value = boundInitialValue.toBackendIrExpression()
+        val isAlwaysAlive = boundInitialValue.isEvaluationResultReferenceCounted || boundInitialValue.isEvaluationResultAnchored
+        if (isAlwaysAlive && value.evaluatesTo.independentEquals(declaration.type)) {
+            // this includes the literals that the backend can initialize the variable with without running code
+            return value
+        }
+
+        val valueTemporary = IrCreateTemporaryValueImpl(value)
+        val convertedTemporary = convertOwnedValue(valueTemporary, declaration.type)
+        return IrImplicitEvaluationExpressionImpl(
+            IrCodeChunkImpl(listOfNotNull(
+                valueTemporary,
+                IrCreateStrongReferenceStatementImpl(valueTemporary).takeUnless { boundInitialValue.isEvaluationResultReferenceCounted },
+                convertedTemporary,
+            )),
+            IrTemporaryValueReferenceImpl(convertedTemporary),
+        )
+    }
     override val declaredAt = boundInitialValue.declaration.span
 }

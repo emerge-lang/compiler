@@ -473,6 +473,16 @@ internal sealed interface Autoboxer {
         }
     }
 
+    /** what [convert] did to get to [value] */
+    sealed class Conversion(val value: LlvmValue<*>) {
+        /** the [value] is the original one */
+        class NotNeeded(value: LlvmValue<*>) : Conversion(value)
+        /** the [value] is a new box with a reference count of 1, or null if a null array was boxed */
+        class Boxed(value: LlvmValue<*>) : Conversion(value)
+        /** the [value] was taken from a box. The reference counts are unchanged, including that of an array in the box. */
+        class Unboxed(value: LlvmValue<*>) : Conversion(value)
+    }
+
     companion object {
         fun requireNotAutoboxed(value: IrTemporaryValueReference, operation: String) {
             requireNotAutoboxed(value.type, operation)
@@ -502,16 +512,24 @@ internal sealed interface Autoboxer {
          */
         context(builder: BasicBlockBuilder<EmergeLlvmContext, *>)
         fun autoBoxOrUnbox(llvmValue: LlvmValue<*>, irTypeOfValue: IrType, targetIrType: IrType): LlvmValue<*> {
+            return convert(llvmValue, irTypeOfValue, targetIrType).value
+        }
+
+        /**
+         * Like [autoBoxOrUnbox], for code that has to take care of the references to the boxes.
+         */
+        context(builder: BasicBlockBuilder<EmergeLlvmContext, *>)
+        fun convert(llvmValue: LlvmValue<*>, irTypeOfValue: IrType, targetIrType: IrType): Conversion {
             if (irTypeOfValue.independentEquals(targetIrType)) {
                 // ir types identical -> no autoboxing needed
-                return llvmValue
+                return Conversion.NotNeeded(llvmValue)
             }
 
             val valueAutoboxer = irTypeOfValue.autoboxer
             val targetAutoboxer = targetIrType.autoboxer
             if (valueAutoboxer == null && targetAutoboxer == null) {
                 // neither source type nor target type have autoboxing semantics -> no autoboxing needed
-                return llvmValue
+                return Conversion.NotNeeded(llvmValue)
             }
 
             if (valueAutoboxer == null) {
@@ -519,16 +537,16 @@ internal sealed interface Autoboxer {
                 check(targetAutoboxer != null) { "assured by previous check" }
                 check(targetAutoboxer.isBox(builder.context, irTypeOfValue))
                 return when {
-                    targetAutoboxer.isBox(builder.context, targetIrType) -> llvmValue
-                    llvmValue.type == targetAutoboxer.unboxedType -> llvmValue
-                    else -> targetAutoboxer.unbox(llvmValue)
+                    targetAutoboxer.isBox(builder.context, targetIrType) -> Conversion.NotNeeded(llvmValue)
+                    llvmValue.type == targetAutoboxer.unboxedType -> Conversion.NotNeeded(llvmValue)
+                    else -> Conversion.Unboxed(targetAutoboxer.unbox(llvmValue))
                 }
             }
 
             if (targetAutoboxer == null) {
                 return when {
-                    valueAutoboxer.isBox(builder.context, irTypeOfValue) -> llvmValue
-                    else -> valueAutoboxer.box(llvmValue)
+                    valueAutoboxer.isBox(builder.context, irTypeOfValue) -> Conversion.NotNeeded(llvmValue)
+                    else -> Conversion.Boxed(valueAutoboxer.box(llvmValue))
                 }
             }
 
@@ -540,11 +558,11 @@ internal sealed interface Autoboxer {
             val targetIsBox = targetAutoboxer.isBox(builder.context, targetIrType)
 
             return when {
-                valueIsBox == targetIsBox -> llvmValue
-                valueIsBox -> valueAutoboxer.unbox(llvmValue)
+                valueIsBox == targetIsBox -> Conversion.NotNeeded(llvmValue)
+                valueIsBox -> Conversion.Unboxed(valueAutoboxer.unbox(llvmValue))
                 else -> {
                     check(!valueIsBox && targetIsBox)
-                    targetAutoboxer.box(llvmValue)
+                    Conversion.Boxed(targetAutoboxer.box(llvmValue))
                 }
             }
         }

@@ -39,6 +39,8 @@ import compiler.binding.misc_ir.IrExpressionSideEffectsStatementImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.IrDropStrongReferenceStatementImpl
+import compiler.binding.misc_ir.convertOwnedValue
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.diagnostic.Diagnosis
@@ -202,10 +204,20 @@ class BoundNotNullExpression(
 
     override fun toBackendIrExpression(): IrExpression {
         // the static type of the checked value is not nullable anymore; for value types, this unboxes the value
+        if (isEvaluationResultReferenceCounted) {
+            val nonNullTemporary = convertOwnedValue(backendIr.second, type!!.toBackendIr())
+            return IrImplicitEvaluationExpressionImpl(
+                IrCodeChunkImpl(listOf(backendIr.first, nonNullTemporary)),
+                IrTemporaryValueReferenceImpl(nonNullTemporary),
+            )
+        }
         return IrImplicitEvaluationExpressionImpl(backendIr.first, IrTemporaryValueReferenceImpl(backendIr.second, type!!.toBackendIr()))
     }
 
     override fun toBackendIrStatement(): IrExecutable {
-        return backendIr.first
+        return IrCodeChunkImpl(listOfNotNull(
+            backendIr.first,
+            IrDropStrongReferenceStatementImpl(backendIr.second).takeIf { isEvaluationResultReferenceCounted },
+        ))
     }
 }
