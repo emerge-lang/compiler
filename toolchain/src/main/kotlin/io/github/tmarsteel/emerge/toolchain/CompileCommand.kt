@@ -121,7 +121,9 @@ object CompileCommand : CliktCommand() {
             swCtx.doSemanticAnalysis(diagnosis)
             semanticCompleteAt = measureClock.instant()
 
-            echo("Errors: ${diagnosis.nErrors}, Warnings: ${diagnosis.nWarnings}")
+            // reports errors in generated code, so they are included in the sum
+            diagnosis.close()
+            echo("Errors: ${diagnosis.nReportedErrors}, Warnings: ${diagnosis.nReportedWarnings}")
 
             if (diagnosis.nErrors > 0uL) {
                 throw PrintMessage(
@@ -197,9 +199,14 @@ private fun Iterable<ConfigModuleDefinition>.sortedByDependency(projectModules: 
 private class ProcessOnTheGoDiagnosis(private val process: (Diagnostic) -> Unit) : Diagnosis, Closeable {
     private val seen = HashSet<Diagnostic>()
     private val errorsInGeneratedCode = HashSet<Diagnostic>()
+    /** counts duplicates, too: this is used to tell whether some code produced any errors, reported before or not */
     override var nErrors: ULong = 0uL
         private set
-    var nWarnings: ULong = 0uL
+    /** the number of errors passed to [process] */
+    var nReportedErrors: ULong = 0uL
+        private set
+    /** the number of warnings passed to [process] */
+    var nReportedWarnings: ULong = 0uL
         private set
 
     private var hasErrorInUserSuppliedCode = false
@@ -220,13 +227,18 @@ private class ProcessOnTheGoDiagnosis(private val process: (Diagnostic) -> Unit)
             }
         } else {
             if (seen.add(finding)) {
-                if (finding.severity == Diagnostic.Severity.WARNING) {
-                    nWarnings++
-                }
-
-                process(finding)
+                report(finding)
             }
         }
+    }
+
+    private fun report(finding: Diagnostic) {
+        when (finding.severity) {
+            Diagnostic.Severity.ERROR -> nReportedErrors++
+            Diagnostic.Severity.WARNING -> nReportedWarnings++
+            else -> {}
+        }
+        process(finding)
     }
 
     override fun hasSameDrainAs(other: Diagnosis): Boolean {
@@ -241,8 +253,8 @@ private class ProcessOnTheGoDiagnosis(private val process: (Diagnostic) -> Unit)
         closed = true
 
         if (!hasErrorInUserSuppliedCode && nErrors > 0uL) {
-            process(CompilerGeneratedInvalidCodeDiagnostic())
-            errorsInGeneratedCode.forEach(process)
+            report(CompilerGeneratedInvalidCodeDiagnostic())
+            errorsInGeneratedCode.forEach(::report)
         }
     }
 }

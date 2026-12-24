@@ -16,8 +16,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * whitespace, e.g. trim()
        * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
          * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
-   14. the error and warning sum reported by the frontend is sometimes higher than the actual number of errors,
-       it probably doesn't consider deduplications
    15. inference doesn't help with nested generics. E.g. given `var x: ArrayList<ArrayList<String>>`, `set x = ArrayList()`
        infers the inner type argument to be `Any`, incorrectly
    16. ByteSource.readText and .readLines helpers
