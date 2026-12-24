@@ -204,12 +204,21 @@ class BoundIfExpression(
     }
 
     override fun toBackendIrExpression(): IrExpression {
+        if (elseCode == null) {
+            // evaluates to Unit; the result of the then-branch isn't used
+            val unitTemporary = IrCreateTemporaryValueImpl(context.swCtx.buildUnitInstanceIr())
+            return IrImplicitEvaluationExpressionImpl(
+                IrCodeChunkImpl(listOf(toBackendIrStatement(), unitTemporary)),
+                IrTemporaryValueReferenceImpl(unitTemporary),
+            )
+        }
+
         val conditionTemporary = IrCreateTemporaryValueImpl(condition.toBackendIrExpression())
         val ifTemporary = IrCreateTemporaryValueImpl(
             IrIfExpressionImpl(
                 IrTemporaryValueReferenceImpl(conditionTemporary),
                 thenCode.toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted),
-                elseCode?.toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted),
+                elseCode.toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted),
                 type!!.toBackendIr(),
             )
         )
