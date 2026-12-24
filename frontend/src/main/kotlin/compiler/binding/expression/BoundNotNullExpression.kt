@@ -70,6 +70,8 @@ class BoundNotNullExpression(
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
         nullableExpression.semanticAnalysisPhase1(diagnosis)
+        // the assertion needs the value, even if its own result is not used
+        nullableExpression.markEvaluationResultUsed()
     }
 
     private var expectedEvaluationResultType: BoundTypeReference? = null
@@ -85,7 +87,6 @@ class BoundNotNullExpression(
     }
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
-        nullableExpression.markEvaluationResultUsed()
         nullableExpression.semanticAnalysisPhase2(diagnosis)
         type = nullableExpression.type?.withCombinedNullability(TypeReference.Nullability.NOT_NULLABLE)
             ?: expectedEvaluationResultType

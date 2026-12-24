@@ -11,6 +11,17 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 
 class ExpressionErrors : FreeSpec({
+    "accessing a member of the asserted result of an invocation is fine" {
+        validateModule("""
+            class X {
+                a: S32 = init
+            }
+            fn mk() -> X? = X(1)
+            fn foo() -> S32 = mk()!!.a
+        """.trimIndent())
+            .shouldHaveNoDiagnostics()
+    }
+
     "unsafe object traversal" {
         validateModule("""
             class X {
