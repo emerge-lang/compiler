@@ -3,6 +3,7 @@ package io.github.tmarsteel.emerge.integrationtests
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.copyTo
 import kotlin.io.path.exists
 import kotlin.io.path.isRegularFile
 
@@ -48,6 +49,38 @@ class TestEnvironment private constructor(
         open fun preparationsFor(binary: Path): List<List<String>> = emptyList()
 
         abstract fun commandFor(binary: Path): List<String>
+
+        /** whether binaries can be run in valgrind at all; if so, it has to be installed, see [hasValgrind] */
+        val supportsValgrind: Boolean get() = this != ADB
+
+        /**
+         * Runs [binary] in valgrind, which exits with [exitCodeOnError] if it finds an error or a block that is
+         * definitely lost.
+         * @param suppressions will be copied next to the [binary], for the same reason the path of that is relative with [WSL]
+         */
+        fun valgrindCommandFor(binary: Path, suppressions: Path, exitCodeOnError: Int): List<String> {
+            suppressions.copyTo(binary.resolveSibling(suppressions.fileName), overwrite = true)
+            val valgrind = listOf(
+                "valgrind",
+                "--quiet",
+                "--leak-check=full",
+                "--show-leak-kinds=definite",
+                "--errors-for-leak-kinds=definite",
+                "--num-callers=20",
+                "--suppressions=./${suppressions.fileName}",
+                "--error-exitcode=$exitCodeOnError",
+                "./" + binary.fileName.toString(),
+            )
+            return when (this) {
+                NATIVE -> valgrind
+                WSL -> listOf("wsl.exe", "-e") + valgrind
+                ADB -> throw UnsupportedOperationException("there is no valgrind on android devices")
+            }
+        }
+
+        val hasValgrind: Boolean by lazy {
+            if (this == WSL) succeeds("wsl.exe", "-e", "valgrind", "--version") else succeeds("valgrind", "--version")
+        }
     }
 
     sealed interface Detection {

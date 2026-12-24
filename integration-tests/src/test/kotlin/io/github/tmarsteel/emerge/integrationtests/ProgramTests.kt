@@ -75,6 +75,27 @@ private fun compileAndRun(program: EmergeProgram, environment: TestEnvironment, 
         execution.stdout shouldBe program.expectedStdout
         execution.exitCode shouldBe program.expectedExitCode
     }
+
+    if (program.isCheckedWithValgrind && environment.executor.supportsValgrind) {
+        checkWithValgrind(program, environment, binary)
+    }
+}
+
+private fun checkWithValgrind(program: EmergeProgram, environment: TestEnvironment, binary: Path) {
+    if (!environment.executor.hasValgrind) {
+        val message = "Cannot check ${program.name} for memory errors: valgrind is not usable"
+        if (!TestEnvironment.isOptional) {
+            fail("$message\nSet -D${TestEnvironment.PROPERTY_OPTIONAL}=true to skip this instead.")
+        }
+        println("SKIPPED: $message")
+        return
+    }
+
+    val checkedExecution = program.executeInValgrind(environment, binary)
+    withClue("${program.name} in valgrind:\n${checkedExecution.stderr}") {
+        checkedExecution.exitCode shouldBe program.expectedExitCode
+        checkedExecution.stdout shouldBe program.expectedStdout
+    }
 }
 
 private const val ELF_TYPE_EXECUTABLE = 2

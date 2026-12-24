@@ -541,6 +541,10 @@ jobs:
       # tests the toolchain from the tarball, not the working copy; the checkout is only for the test programs
       # and the generated ones. The tarball has no jre directory until its configure.sh has run, so the JDK from
       # above runs the toolchain
+      - name: install valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y valgrind
       - name: run emerge programs
         run: mvn -B -pl integration-tests verify "-Demerge.integration-tests.toolchain-dir=${{ runner.temp }}/emerge-toolchain"
       - name: upload compiler and program output
