@@ -31,8 +31,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        It's `TypeUnification.getFinalTypeFor` and `ErroneousType.instantiateFreeVariables` invoking each other
    27. number literals don't adopt the type inferred for a type parameter. E.g. `size.coerceAtLeast(3)` and `map[7]` need `3 as UWord`
        and `7 as U32`
-   28. using a function as a setter without declaring it `set` is reported twice: once for the missing attribute, once as a missing
-       member. The same was fixed for getters
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
