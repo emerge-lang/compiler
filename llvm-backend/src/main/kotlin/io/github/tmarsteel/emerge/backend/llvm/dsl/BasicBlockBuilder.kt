@@ -456,6 +456,11 @@ private open class BasicBlockBuilderImpl<C : LlvmContext, R : LlvmType>(
         functionType: LlvmFunctionType<R>,
         args: List<LlvmValue<*>>
     ): LlvmValue<R> {
+        // LLVM aborts the entire process on this, or continues with undefined behavior if built without assertions
+        require(functionType.parameterTypes.size == args.size) {
+            "The function type $functionType takes ${functionType.parameterTypes.size} parameters, ${args.size} arguments given."
+        }
+
         val callInst = NativePointerArray.fromJavaPointers(args.map { it.raw }).use { argsRaw ->
             Llvm.LLVMBuildCall2(
                 llvmRef,

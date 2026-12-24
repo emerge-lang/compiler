@@ -181,6 +181,24 @@ interface IrStaticDispatchFunctionInvocationExpression : IrInvocationExpression
 interface IrDynamicDispatchFunctionInvocationExpression : IrInvocationExpression {
     val dispatchOn: IrTemporaryValueReference
     override val function: IrMemberFunction
+
+    /**
+     * For each of the functions that [function] ultimately overrides (following [IrMemberFunction.overrides] up to those
+     * that override nothing; [function] itself if it is one of them): the type arguments for the type parameters declared
+     * on that function, by name. This differs from [typeArgumentsAtCallSite] because an override can have different names
+     * for the type parameters, or none at all:
+     *
+     *     interface Copyable {
+     *         fn copy<S : Copyable>(self: S) -> S
+     *     }
+     *     interface Shape : Copyable {
+     *         override fn copy(self) -> Shape
+     *     }
+     *
+     * Invoking `copy` on a `Shape`, this is `{Copyable::copy: {S: Shape}}`. The object may be of a class whose override
+     * does have the type parameter, so the invocation has to pass the type argument.
+     */
+    val typeArgumentsByRootFunction: Map<IrMemberFunction, Map<String, IrType>>
 }
 
 interface IrClassFieldAccessExpression : IrExpression {

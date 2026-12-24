@@ -588,13 +588,12 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                 return value
             }
             /** the hidden arguments carrying the runtime type information for the type parameters of the callee */
-            fun hiddenArguments(): List<LlvmValue<*>> {
-                val callee = expression.function
+            fun hiddenArguments(callee: IrFunction, typeArguments: Map<String, IrType>): List<LlvmValue<*>> {
                 if (!callee.receivesReifiedTypeArguments) {
                     return emptyList()
                 }
                 return callee.typeParameters.map { parameter ->
-                    val type = expression.typeArgumentsAtCallSite[parameter.name]
+                    val type = typeArguments[parameter.name]
                         ?: throw CodeGenerationException("No type argument for ${parameter.name} in the invocation of ${callee.canonicalName} at ${currentDebugLocation()}")
                     reifiedTypeArgument(type)
                 }
@@ -690,7 +689,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                         call(
                             llvmFunction,
                             expression.arguments.zip(expression.function.parameters)
-                                .map { (argument, parameter) -> prepareArgument(argument, parameter.type) } + hiddenArguments(),
+                                .map { (argument, parameter) -> prepareArgument(argument, parameter.type) } + hiddenArguments(expression.function, expression.typeArgumentsAtCallSite),
                         )
                     }
                 }
@@ -713,7 +712,10 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                         )
                     )
                     context.registerFunction(rootFn)
-                    call(targetAddr, rootFn.llvmFunctionType, argumentsForInvocation + hiddenArguments())
+                    // the slot has the signature of rootFn, which can have type parameters that expression.function lacks
+                    val rootTypeArguments = expression.typeArgumentsByRootFunction[rootFn]
+                        ?: throw CodeGenerationException("No type arguments for ${rootFn.canonicalName} in the invocation of ${expression.function.canonicalName} at ${currentDebugLocation()}")
+                    call(targetAddr, rootFn.llvmFunctionType, argumentsForInvocation + hiddenArguments(rootFn, rootTypeArguments))
                 }
             }
 
