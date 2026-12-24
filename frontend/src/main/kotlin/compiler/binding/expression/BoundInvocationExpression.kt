@@ -1028,10 +1028,8 @@ internal fun BoundExpression<*>.prepareAsArgument(): PreparedInvocationArgument 
             // refcount to keep alive during the evaluation of subsequent temporaries
             prepareCode.add(IrCreateStrongReferenceStatementImpl(temporary))
         }
-        if (isEvaluationResultReferenceCounted) {
-            // use of the temporary is over after the call, drop the reference
-            cleanupCode.add(IrDropStrongReferenceStatementImpl(temporary))
-        }
+        // use of the temporary is over after the call, drop the reference
+        cleanupCode.add(IrDropStrongReferenceStatementImpl(temporary))
     } // else: if anchored we don't need to refcount the temporary
 
     return PreparedInvocationArgument(prepareCode, IrTemporaryValueReferenceImpl(temporary), cleanupCode)

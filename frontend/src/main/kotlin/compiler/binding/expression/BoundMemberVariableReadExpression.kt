@@ -38,7 +38,9 @@ import compiler.binding.context.effect.VariableInitialization
 import compiler.binding.context.effect.VariableTypeRefinement
 import compiler.binding.expression.BoundExpression.Companion.tryAsVariable
 import compiler.binding.impurity.ImpurityVisitor
+import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
+import compiler.binding.misc_ir.IrDropStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
@@ -74,7 +76,19 @@ class BoundMemberVariableReadExpression(
     override val type: BoundTypeReference? get() {
         val valueType = valueExpression.type ?: return null
 
-        val nonNullableType = if (physicalMember == null) {
+        val unrefinedType = typeIfObjectNotNull
+            ?.withCombinedNullability(if (valueType.isNullable && isNullSafeAccess) TypeReference.Nullability.NULLABLE else TypeReference.Nullability.UNSPECIFIED)
+            ?: return null
+
+        val path = refinablePath ?: return unrefinedType
+        return VariableTypeRefinement.refinedType(path, unrefinedType, context)
+    }
+
+    /** like [type], given that the object is not null, and without considering refinements */
+    private val typeIfObjectNotNull: BoundTypeReference? get() {
+        val valueType = valueExpression.type ?: return null
+
+        return if (physicalMember == null) {
             getterInvocation.type
         } else {
             val rawMemberType = physicalMember!!.type ?: return null
@@ -91,13 +105,6 @@ class BoundMemberVariableReadExpression(
                 else -> instantiatedType.limitedThrough(BoundTypeReference.mutabilityCarrier(context, valueType))
             }
         }
-
-        val unrefinedType = nonNullableType
-            ?.withCombinedNullability(if (valueType.isNullable && isNullSafeAccess) TypeReference.Nullability.NULLABLE else TypeReference.Nullability.UNSPECIFIED)
-            ?: return null
-
-        val path = refinablePath ?: return unrefinedType
-        return VariableTypeRefinement.refinedType(path, unrefinedType, context)
     }
 
     /**
@@ -311,8 +318,22 @@ class BoundMemberVariableReadExpression(
         // the evaluation result type also must not influence accessor selection
     }
 
-    override val isEvaluationResultReferenceCounted get() = if (physicalMember != null) false else getterInvocation.isEvaluationResultReferenceCounted
-    override val isEvaluationResultAnchored get() = if (physicalMember != null) physicalMember!!.isReAssignable == false else getterInvocation.isEvaluationResultAnchored
+    /** whether the object is not needed after the member was read, so it has to be released. Then, only the reference to the member keeps that alive */
+    private val releasesObjectAfterRead: Boolean get() = valueExpression.isEvaluationResultReferenceCounted
+
+    /** a member that is not nullable can have to be boxed then; the box has to be owned, see [IrCreateTemporaryValue.type] */
+    private val isResultConvertedToNullable: Boolean get() = isNullSafeAccess && valueExpression.type?.isNullable == true
+
+    override val isEvaluationResultReferenceCounted get() = if (physicalMember != null) {
+        releasesObjectAfterRead || isResultConvertedToNullable
+    } else {
+        getterInvocation.isEvaluationResultReferenceCounted
+    }
+    override val isEvaluationResultAnchored get() = if (physicalMember != null) {
+        !isEvaluationResultReferenceCounted && !physicalMember!!.isReAssignable && valueExpression.isEvaluationResultAnchored
+    } else {
+        getterInvocation.isEvaluationResultAnchored
+    }
     override val isCompileTimeConstant get() = valueExpression.isCompileTimeConstant
 
     override fun toBackendIrExpression(): IrExpression {
@@ -327,11 +348,13 @@ class BoundMemberVariableReadExpression(
         val memberTemporary = IrCreateTemporaryValueImpl(IrClassFieldAccessExpressionImpl(
             IrTemporaryValueReferenceImpl(baseTemporary),
             physicalMember!!.field.toBackendIr(),
-            type!!.toBackendIr(),
+            (if (isResultConvertedToNullable) typeIfObjectNotNull else type)!!.toBackendIr(),
         ))
+        val memberRefIncrement = IrCreateStrongReferenceStatementImpl(memberTemporary).takeIf { isEvaluationResultReferenceCounted }
 
-        val finalTemporary: IrCreateTemporaryValue = if (!valueExpression.type!!.isNullable || !isNullSafeAccess) {
+        val finalTemporary: IrCreateTemporaryValue = if (!isResultConvertedToNullable) {
             code.add(memberTemporary)
+            memberRefIncrement?.let(code::add)
             memberTemporary
         } else {
             val isBaseNullTemporary = IrCreateTemporaryValueImpl(IrIsNullExpressionImpl(IrTemporaryValueReferenceImpl(baseTemporary), context.swCtx))
@@ -345,13 +368,18 @@ class BoundMemberVariableReadExpression(
                     IrTemporaryValueReferenceImpl(nullLiteral),
                 ),
                 IrImplicitEvaluationExpressionImpl(
-                    IrCodeChunkImpl(listOf(memberTemporary)),
+                    IrCodeChunkImpl(listOfNotNull(memberTemporary, memberRefIncrement)),
                     IrTemporaryValueReferenceImpl(memberTemporary),
                 ),
                 nullableResultType,
             ))
         }
-        code.add(finalTemporary)
+        if (finalTemporary !== memberTemporary) {
+            code.add(finalTemporary)
+        }
+        if (releasesObjectAfterRead) {
+            code.add(IrDropStrongReferenceStatementImpl(baseTemporary))
+        }
 
         return IrImplicitEvaluationExpressionImpl(
             IrCodeChunkImpl(code),

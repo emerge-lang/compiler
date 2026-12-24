@@ -42,13 +42,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       ones. E.g. that 2+3=5, refcounting, control flow + exceptions, ...
 3. integrate valgrind into the integration tests and check every test case. Fix the memory leaks that are discovered;
    already known:
-   1. call arguments that are neither anchored nor reference-counted leak, e.g. `sumS32(holder.data!!)`:
-      `BoundInvocationExpression` increments their reference count before the call, but after the call only drops
-      the arguments that were reference-counted to begin with. A `capture` parameter passed on is such an argument:
-      `fn f(capture a: read Array<S32>) = a.slice(1, 2)` leaks a reference to the array, and so does `arr[r]` with a
-      range value `r`, because `Array.getAtIndex(UWordRange)` is such a function
-   2. `f()!!.member` leaks the result of `f()`: the temporary from the invocation is never dropped when the
-      not-null assertion and member access are chained onto it. Assigning it to a variable first doesn't leak
    3. autoboxes leak at conversion sites that have no owner: a box (`S32Box`, `ArrayBox`, ...) created for the result
       of an `if`/`try` branch or a `?:`, or for a temporary whose declared type differs from the value's, is never
       dropped. An `ArrayBox` keeps its array object alive with it, but never dangles (see item 26 for one that
