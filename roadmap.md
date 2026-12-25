@@ -9,7 +9,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    7. string == codepoint sequence isn't fully coherent, e.g. need to import emerge.core.utf8.codepoints to iterate codepoints
    8. utf8 encoding, at least to give String a ctor from U32 codepoints
    10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
-   11. provide access to argv
+   11. provide access to argv, env and aux
    12. string functions
        * whitespace, e.g. trim()
        * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
@@ -19,9 +19,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
    19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
-   21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though
-       * the leaks known so far are fixed; to be confirmed with aoc26
-   22. compiling aoc26 dd0bf20 on aarch64 ubuntu 24 had LLVM crash
    25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
        400 times `f(true)` is fine. `CTContext.resolveBaseType` recurses through the nested contexts
    26. the compiler overflows the stack when the bound of a type parameter mentions the parameter and cannot be resolved, e.g. given
@@ -31,6 +28,11 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        and `7 as U32`
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
+   30. when an if expression is on a single line (e.g. `if a 3 else 4`), the condition should be paranthesized. The compiler should emit a NOTICE
+       diagnostic when it isn't, poining out that parentheses would improve readability.
+   31. a diagnostic that quotes two sections of the same file should contain spacing between the sections; e.g. lines 14-16 and then 61-64 shouldn't
+       be right atop each other as if it were 14-20
+   32. allow semicolons as an alternative to semantic newlines. So you can write `fn x() { a(); b(); }` as well as `class X { a = 0; b = 2; }`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
@@ -87,10 +89,15 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     4. implement `foo()` where `foo` is an expression of a function type
        * !! edge case: `objectRef.foo()` where `foo` is a property of a function type
     5. implement lambda functions
-       * syntax idea
+       * syntax idea 1
          * single expression lambda: `fn (a, b) -> a + b`
          * code-chunk lambda: `fn (a, b) -> { ... ; ... ; return x }`
          * what about implicit `it` for single-parameter function types? `fn -> it.foo` and `fn { it.foo }`?
+       * syntax idea 2
+         * single expression lambda: `|a, b| => a + b`
+         * code-chunk lambda: `|a, b| { ... ; ...; x; }` with implicit return of last expression in the block
+         * 0-argument lambda: `=> 5`
+         * 1-argument lambda with implicit `it` parameter: `=> it.x`, e.g. `persons.filter(=> it.age >= 18)`
     6. implement last-argument lambdas like in Kotlin?
        * `fn a(p1: S32, p2: () -> Unit)` and invoke like `a(3) { /* lambda body */ }`
     7. a builtin that bridges from `nothrow` code into throwing code, e.g.
@@ -111,6 +118,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * for this, the logic to determine where reference counts are needed must move from the LLVM backend to
       the frontend; the frontend has the tools to deal with the complexity, the backend doesn't. Especially
       temporary values are BAD offenders
+    * avoid boxing when an override returns a primitive but the abstract function declares a reference or generic type. Most
+      prevalent example is the `UWordRange : InputRange` in `foreach i in 0..<array.size`.
+      This will probably synergize with every case of devirtualization that is implemented
 14. generic code can't hand an `own` value through and keep it `own`. Type parameters are never bound to an `own`
     type, as generic code makes any number of references to a value of type `T`; `own T` on a parameter or return
     type is an `own` reference to a value of the type argument (see [docs/freezing.md](docs/freezing.md))
