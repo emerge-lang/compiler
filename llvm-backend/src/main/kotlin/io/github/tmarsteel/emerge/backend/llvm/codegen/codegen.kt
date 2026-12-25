@@ -1153,6 +1153,20 @@ internal fun IrType.findSimpleTypeBound(): IrSimpleType {
     return carry
 }
 
+/** `Array.new(size, initialValue)` */
+private val IrFunction.isArrayNew: Boolean get() = isStaticArrayFunction && canonicalName.simpleName == "new" && parameters.size == 2
+/** `Array.empty()` */
+private val IrFunction.isArrayEmpty: Boolean get() = isStaticArrayFunction && canonicalName.simpleName == "empty" && parameters.isEmpty()
+
+private val IrFunction.isStaticArrayFunction: Boolean
+    get() = this is IrMemberFunction && !declaresReceiver && ownerBaseType.canonicalName == EmergeConstants.CoreModule.ARRAY_TYPE_NAME
+
+/**
+ * Whether there is an [ArrayDispatchOverride] for every invocation of this function, so that it doesn't need an
+ * implementation of its own.
+ */
+internal val IrFunction.isAlwaysReplacedOnInvocation: Boolean get() = isArrayNew || isArrayEmpty
+
 private sealed interface ArrayDispatchOverride {
     /** there is no override, the regular approach works */
     object None : ArrayDispatchOverride
@@ -1238,7 +1252,7 @@ private sealed interface ArrayDispatchOverride {
         }
 
         private fun findForStaticFunction(invocation: IrStaticDispatchFunctionInvocationExpression, context: EmergeLlvmContext): ArrayDispatchOverride {
-            if (invocation.function.canonicalName.simpleName == "new" && invocation.function.parameters.size == 2) {
+            if (invocation.function.isArrayNew) {
                 val arrayType = context.getArrayObjectType(invocation.evaluatesTo)
                 val elementType = invocation.evaluatesTo.arrayElementTypeOrNull()
                     ?: throw CodeGenerationException("Cannot determine the element type of ${invocation.evaluatesTo} in ${invocation.function.canonicalName}")
@@ -1252,7 +1266,7 @@ private sealed interface ArrayDispatchOverride {
                 )
             }
 
-            if (invocation.function.canonicalName.simpleName == "empty" && invocation.function.parameters.isEmpty()) {
+            if (invocation.function.isArrayEmpty) {
                 val arrayType = context.getArrayObjectType(invocation.evaluatesTo)
                 val elementType = invocation.evaluatesTo.arrayElementTypeOrNull()
                     ?: throw CodeGenerationException("Cannot determine the element type of ${invocation.evaluatesTo} in ${invocation.function.canonicalName}")

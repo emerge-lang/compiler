@@ -2,6 +2,7 @@ package io.github.tmarsteel.emerge.backend.llvm.intrinsics
 
 import com.google.common.collect.MapMaker
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
+import io.github.tmarsteel.emerge.backend.api.IntrinsicsNotImplementedException
 import io.github.tmarsteel.emerge.backend.api.ir.IrBaseType
 import io.github.tmarsteel.emerge.backend.api.ir.IrBaseTypeFunction
 import io.github.tmarsteel.emerge.backend.api.ir.IrClass
@@ -35,6 +36,7 @@ import io.github.tmarsteel.emerge.backend.llvm.codegen.emitExpressionCode
 import io.github.tmarsteel.emerge.backend.llvm.codegen.emitRead
 import io.github.tmarsteel.emerge.backend.llvm.codegen.emitWrite
 import io.github.tmarsteel.emerge.backend.llvm.codegen.findSimpleTypeBound
+import io.github.tmarsteel.emerge.backend.llvm.codegen.isAlwaysReplacedOnInvocation
 import io.github.tmarsteel.emerge.backend.llvm.codegen.literalConstant
 import io.github.tmarsteel.emerge.backend.llvm.codegen.sizeof
 import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder
@@ -433,6 +435,18 @@ class EmergeLlvmContext(
         return rawFn as LlvmFunction<R>
     }
 
+    private val unimplementedIntrinsics = ArrayList<IrFunction>()
+
+    /**
+     * To be called when all functions of the program are registered, and before any code that calls them is generated.
+     * @throws IntrinsicsNotImplementedException if there is no implementation for some of the intrinsic ones
+     */
+    fun verifyAllIntrinsicsImplemented(targetName: String) {
+        if (unimplementedIntrinsics.isNotEmpty()) {
+            throw IntrinsicsNotImplementedException(targetName, unimplementedIntrinsics.toList())
+        }
+    }
+
     /**
      * @param returnTypeOverride the return type on LLVM level. **DANGER!** there is only one intended use case for this:
      * making the constructor of core.emerge.Unit return ptr instead of void.
@@ -499,6 +513,10 @@ class EmergeLlvmContext(
                 fn.llvmFunctionType = intrinsic.type
             }
             return intrinsic
+        }
+
+        if (fn.isIntrinsicWithoutImplementation) {
+            unimplementedIntrinsics.add(fn)
         }
 
         if (fn is IrMemberFunction && fn.body == null) {
@@ -1215,6 +1233,18 @@ fun <T : LlvmType> BasicBlockBuilder<EmergeLlvmContext, *>.heapAllocate(type: T,
     val allocation = heapAllocate(size)
     memset(allocation, context.s8(0), size)
     return allocation.reinterpretAs(pointerTo(type))
+}
+
+/**
+ * Whether this is an intrinsic function that needs an implementation from the backend. Assumes that none was found.
+ */
+internal val IrFunction.isIntrinsicWithoutImplementation: Boolean get() {
+    if (body != null || isExternalC || isAlwaysReplacedOnInvocation) {
+        return false
+    }
+
+    val isAbstract = this is IrMemberFunction && supportsDynamicDispatch && ownerBaseType is IrInterface
+    return !isAbstract
 }
 
 private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
