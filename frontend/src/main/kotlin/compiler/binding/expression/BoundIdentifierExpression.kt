@@ -290,7 +290,7 @@ class BoundIdentifierExpression(
             if (context.containsWithinBoundary(variable, boundary)) {
                 return
             }
-            if (usage?.usedAsType?.mutability?.isMutable == true) {
+            if (usage?.modifiesValue == true) {
                 visitor.visit(VariableUsedAsMutable(this, this.usage!!))
             }
         }

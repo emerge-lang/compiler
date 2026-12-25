@@ -1,0 +1,1 @@
+This program is checked with valgrind, see the readme of the integration tests.

@@ -309,7 +309,25 @@ internal fun LlvmValue<LlvmPointerType<out EmergeHeapAllocated>>.afterReferenceC
 }
 
 /**
- * A no-op iff the [emergeType] is a value-type.
+ * @return whether this value of type [emergeType] is a reference to a reference-counted object. Whether a primitive
+ * is one depends on how it is represented: a `S32` is not, a `S32?` is a reference to a box.
+ */
+private fun LlvmValue<LlvmType>.isReferenceTo(emergeType: IrType): Boolean {
+    if (emergeType.isUnit || type == LlvmVoidType) {
+        return false
+    }
+
+    return when (emergeType.autoboxer) {
+        null,
+        is Autoboxer.ArraySlice -> true
+        is Autoboxer.PrimitiveType -> type is LlvmPointerType<*>
+        is Autoboxer.ReflectionBaseType,
+        is Autoboxer.CFfiPointerType -> false
+    }
+}
+
+/**
+ * A no-op iff this value is not a reference to an object, e.g. a primitive that is not boxed.
  *
  * Otherwise, increments the reference counter, potentially guarded by a null-check if [IrType.isNullable]
  * is `true`.
@@ -323,7 +341,7 @@ internal fun LlvmValue<LlvmType>.afterReferenceCreated(
         (this as LlvmValue<EmergeArraySliceType>).sliceBase.afterReferenceCreated(isNullable = true)
         return
     }
-    if ((emergeType.autoboxer != null && emergeType.autoboxer !== Autoboxer.ArraySlice) || emergeType.isUnit || type == LlvmVoidType) {
+    if (!isReferenceTo(emergeType)) {
         return
     }
 
@@ -404,7 +422,7 @@ internal fun LlvmValue<LlvmPointerType<out EmergeHeapAllocated>>.afterReferenceD
 }
 
 /**
- * A no-op iff the [emergeType] is a value-type.
+ * A no-op iff this value is not a reference to an object, e.g. a primitive that is not boxed.
  *
  * Otherwise, emits a call to [dropReferenceFunction], potentially guarded by a null-check if [IrType.isNullable]
  * is `true`.
@@ -418,7 +436,7 @@ internal fun LlvmValue<LlvmType>.afterReferenceDropped(
         (this as LlvmValue<EmergeArraySliceType>).sliceBase.afterReferenceDropped(isNullable = true)
         return
     }
-    if ((emergeType.autoboxer != null && emergeType.autoboxer !== Autoboxer.ArraySlice) || emergeType.isUnit || type == LlvmVoidType) {
+    if (!isReferenceTo(emergeType)) {
         return
     }
 

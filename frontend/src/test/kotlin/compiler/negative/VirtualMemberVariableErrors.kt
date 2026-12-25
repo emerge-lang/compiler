@@ -554,6 +554,7 @@ class VirtualMemberVariableErrors : FreeSpec({
                     it.attribute should beInstanceOf<AstFunctionAttribute.Accessor>()
                     (it.attribute as AstFunctionAttribute.Accessor).kind shouldBe AccessorKind.Read
                 }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
         }
 
         "on member getter" {
@@ -568,6 +569,7 @@ class VirtualMemberVariableErrors : FreeSpec({
                     it.attribute should beInstanceOf<AstFunctionAttribute.Accessor>()
                     (it.attribute as AstFunctionAttribute.Accessor).kind shouldBe AccessorKind.Read
                 }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
         }
 
         "on package level setter" {
@@ -583,6 +585,7 @@ class VirtualMemberVariableErrors : FreeSpec({
                     it.attribute should beInstanceOf<AstFunctionAttribute.Accessor>()
                     (it.attribute as AstFunctionAttribute.Accessor).kind shouldBe AccessorKind.Write
                 }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
         }
 
         "on member setter" {
@@ -599,6 +602,7 @@ class VirtualMemberVariableErrors : FreeSpec({
                     it.attribute should beInstanceOf<AstFunctionAttribute.Accessor>()
                     (it.attribute as AstFunctionAttribute.Accessor).kind shouldBe AccessorKind.Write
                 }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
         }
     }
 

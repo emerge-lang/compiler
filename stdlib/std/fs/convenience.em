@@ -1,30 +1,15 @@
 package emerge.std.fs
 
-import emerge.std.collections.{List, ArrayList}
+import emerge.std.collections.List
+import emerge.std.io.{readBytes, readLines}
 
 // @return all the bytes of the regular file [path]; reads to its end, and doesn't rely on its size, which can change
 // while it reads
 export fn readBytes(self: read Directory, path: RelativePath) -> own Array<S8> {
     reader = self.openForReading(path)
-    var buffer: mut Array<S8> = Array.new::<S8>(4096, 0 as S8)
-    var length: UWord = 0
-    while true {
-        if length == buffer.size {
-            bigger: own _ = Array.new::<S8>(buffer.size * 2, 0 as S8)
-            Array.copy(buffer, 0, bigger, 0, length)
-            set buffer = bigger
-        }
-        nRead = reader.readInto(buffer[length..<$])
-        if nRead == 0 {
-            break
-        }
-        set length = length + nRead
-    }
+    bytes: own _ = reader.readBytes()
     reader.close()
-
-    result: own _ = Array.new::<S8>(length, 0 as S8)
-    Array.copy(buffer, 0, result, 0, length)
-    return result
+    return bytes
 }
 
 // @return the content of the regular file [path]
@@ -35,25 +20,9 @@ export fn readText(self: read Directory, path: RelativePath) -> String = String.
 // ends the last line and doesn't start another one.
 // @throws InvalidUtf8Exception if it isn't valid UTF-8
 export fn readLines(self: read Directory, path: RelativePath) -> own List<String> {
-    bytes: const _ = self.readBytes(path)
-    lines: own _ = ArrayList::<String>()
-    var lineStart: UWord = 0
-    var index: UWord = 0
-    while index < bytes.size {
-        if bytes[index] == LINE_FEED {
-            var lineEnd = index
-            if lineEnd > lineStart and bytes[lineEnd - 1] == CARRIAGE_RETURN {
-                set lineEnd = lineEnd - 1
-            }
-            lines.append(String.fromUtf8(bytes[lineStart..<lineEnd]))
-            set lineStart = index + 1
-        }
-        set index = index + 1
-    }
-    if lineStart < bytes.size {
-        lines.append(String.fromUtf8(bytes[lineStart..<$]))
-    }
-
+    reader = self.openForReading(path)
+    lines: own _ = reader.readLines()
+    reader.close()
     return lines
 }
 
@@ -146,8 +115,6 @@ export fn moveByCopying(self: mut Directory, from: RelativePath, borrow target: 
     self.deleteFile(from)
 }
 
-private LINE_FEED: S8 = 10
-private CARRIAGE_RETURN: S8 = 13
 private DOT: S8 = 46
 
 // @return null if something has the name [path] already

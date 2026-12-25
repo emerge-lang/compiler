@@ -645,6 +645,27 @@ class TypeErrors : FreeSpec({
             }
         }
 
+        "values of different types that each are a type argument to a supertype of their own" {
+            // the closest common supertype of A and B is Equatable<out _the closest common supertype of A and B_>
+            validateModule("""
+                class A : Equatable<A> {
+                    override operator fn equals(self, borrow other: read A) -> Bool = true
+                }
+                class B : Equatable<B> {
+                    override operator fn equals(self, borrow other: read B) -> Bool = true
+                }
+                class Two<T> {
+                    first: T = init
+                    second: T = init
+                }
+                fn test() -> read Equatable<*> {
+                    two = Two(A(), B())
+                    return two.first
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
         "generic validation involving multiple values of different types" {
             /*
             ideally, the compiler should argue this way:
@@ -675,7 +696,7 @@ class TypeErrors : FreeSpec({
                 x: A<S32> = A(2, false)
             """.trimIndent())
                 .shouldFind<ValueNotAssignableDiagnostic> {
-                    it.sourceType.toString() shouldBe "const Copyable & emerge.core.hash.Hashable & Printable"
+                    it.sourceType.toString() shouldBe "const Copyable & Equatable<out read Any?> & emerge.core.hash.Hashable & Printable"
                     it.targetType.toString() shouldBe "const S32"
                 }
         }
@@ -846,12 +867,12 @@ class TypeErrors : FreeSpec({
 
             "of a parameter that is bounded by itself" {
                 validateModule("""
-                    interface Comparable<T> {}
-                    class Max<T : Comparable<T>> {
+                    interface Ordered<T> {}
+                    class Max<T : Ordered<T>> {
                         v: T = init
                     }
-                    class Version : Comparable<Version> {}
-                    fn test(m: Max<Version>) -> Comparable<*> {
+                    class Version : Ordered<Version> {}
+                    fn test(m: Max<Version>) -> Ordered<*> {
                         any: Max<*> = m
                         return any.v
                     }

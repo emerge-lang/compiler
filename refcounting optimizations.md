@@ -167,3 +167,20 @@ are a bit late to the party to be able to pull this of nicely. So, I conclude:
   no longer reference an arbitrarily nested `IrExpression`, but rather a simple `IrTemporaryValue`.
   * **!! Attention** reference counting information should also be emitted for integral/primitive types. Treating
     these as non-heap-allocated data is a pure backend optimization, the frontend musn't care!
+
+## Values used as another type
+
+The frontend decides who owns a value, the backend decides how a value is represented. These two meet where a value is
+used as one of another type: a different representation can be a different object, e.g. the backend may have to box a
+`S32` that is used as an `Any`. The frontend doesn't know when that happens, so this rule applies to all types that
+differ in more than their mutability:
+
+> Converting a value to another type may create an object. So the value is owned before the conversion, and the
+> conversion moves that ownership to the converted value.
+
+In the IR that is `IrConvertOwnedValueExpression`. The frontend emits it where an expression evaluates to the result of
+a nested one as another type: the branches of `if` and `try`, `?:`, `!!`, casts and `?.`. There, the frontend is the only
+one to know when the result isn't needed anymore. For assignments, return values and the arguments of invocations the
+backend knows on its own what to convert and when to release it.
+
+This costs some unneeded reference counting: `if b dog else cat` as an `Animal` is counted, though no object is created.

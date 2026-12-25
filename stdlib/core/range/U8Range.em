@@ -2,16 +2,19 @@ package emerge.core.range
 
 // the closed range of the numbers from start up to and including endInclusive. Is empty if start > endInclusive.
 // `a..=b` creates one through U8.rangeToInclusive, `a..<b` through U8.rangeToExclusive
-export class U8Range : Iterable<U8> & SizedRange<U8> & BidirectionalRange<U8> & RandomAccessRange<U8> & Copyable {
-    export var start: U8 = init
-    export var endInclusive: U8 = init
+export class U8Range : Interval<U8> & Iterable<U8> & SizedRange<U8> & BidirectionalRange<U8> & RandomAccessRange<U8> & Copyable {
+    private var _start: U8 = init
+    private var _endInclusive: U8 = init
+
+    export override nothrow get fn start(self) -> U8 = self._start
+    export override nothrow get fn endInclusive(self) -> U8 = self._endInclusive
 
     export override get fn size(self) -> UWord {
         if self.isEmpty {
             return 0
         }
 
-        return (self.endInclusive - self.start).toUWord() + 1
+        return (self._endInclusive - self._start).toUWord() + 1
     }
 
     export override get fn front(self) -> U8 {
@@ -19,7 +22,7 @@ export class U8Range : Iterable<U8> & SizedRange<U8> & BidirectionalRange<U8> & 
             throw EmptyRangeException()
         }
 
-        return self.start
+        return self._start
     }
 
     export override get fn back(self) -> U8 {
@@ -27,24 +30,24 @@ export class U8Range : Iterable<U8> & SizedRange<U8> & BidirectionalRange<U8> & 
             throw EmptyRangeException()
         }
 
-        return self.endInclusive
+        return self._endInclusive
     }
 
-    private get nothrow fn isEmpty(self) = self.start > self.endInclusive
+    private get nothrow fn isEmpty(self) = self._start > self._endInclusive
 
     export override fn popFront(self: mut _) {
         if self.isEmpty {
             return
         }
 
-        if self.start == self.endInclusive {
+        if self._start == self._endInclusive {
             // popping the last element; incrementing start would overflow if it is U8.max()
-            set self.start = 1
-            set self.endInclusive = 0
+            set self._start = 1
+            set self._endInclusive = 0
             return
         }
 
-        set self.start = self.start + 1
+        set self._start = self._start + 1
     }
 
     export override fn popBack(self: mut _) {
@@ -52,14 +55,14 @@ export class U8Range : Iterable<U8> & SizedRange<U8> & BidirectionalRange<U8> & 
             return
         }
 
-        if self.start == self.endInclusive {
+        if self._start == self._endInclusive {
             // popping the last element; decrementing endInclusive would overflow if it is U8.min()
-            set self.start = 1
-            set self.endInclusive = 0
+            set self._start = 1
+            set self._endInclusive = 0
             return
         }
 
-        set self.endInclusive = self.endInclusive - 1
+        set self._endInclusive = self._endInclusive - 1
     }
 
     export override fn getAtIndex(self, index: UWord) -> U8 {
@@ -68,11 +71,11 @@ export class U8Range : Iterable<U8> & SizedRange<U8> & BidirectionalRange<U8> & 
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self.start + index.asU32().asU8()
+        return self._start + index.asU32().asU8()
     }
 
-    export override fn copy(self) -> own U8Range = U8Range(self.start, self.endInclusive)
+    export override fn copy(self) -> own U8Range = U8Range(self._start, self._endInclusive)
     export override fn asRange(self) -> own U8Range = self.copy()
 
-    export operator fn contains(self, value: U8) -> Bool = value >= self.start and value <= self.endInclusive
+    export override operator fn contains(self, value: U8) -> Bool = value >= self._start and value <= self._endInclusive
 }

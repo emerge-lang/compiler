@@ -1,7 +1,36 @@
 This file describes the Items that are next on the TODO list. **This list is NOT EXHAUSTIVE!**
 
 0. findings from alpha testing, to be implemented
-   1. allow annotations on statements/expressions. Allow suppressing   warnings by a name, e.g. `#[suppress(UnusedVariable)]`
+   4. get the wording re. platform straight. Sometimes called backend, sometimes target, ...
+   5. the file structure of the project config yaml is nonsensical from a user perspective. It needs
+      1. build profiles instead of targets so users can configure debug vs release builds
+      2. a mandatory build directory, with target output directories derived
+   6. on slower machines, incremental debug builds are a blessing. look into making that possible; simply not recompiling stdlib would already help
+   7. string == codepoint sequence isn't fully coherent, e.g. need to import emerge.core.utf8.codepoints to iterate codepoints
+   8. utf8 encoding, at least to give String a ctor from U32 codepoints
+   10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
+   11. provide access to argv
+   12. string functions
+       * whitespace, e.g. trim()
+       * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
+         * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
+   15. inference doesn't help with nested generics. E.g. given `var x: ArrayList<ArrayList<String>>`, `set x = ArrayList()`
+       infers the inner type argument to be `Any`, incorrectly
+   17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
+   19. +=, -= etc operators
+   20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
+   21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though
+       * the leaks known so far are fixed; to be confirmed with aoc26
+   22. compiling aoc26 dd0bf20 on aarch64 ubuntu 24 had LLVM crash
+   25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
+       400 times `f(true)` is fine. `CTContext.resolveBaseType` recurses through the nested contexts
+   26. the compiler overflows the stack when the bound of a type parameter mentions the parameter and cannot be resolved, e.g. given
+       `class Max<T : Unknown<T>>`, `any: Max<*> = m`. Also happens when the name is ambiguous, e.g. for a user-defined `Comparable`.
+       It's `TypeUnification.getFinalTypeFor` and `ErroneousType.instantiateFreeVariables` invoking each other
+   27. number literals don't adopt the type inferred for a type parameter. E.g. `size.coerceAtLeast(3)` and `map[7]` need `3 as UWord`
+       and `7 as U32`
+   29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
+       value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
@@ -9,29 +38,8 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     toolchain from the linux tarball. Still open:
     * many more programs. The unit tests in the frontend test the negative cases; these should test the positive
       ones. E.g. that 2+3=5, refcounting, control flow + exceptions, ...
-3. integrate valgrind into the integration tests and check every test case. Fix the memory leaks that are discovered;
-   already known:
-   1. call arguments that are neither anchored nor reference-counted leak, e.g. `sumS32(holder.data!!)`:
-      `BoundInvocationExpression` increments their reference count before the call, but after the call only drops
-      the arguments that were reference-counted to begin with. A `capture` parameter passed on is such an argument:
-      `fn f(capture a: read Array<S32>) = a.slice(1, 2)` leaks a reference to the array, and so does `arr[r]` with a
-      range value `r`, because `Array.getAtIndex(UWordRange)` is such a function
-   2. `f()!!.member` leaks the result of `f()`: the temporary from the invocation is never dropped when the
-      not-null assertion and member access are chained onto it. Assigning it to a variable first doesn't leak
-   3. autoboxes leak at conversion sites that have no owner: a box (`S32Box`, `ArrayBox`, ...) created for the result
-      of an `if`/`try` branch or a `?:`, or for a temporary whose declared type differs from the value's, is never
-      dropped. An `ArrayBox` keeps its array object alive with it, but never dangles (see item 26 for one that
-      does). Assignments, returns and invocation results move or drop their boxes correctly, and so do call
-      arguments boxed from an array
-   4. a primitive boxed for a call argument of a generic parameter type is never dropped: `consume::<S32>(i)` for
-      `fn consume<T>(x: T) {}` and `Holder::<S32>(i)` for `class Holder<T> { v: T = init }` leak one `S32Box` per
-      call (`prepareArgument` in codegen.kt only drops the boxes of array slices)
-   5. strings leak in shapes not narrowed down yet, each once per evaluation:
-      * every result of `S32.toString()`, also when assigned to a variable first and passed on from there
-      * the result of `fn mk(name: String) -> String = "hello, " + name`, whether passed directly to another call or
-        assigned to a variable first. The same concatenation of a member variable (`"hello, " + self.name`) doesn't
-        leak
-      * `stdout.println(lazy.value)` leaks the value of a `Lazy<String>` once, while `x = lazy.value` doesn't
+3. run all integration tests in valgrind. The programs with a `valgrind.txt` do, and have no known leaks. Missing are the ones
+   that end with an uncaught `Error`: what is alive then is never released
 4. Autocopy / pass-by-value: passing a borrowed `UWord` into a capture slot isn't possible. A `.copy()` call is trivial
    to resolve this; the compiler should automate this:
    1. define a general `Copy` trait/interface
@@ -197,23 +205,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     structurally equal types
 25. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-26. an `ArrayBox` passed through a generic constructor parameter and back out through a generic return value is
-    freed twice (valgrind: invalid reads, writes and frees in the destructors):
-    ```
-    interface Source<T : const Any?> : const NonToken {
-        fn produce(self: const _) -> T
-    }
-    class Constant<T : const Any?> : Source<T> {
-        v: T = init
-        override fn produce(self: const _) -> T = self.v
-    }
-
-    numbers: const Array<S32> = [1, 2, 3]
-    c: const Source<const Array<S32>> = Constant(numbers)
-    x = c.produce()
-    ```
-    The box held by `c.v` loses one reference too many; the same shape with a boxed `S32` has no invalid accesses
-
 27. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
     the code after it:
     ```

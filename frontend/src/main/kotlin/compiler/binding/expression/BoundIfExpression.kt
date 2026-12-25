@@ -34,6 +34,8 @@ import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.isResultOfAnyAnchored
+import compiler.binding.misc_ir.isResultOfAnyReferenceCounted
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.BoundUnionTypeReference
 import compiler.binding.type.RootResolvedTypeReference
@@ -164,7 +166,7 @@ class BoundIfExpression(
     override val isEvaluationResultReferenceCounted get() = when {
         elseCode != null -> {
             // if either is implicitly refcounted, we have to add the reference counting on the other
-            thenCode.isEvaluationResultReferenceCounted || elseCode.isEvaluationResultReferenceCounted
+            isResultOfAnyReferenceCounted(type, thenCode, elseCode)
         }
         else -> {
             // elseCode == null, doesn't evaluate to either branch but to implicit unit -> not refcounted
@@ -174,7 +176,7 @@ class BoundIfExpression(
 
     override val isEvaluationResultAnchored: Boolean get() = when {
         elseCode != null -> {
-            thenCode.isEvaluationResultAnchored && elseCode.isEvaluationResultAnchored
+            isResultOfAnyAnchored(type, thenCode, elseCode)
         }
         else -> {
             // elseCode == null, doesn't evaluate to either branch but to implicit unit -> that is static
@@ -197,12 +199,21 @@ class BoundIfExpression(
     }
 
     override fun toBackendIrExpression(): IrExpression {
+        if (elseCode == null) {
+            // evaluates to Unit; the result of the then-branch isn't used
+            val unitTemporary = IrCreateTemporaryValueImpl(context.swCtx.buildUnitInstanceIr())
+            return IrImplicitEvaluationExpressionImpl(
+                IrCodeChunkImpl(listOf(toBackendIrStatement(), unitTemporary)),
+                IrTemporaryValueReferenceImpl(unitTemporary),
+            )
+        }
+
         val conditionTemporary = IrCreateTemporaryValueImpl(condition.toBackendIrExpression())
         val ifTemporary = IrCreateTemporaryValueImpl(
             IrIfExpressionImpl(
                 IrTemporaryValueReferenceImpl(conditionTemporary),
-                thenCode.toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted),
-                elseCode?.toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted),
+                thenCode.toBackendIrAsImplicitEvaluationExpression(type, isEvaluationResultReferenceCounted),
+                elseCode.toBackendIrAsImplicitEvaluationExpression(type, isEvaluationResultReferenceCounted),
                 type!!.toBackendIr(),
             )
         )

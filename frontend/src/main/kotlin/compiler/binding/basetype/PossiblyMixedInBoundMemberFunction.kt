@@ -61,8 +61,7 @@ class PossiblyMixedInBoundMemberFunction(
 
         val mixinHostTypeIr = inheritedFn.ownerBaseType.irReadNotNullReference
         val selfTemporary = IrCreateTemporaryValueImpl(
-            IrVariableAccessExpressionImpl(parametersIr.first()),
-            mixinHostTypeIr,
+            IrVariableAccessExpressionImpl(parametersIr.first(), mixinHostTypeIr),
         )
         val fieldValueTemporary = IrCreateTemporaryValueImpl(
             IrClassFieldAccessExpressionImpl(

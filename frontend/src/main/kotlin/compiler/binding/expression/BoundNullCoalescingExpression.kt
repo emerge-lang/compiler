@@ -10,12 +10,13 @@ import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.context.SingleBranchJoinExecutionScopedCTContext
 import compiler.binding.context.effect.VariableTypeRefinement
 import compiler.binding.impurity.ImpurityVisitor
-import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
-import compiler.binding.misc_ir.IrDropStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.buildResultAs
+import compiler.binding.misc_ir.isResultOfAnyAnchored
+import compiler.binding.misc_ir.isResultOfAnyReferenceCounted
 import compiler.binding.misc_ir.IrUpdateSourceLocationStatementImpl
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
@@ -54,11 +55,8 @@ class BoundNullCoalescingExpression(
         nullableExpression.markEvaluationResultUsed()
     }
 
-    private var evaluationResultUsed = false
 
     override fun markEvaluationResultUsed() {
-        evaluationResultUsed = true
-
         // this one gets dropped, though, if the entire coalesce-op is not used
         alternativeExpression.markEvaluationResultUsed()
     }
@@ -114,10 +112,10 @@ class BoundNullCoalescingExpression(
     }
 
     override val isEvaluationResultReferenceCounted: Boolean
-        get() = nullableExpression.isEvaluationResultReferenceCounted || alternativeExpression.isEvaluationResultReferenceCounted
+        get() = isResultOfAnyReferenceCounted(type, nullableExpression, alternativeExpression)
 
     override val isEvaluationResultAnchored: Boolean
-        get() = nullableExpression.isEvaluationResultAnchored && alternativeExpression.isEvaluationResultAnchored
+        get() = isResultOfAnyAnchored(type, nullableExpression, alternativeExpression)
 
     override val isCompileTimeConstant: Boolean
         get() = nullableExpression.isCompileTimeConstant && alternativeExpression.isCompileTimeConstant
@@ -130,37 +128,32 @@ class BoundNullCoalescingExpression(
         ))
 
         val alternateValueTemporary = IrCreateTemporaryValueImpl(alternativeExpression.toBackendIrExpression())
+        val alternateResult = buildResultAs(alternativeExpression, alternateValueTemporary, type, isEvaluationResultReferenceCounted)
+        val nonNullResult = buildResultAs(nullableExpression, nullableValueTemporary, type, isEvaluationResultReferenceCounted)
 
         val conditionalResultTemporary = IrCreateTemporaryValueImpl(IrIfExpressionImpl(
             IrTemporaryValueReferenceImpl(isNullTemporary),
             IrImplicitEvaluationExpressionImpl(
-                IrCodeChunkImpl(listOfNotNull(
+                IrCodeChunkImpl(listOf(
                     IrUpdateSourceLocationStatementImpl(alternativeExpression.declaration.span),
                     // nullableTemporary is null, no need to drop a reference count
                     alternateValueTemporary,
-                    IrCreateStrongReferenceStatementImpl(alternateValueTemporary)
-                        .takeIf { this.isEvaluationResultReferenceCounted && !alternativeExpression.isEvaluationResultReferenceCounted }
-                )),
-                IrTemporaryValueReferenceImpl(alternateValueTemporary)
+                ) + alternateResult.code),
+                IrTemporaryValueReferenceImpl(alternateResult.temporary),
             ),
             IrImplicitEvaluationExpressionImpl(
-                IrCodeChunkImpl(listOfNotNull(
-                    IrCreateStrongReferenceStatementImpl(nullableValueTemporary)
-                        .takeIf { this.isEvaluationResultReferenceCounted && !nullableExpression.isEvaluationResultReferenceCounted },
-                )),
-                IrTemporaryValueReferenceImpl(nullableValueTemporary),
+                IrCodeChunkImpl(nonNullResult.code),
+                IrTemporaryValueReferenceImpl(nonNullResult.temporary),
             ),
             type!!.toBackendIr(),
         ))
 
         return IrImplicitEvaluationExpressionImpl(
-            IrCodeChunkImpl(listOfNotNull(
+            IrCodeChunkImpl(listOf(
                 IrUpdateSourceLocationStatementImpl(nullableExpression.declaration.span),
                 nullableValueTemporary,
                 isNullTemporary,
                 conditionalResultTemporary,
-                IrDropStrongReferenceStatementImpl(conditionalResultTemporary)
-                    .takeIf { !this.evaluationResultUsed && this.isEvaluationResultReferenceCounted },
             )),
             IrTemporaryValueReferenceImpl(conditionalResultTemporary),
         )

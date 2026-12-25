@@ -90,8 +90,15 @@ class GenericTypeReference private constructor(
         return throughBound(false) { effectiveBound.mayBeTokenUnless(nonTokenParameters) }
     }
 
-    /** @see isDeeplyConst */
-    internal val boundIsDeeplyConst: Boolean get() = throughBound(false) { effectiveBound.isDeeplyConst() }
+    /**
+     * In its own bound (`T : const Comparable<T>`), the parameter is const unless something else in the bound isn't,
+     * or this reference to it says otherwise (`T : const Comparable<mut T>`).
+     * @see isDeeplyConst
+     */
+    internal val boundIsDeeplyConst: Boolean get() = throughBound(onCycle = isAtMostLimitedToConst) { effectiveBound.isDeeplyConst() }
+
+    private val isAtMostLimitedToConst: Boolean get() = (givenMutability == null || givenMutability == TypeMutability.IMMUTABLE)
+        && (mutabilityParameter == null || mutabilityParameter.carriedMutability == TypeMutability.IMMUTABLE)
 
     override fun withMutability(mutability: TypeMutability?): GenericTypeReference {
         if (mutability == givenMutability && mutabilityParameter == null) {

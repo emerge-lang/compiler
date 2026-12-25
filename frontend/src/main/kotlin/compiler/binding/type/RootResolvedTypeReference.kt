@@ -361,13 +361,27 @@ class RootResolvedTypeReference private constructor(
                     // two values that are no tokens have that in common
                     commonSuperBaseTypes = listOf(context.swCtx.nonToken)
                 }
-                // several base types if the two have more than one supertype in common, e.g. two classes that both
-                // implement the unrelated interfaces I and J have I & J in common
-                BoundIntersectionTypeReference.ofComponents(
-                    context,
-                    null,
-                    commonSuperBaseTypes.map { commonSupertypeWithBase(other, it) },
-                )
+                /*
+                the common supertype can be defined in terms of itself: for `A : Equatable<A>` and `B : Equatable<B>`, it
+                is `Equatable<out _the common supertype of A and B_>`, and so on. There is no finite notation for
+                that, so nothing more specific than the top type is known about the inner one.
+                 */
+                val pair = setOf(this, other)
+                val inProgress = commonSupertypesInProgress.get()
+                if (!inProgress.add(pair)) {
+                    return context.swCtx.getTopType(span ?: Span.UNKNOWN)
+                }
+                try {
+                    // several base types if the two have more than one supertype in common, e.g. two classes that both
+                    // implement the unrelated interfaces I and J have I & J in common
+                    BoundIntersectionTypeReference.ofComponents(
+                        context,
+                        null,
+                        commonSuperBaseTypes.map { commonSupertypeWithBase(other, it) },
+                    )
+                } finally {
+                    inProgress.remove(pair)
+                }
             }
             is GenericTypeReference,
             is ErroneousType,
@@ -416,6 +430,40 @@ class RootResolvedTypeReference private constructor(
         )
     }
 
+    /** unifies the [arguments] with those that [assigneeType] has for [baseType]; it must be a subtype of [baseType] */
+    private fun unifyArguments(assigneeType: RootResolvedTypeReference, assignmentLocation: Span, carry: TypeUnification): TypeUnification {
+        val selfArgs = this.arguments ?: emptyList()
+        val assigneeArgs = assigneeType.getInstantiatedSupertype(this.baseType).arguments ?: emptyList()
+        return selfArgs
+            .zip(assigneeArgs)
+            .fold(carry) { innerCarry, (targetArg, sourceArg) ->
+                targetArg.unify(sourceArg, assignmentLocation, innerCarry)
+            }
+    }
+
+    /**
+     * For diagnostics about [assigneeType] not being assignable because of its mutability: the type variables in the
+     * [arguments] are not bound yet at that point, and mean nothing to the user.
+     * @return `this`, with the type variables replaced by what they are in [assigneeType]; `this` if that isn't possible.
+     */
+    private fun instantiateVariablesFrom(assigneeType: RootResolvedTypeReference, assignmentLocation: Span, carry: TypeUnification): BoundTypeReference {
+        if (!mentionsTypeVariables || assigneeType.isNonNullableNothing) {
+            return this
+        }
+
+        val goal = Triple(this, assigneeType, carry.stateOfVariables)
+        val inProgress = goalsInProgress.get()
+        if (!inProgress.add(goal)) {
+            return this
+        }
+        try {
+            val afterArguments = unifyArguments(assigneeType, assignmentLocation, carry)
+            return if (afterArguments.getErrorsNotIn(carry).any()) this else instantiateFreeVariables(afterArguments)
+        } finally {
+            inProgress.remove(goal)
+        }
+    }
+
     override fun unify(assigneeType: BoundTypeReference, assignmentLocation: Span, carry: TypeUnification): TypeUnification {
         when (assigneeType) {
             is RootResolvedTypeReference -> {
@@ -449,7 +497,7 @@ class RootResolvedTypeReference private constructor(
                     }
                 } else if (!(assigneeType.assignmentMutability isAssignableTo this.assignmentMutability)) {
                     return carry.plusDiagnostic(
-                        ValueNotAssignableDiagnostic(this, assigneeType, "cannot assign a ${assigneeType.mutability} value to a ${this.mutability} reference", assignmentLocation)
+                        ValueNotAssignableDiagnostic(instantiateVariablesFrom(assigneeType, assignmentLocation, carry), assigneeType, "cannot assign a ${assigneeType.mutability} value to a ${this.mutability} reference", assignmentLocation)
                     )
                 }
 
@@ -472,14 +520,7 @@ class RootResolvedTypeReference private constructor(
                     return carry.plusDiagnostic(CyclicSubtypeCheckDiagnostic(this, assigneeType, assignmentLocation))
                 }
                 try {
-                    val normalizedAssignee = assigneeType.getInstantiatedSupertype(this.baseType)
-                    val selfArgs = this.arguments ?: emptyList()
-                    val assigneeArgs = normalizedAssignee.arguments ?: emptyList()
-                    val afterArguments = selfArgs
-                        .zip(assigneeArgs)
-                        .fold(carry) { innerCarry, (targetArg, sourceArg) ->
-                            targetArg.unify(sourceArg, assignmentLocation, innerCarry)
-                        }
+                    val afterArguments = unifyArguments(assigneeType, assignmentLocation, carry)
                     if (afterArguments.getErrorsNotIn(carry).any()) {
                         return afterArguments
                     }
@@ -626,6 +667,7 @@ class RootResolvedTypeReference private constructor(
 
     private companion object {
         val goalsInProgress: ThreadLocal<MutableSet<Triple<RootResolvedTypeReference, RootResolvedTypeReference, Any>>> = ThreadLocal.withInitial { HashSet() }
+        val commonSupertypesInProgress: ThreadLocal<MutableSet<Set<RootResolvedTypeReference>>> = ThreadLocal.withInitial { HashSet() }
     }
 }
 

@@ -354,6 +354,8 @@ export fn moveByCopying(self: mut Directory, from: RelativePath, borrow target: 
 ```
 
 * `readBytes` reads to the end of the file and never relies on its size, which can change while it reads.
+  It, `readText` and `readLines` are built on the functions of the same names in `emerge.std.io`, which read any
+  `ByteSource` to its end, e.g. the standard input.
 * `readLines` splits on `\n` and leaves out a `\r` before it; a line end at the end of the file doesn't start
   another line. It stands in for a range over the lines of a stream, which `foreach` couldn't go over (see
   `entries()`).

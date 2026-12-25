@@ -16,12 +16,17 @@ programs/
       main.em
     expected-stdout.txt     required: the exact standard output
     expected-exit-code.txt  optional, defaults to 0
+    valgrind.txt            optional; if it exists, valgrind must find no memory errors or leaks
 ```
 
 The standard error output is not compared, as stack traces contain addresses. It is shown when a test fails.
 
 Keep the output deterministic, and print a line for everything worth checking: a program that crashes or misbehaves
 should not be able to produce the expected output by accident.
+
+A program with a `valgrind.txt` is run a second time, in valgrind. It fails on invalid accesses to memory and on
+allocations that are definitely lost. The content of the file is not relevant. Programs that end with an uncaught `Error`
+don't have one, because what is alive then is never released. [valgrind.supp](programs/valgrind.supp) lists what is not a mistake.
 
 ## Running them
 
@@ -72,7 +77,8 @@ of the linux targets instead of for Android.
 ### Requirements
 
 Running a linux binary must be possible: either the tests run on x86_64 linux, or on windows with a working
-`wsl.exe`.
+`wsl.exe`. For the programs with a `valgrind.txt`, `valgrind` must be installed there; on Android,
+they are only run without it.
 
 When the toolchain or a way to run the binaries is missing, the tests fail and say what is missing. With
 `-Demerge.integration-tests.optional=true` the programs are skipped instead, and the reason is printed.

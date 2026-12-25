@@ -72,6 +72,31 @@ class FunctionErrors : FreeSpec({
             .shouldFind<UnknownTypeDiagnostic>()
     }
 
+    "a declared return type that is erroneous doesn't lead to return type mismatches" - {
+        listOf("Foo", "mut Foo", "Array<Foo>", "Array<Foo>?").forEach { returnType ->
+            "return statement, $returnType" {
+                validateModule("""
+                    fn a(p: Bool) -> $returnType {
+                        if p {
+                            return null
+                        }
+                        return "abc"
+                    }
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic>()
+                    .shouldNotFind<ReturnTypeMismatchDiagnostic>()
+            }
+
+            "single expression, $returnType" {
+                validateModule("""
+                    fn a() -> $returnType = "abc"
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic>()
+                    .shouldNotFind<ReturnTypeMismatchDiagnostic>()
+            }
+        }
+    }
+
     "unknown declared receiver type" {
         validateModule("""
             fn a(self: Foo) {

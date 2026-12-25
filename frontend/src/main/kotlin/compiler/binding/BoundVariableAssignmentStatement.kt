@@ -117,15 +117,15 @@ class BoundVariableAssignmentStatement(
         val dropPreviousCode: List<IrExecutable> = when (initializationStateBefore) {
             VariableInitialization.State.NOT_INITIALIZED -> emptyList()
             else -> {
-                var previousType = targetVariable!!.getTypeInContext(context)!!.toBackendIr()
+                // not the refined type: the reference to be dropped is the one that the variable holds, as its declared type
+                var previousType = targetVariable!!.backendIrDeclaration.type
                 if (initializationStateBefore == VariableInitialization.State.MAYBE_INITIALIZED) {
                     // forces a null-check on the reference drop, preventing a null-pointer dereference when a maybe-initialized
                     // variable of a non-null type is being assigned to
                     previousType = previousType.asNullable()
                 }
                 val previousTemporary = IrCreateTemporaryValueImpl(
-                    IrVariableAccessExpressionImpl(targetVariable!!.backendIrDeclaration),
-                    previousType,
+                    IrVariableAccessExpressionImpl(targetVariable!!.backendIrDeclaration, previousType),
                 )
                 listOf(previousTemporary, IrDropStrongReferenceStatementImpl(previousTemporary))
             }

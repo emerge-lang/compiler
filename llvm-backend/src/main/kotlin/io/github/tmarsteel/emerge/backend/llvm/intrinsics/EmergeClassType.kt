@@ -4,7 +4,6 @@ import com.google.common.collect.MapMaker
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.ir.*
 import io.github.tmarsteel.emerge.backend.llvm.*
-import io.github.tmarsteel.emerge.backend.llvm.Autoboxer.Companion.autoBoxOrUnbox
 import io.github.tmarsteel.emerge.backend.llvm.codegen.anyValueBase
 import io.github.tmarsteel.emerge.backend.llvm.codegen.convertOwnedReference
 import io.github.tmarsteel.emerge.backend.llvm.codegen.emergeStringLiteral
@@ -447,16 +446,24 @@ private fun buildOverrideBridge(
     ) {
         val bridgeParams = rootFnType.parameterTypes.map { param(it) }
         body {
+            val argumentBoxes = ArrayList<LlvmValue<*>>()
             val arguments = bridgeParams.take(target.type.parameterTypes.size).mapIndexed { index, bridgeParam ->
                 val value = bridgeParam.getValue(null, ::bridgeParameter)
                 if (index < rootFn.parameters.size) {
-                    autoBoxOrUnbox(value, rootFn.parameters[index].type, overrideFn.parameters[index].type)
+                    val conversion = Autoboxer.convert(value, rootFn.parameters[index].type, overrideFn.parameters[index].type)
+                    if (conversion is Autoboxer.Conversion.Boxed) {
+                        argumentBoxes.add(conversion.value)
+                    }
+                    conversion.value
                 } else {
                     value
                 }
             }
 
             val result = call(target, arguments)
+            for (box in argumentBoxes) {
+                box.reinterpretAs(PointerToAnyEmergeValue).afterReferenceDropped(isNullable = true)
+            }
             val overrideValue = if (overrideFn.hasNothrowAbi) result else {
                 @Suppress("UNCHECKED_CAST")
                 (result as LlvmValue<EmergeFallibleCallResult<LlvmType>>).abortOnException { exceptionPtr ->

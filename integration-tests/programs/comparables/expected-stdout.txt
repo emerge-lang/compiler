@@ -1,0 +1,2 @@
+coerceIn(4..=3): EmptyRangeException
+done

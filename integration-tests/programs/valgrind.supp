@@ -1,0 +1,15 @@
+# libunwind finds out whether an address is mapped by passing it to write(2); it doesn't matter what is stored there
+{
+   libunwind probes addresses (x86_64)
+   Memcheck:Param
+   write(buf)
+   ...
+   fun:_Ux86_64_*
+}
+{
+   libunwind probes addresses (aarch64)
+   Memcheck:Param
+   write(buf)
+   ...
+   fun:_Uaarch64_*
+}

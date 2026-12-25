@@ -1,5 +1,8 @@
 package compiler.binding
 
+import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
+import compiler.binding.context.effect.CallFrameExit
+import compiler.util.mapToBackendIrWithDebugLocations
 import compiler.ast.AstForEachLoop
 import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
@@ -122,14 +125,23 @@ class BoundForEachLoop(
         val cursorInBodyIr = cursorInBodyDeclaration.toBackendIrStatement()
         irBeforeContinue = advanceRange.toBackendIrStatement()
         val actualBodyIr = body.toBackendIrStatement()
-        irLoopNode = IrLoopImpl(IrCodeChunkImpl(listOf(
-            cursorInBodyIr, actualBodyIr, irBeforeContinue
-        )))
+        // the cursor and the variables in the body; the scope of these is an iteration, but it's not that of the [body]
+        val releaseLocals = if (body.modifiedContext.getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
+            emptyList()
+        } else {
+            body.modifiedContext.getScopeLocalDeferredCode().mapToBackendIrWithDebugLocations()
+        }
+        irLoopNode = IrLoopImpl(IrCodeChunkImpl(
+            listOf(cursorInBodyIr, actualBodyIr) + releaseLocals + irBeforeContinue
+        ))
+
+        // [modifiedContext] doesn't cover the variable, so the enclosing scope won't release it
+        val releaseRange = rangeHolderDeclaration.modifiedContext.getContextLocalDeferredCode().mapToBackendIrWithDebugLocations()
 
         IrCodeChunkImpl(listOf(
             rangeHolderDeclaration.toBackendIrStatement(),
             irLoopNode,
-        ))
+        ) + releaseRange)
     }
 
     override fun toBackendIrStatement(): IrExecutable {

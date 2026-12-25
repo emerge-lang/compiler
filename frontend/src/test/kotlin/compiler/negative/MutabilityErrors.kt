@@ -116,6 +116,20 @@ class MutabilityErrors : FreeSpec({
     }
 
     "mutability errors when calling functions" - {
+        "the type variables of the receiver are instantiated in the diagnostic" {
+            validateModule("""
+                import emerge.std.collections.Map
+
+                fn test(map: const Map<String, S32>) {
+                    set map["a"] = 1
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    it.targetType.toString() shouldBe "mut emerge.std.collections.Map<const String, const S32>"
+                    it.sourceType.toString() shouldBe "const emerge.std.collections.Map<const String, const S32>"
+                }
+        }
+
         "mut value to const parameter" {
             validateModule("""
                 class S {
@@ -393,6 +407,40 @@ class MutabilityErrors : FreeSpec({
                     }
                 """.trimIndent()) should haveNoDiagnostics()
             }
+        }
+    }
+
+    "a type parameter that is mentioned in its own bound" - {
+        "is const if the bound is" {
+            validateModule("""
+                interface Ordered<T> {}
+                interface Holder<T> {
+                    get fn held(self) -> T
+                }
+                fn test<T : const Ordered<T>>(holder: read Holder<T>) -> T = holder.held
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "is not const if the bound is not" {
+            validateModule("""
+                interface Ordered<T> {}
+                interface Holder<T> {
+                    get fn held(self) -> T
+                }
+                fn test<T : Ordered<T>>(holder: read Holder<T>) -> T = holder.held
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "is not const throughout if the bound mentions a mut one" {
+            validateModule("""
+                interface Ordered<T> {}
+                interface Holder<T> {
+                    get fn held(self) -> T
+                }
+                fn test<T : const Ordered<mut T>>(holder: read Holder<T>) -> T = holder.held
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
         }
     }
 })

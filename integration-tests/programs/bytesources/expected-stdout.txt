@@ -1,0 +1,25 @@
+text: grüße, 世界
+
+at the end: []
+the rest: read
+large: 10000
+as large as the buffer: 4096
+nothing:
+one end:
+  []
+no end at the end:
+  [a]
+  [b]
+end at the end:
+  [a]
+  [b]
+empty lines and CRLF:
+  [a]
+  []
+  []
+  [ü]
+CR without LF:
+  [ab]
+readText: InvalidUtf8Exception
+readLines: InvalidUtf8Exception
+standard input: []

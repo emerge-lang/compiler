@@ -1,5 +1,8 @@
 package compiler.binding.basetype
 
+import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
+import compiler.util.mapToBackendIrWithDebugLocations
+import compiler.binding.context.effect.CallFrameExit
 import compiler.ast.type.SlotOwnership
 import compiler.ast.BaseTypeConstructorDeclaration
 import compiler.ast.type.AstAbsoluteTypeReference
@@ -228,8 +231,13 @@ class BoundClassConstructor(
                 )
             )
             initIr.addAll(typeParameterFieldInitIr(selfTemporary))
-            initIr.add(boundInitCode.toBackendIrStatement())
-            initIr.add(boundBody.toBackendIrStatement())
+            for (code in listOf(boundInitCode, boundBody)) {
+                initIr.add(code.toBackendIrStatement())
+                if (!code.modifiedContext.getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
+                    // the member variables hold references of their own to what they were initialized with
+                    initIr.addAll(code.modifiedContext.getFunctionDeferredCode().mapToBackendIrWithDebugLocations())
+                }
+            }
         }
 
         initIr.add(IrReturnStatementImpl(IrTemporaryValueReferenceImpl(selfTemporary)))

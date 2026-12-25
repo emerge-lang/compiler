@@ -209,7 +209,15 @@ abstract class BoundDeclaredFunction(
                 refcountIncrements.add(IrCreateStrongReferenceStatementImpl(tmp))
             }
 
-        return IrCodeChunkImpl(refcountIncrements + body.toBackendIr().components)
+        // return statements and single-expression bodies release the parameters themselves; this is for the implied
+        // `return Unit` at the end of the body
+        val refcountDecrementsAtEnd = if (body is Body.Full && !body.modifiedContext.getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
+            functionRootContext.getScopeLocalDeferredCode().mapToBackendIrWithDebugLocations()
+        } else {
+            emptyList()
+        }
+
+        return IrCodeChunkImpl(refcountIncrements + body.toBackendIr().components + refcountDecrementsAtEnd)
     }
 
     sealed interface Body : BoundExecutable<Executable> {
@@ -247,7 +255,8 @@ abstract class BoundDeclaredFunction(
             override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
                 seanHelper.phase3(diagnosis) {
                     expression.semanticAnalysisPhase3(diagnosis)
-                    expectedReturnType?.let { declaredReturnType ->
+                    // a declared type that is erroneous has been reported already, so a mismatch is only a consequence of that
+                    expectedReturnType?.takeUnless { it.isErroneous }?.let { declaredReturnType ->
                         expression.type?.let { actualReturnType ->
                             actualReturnType.evaluateAssignabilityTo(declaredReturnType, expression.declaration.span)
                                 ?.wrapIfMismatch(::ReturnTypeMismatchDiagnostic)

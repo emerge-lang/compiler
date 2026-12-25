@@ -22,6 +22,8 @@ class EmergeProgram(val directory: Path) {
         .takeIf { it.exists() }
         ?.readText()?.trim()?.toInt()
         ?: 0
+    /** whether to run the program in valgrind, too */
+    val isCheckedWithValgrind: Boolean get() = directory.resolve(VALGRIND_FILE).exists()
 
     class ProcessResult(val exitCode: Int, val stdout: String, val stderr: String)
 
@@ -78,6 +80,16 @@ class EmergeProgram(val directory: Path) {
         return run(environment.executor.commandFor(binary), binary.parent, RUN_TIMEOUT_SECONDS)
     }
 
+    /** the exit code of the result is [VALGRIND_ERROR_EXIT_CODE] if valgrind found something, and the report is in stderr */
+    fun executeInValgrind(environment: TestEnvironment, binary: Path): ProcessResult {
+        val command = environment.executor.valgrindCommandFor(
+            binary,
+            environment.programsDirectory.resolve(VALGRIND_SUPPRESSIONS_FILE),
+            VALGRIND_ERROR_EXIT_CODE,
+        )
+        return run(command, binary.parent, VALGRIND_TIMEOUT_SECONDS)
+    }
+
     private fun run(command: List<String>, workingDirectory: Path, timeoutSeconds: Long): ProcessResult {
         val stdoutFile = Files.createTempFile("emerge-integration-test", ".stdout")
         val stderrFile = Files.createTempFile("emerge-integration-test", ".stderr")
@@ -109,8 +121,13 @@ class EmergeProgram(val directory: Path) {
     companion object {
         const val EXPECTED_STDOUT_FILE = "expected-stdout.txt"
         const val EXPECTED_EXIT_CODE_FILE = "expected-exit-code.txt"
+        /** its content is not relevant */
+        const val VALGRIND_FILE = "valgrind.txt"
+        const val VALGRIND_ERROR_EXIT_CODE = 99
+        private const val VALGRIND_SUPPRESSIONS_FILE = "valgrind.supp"
         private const val COMPILE_TIMEOUT_SECONDS = 300L
         private const val RUN_TIMEOUT_SECONDS = 60L
+        private const val VALGRIND_TIMEOUT_SECONDS = 300L
         private val NULL_DEVICE = java.io.File(if ("windows" in System.getProperty("os.name").lowercase()) "NUL" else "/dev/null")
 
         fun discover(programsDirectory: Path): List<EmergeProgram> {

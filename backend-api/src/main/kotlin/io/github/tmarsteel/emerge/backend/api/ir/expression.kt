@@ -161,6 +161,9 @@ sealed interface IrInvocationExpression : IrExpression {
  *
  * Note that there is no `finally` concept here. Frontends must implement this by incorporating the cleanupcode
  * from a source-level finally block into the (potentially many) branches of [catchpad].
+ *
+ * The types of [fallibleCode] and [catchpad] relate to the type of this expression like those of the branches of an
+ * [IrIfExpression] do.
  */
 interface IrTryCatchExpression : IrExpression {
     /**
@@ -268,6 +271,26 @@ interface IrImplicitEvaluationExpression : IrExpression {
     override val evaluatesTo get() = implicitValue.type
 }
 
+/**
+ * Evaluates to [value], converted to the representation of the type [evaluatesTo]. How values of a type are represented
+ * is up to the backend, so that can be a no-op, or e.g. box or unbox the value.
+ *
+ * The frontend guarantees that the code executing this owns a reference to [value]. This expression consumes that
+ * reference, and evaluates to a reference that is owned, too:
+ * * if the backend creates an object for the conversion, the result is the one reference to it
+ * * if the converted value doesn't need the object that [value] refers to anymore, the backend has to drop the
+ *   reference to it
+ */
+interface IrConvertOwnedValueExpression : IrExpression {
+    val value: IrTemporaryValueReference
+}
+
+/**
+ * If there is an [elseBranch], both branches evaluate to the type of this expression, except that the mutability may
+ * differ; the frontend emits [IrConvertOwnedValueExpression]s in the branches as needed. The type of a branch that never
+ * completes (e.g. because it returns) is not relevant, there is no value. Without an [elseBranch], the result of the
+ * [thenBranch] is not used.
+ */
 interface IrIfExpression : IrExpression {
     val condition: IrTemporaryValueReference
     val thenBranch: IrImplicitEvaluationExpression

@@ -93,7 +93,8 @@ class BoundReturnExpression(
 
         val expressionType = expression?.type
 
-        if (expressionType != null) {
+        // a declared type that is erroneous has been reported already, so a mismatch is only a consequence of that
+        if (expressionType != null && !expectedReturnType.isErroneous) {
             expressionType.evaluateAssignabilityTo(expectedReturnType, declaration.span)
                 ?.wrapIfMismatch(::ReturnTypeMismatchDiagnostic)
                 ?.let(diagnosis::add)

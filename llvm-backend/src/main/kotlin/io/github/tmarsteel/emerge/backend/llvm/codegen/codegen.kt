@@ -16,6 +16,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
 import io.github.tmarsteel.emerge.backend.api.ir.IrConditionalBranch
 import io.github.tmarsteel.emerge.backend.api.ir.IrContinueStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrCreateStrongReferenceStatement
+import io.github.tmarsteel.emerge.backend.api.ir.IrConvertOwnedValueExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrCreateTemporaryValue
 import io.github.tmarsteel.emerge.backend.api.ir.IrDeallocateObjectStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrDropStrongReferenceStatement
@@ -145,6 +146,7 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.sliceBase
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.typeinfoPointerOf
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.uWord
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.unregisterWeakReferenceToAnyValue
+import io.github.tmarsteel.emerge.backend.llvm.isNothing
 import io.github.tmarsteel.emerge.backend.llvm.isUnit
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
 import io.github.tmarsteel.emerge.backend.llvm.llvmFunctionType
@@ -235,7 +237,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitCode(
             return when (valueResult) {
                 is ExpressionResult.Terminated -> valueResult
                 is ExpressionResult.Value -> {
-                    code.llvmValue = autoBoxOrUnbox(valueResult.value, code.value.evaluatesTo, code.type)
+                    code.llvmValue = valueResult.value
                     ExecutableResult.ExecutionOngoing
                 }
             }
@@ -599,12 +601,13 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                 }
             }
             fun prepareArgument(argument: IrTemporaryValueReference, parameterType: IrType): LlvmValue<*> {
-                val prepared = autoBoxOrUnbox(argument, parameterType)
-                if (prepared.type != EmergeArraySliceType && argument.declaration.llvmValue.type == EmergeArraySliceType) {
-                    // a box that exists for the duration of the call only
-                    argumentBoxes.add(prepared)
+                // the LLVM value is in the representation of the declared type, which may differ from argument.type
+                val conversion = Autoboxer.convert(argument.declaration.llvmValue, argument.declaration.type, parameterType)
+                if (conversion is Autoboxer.Conversion.Boxed) {
+                    // a box that exists for the duration of the call only, unless the callee keeps a reference to it
+                    argumentBoxes.add(conversion.value)
                 }
-                return prepared
+                return conversion.value
             }
 
             var calledFunction: IrFunction = expression.function
@@ -722,7 +725,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
             for (box in argumentBoxes) {
                 @Suppress("UNCHECKED_CAST")
                 // boxing a null array results in a null pointer
-                (box as LlvmValue<LlvmPointerType<out EmergeHeapAllocated>>).afterReferenceDropped(isNullable = true)
+                (box.reinterpretAs(PointerToAnyEmergeValue)).afterReferenceDropped(isNullable = true)
             }
             for (reifiedType in reifiedTypeArguments) {
                 reifiedType.afterReferenceDropped(isNullable = false)
@@ -821,8 +824,8 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
             val expressionResultLlvmType = context.getReferenceSiteType(expression.evaluatesTo)
             val valueBucket = if (expressionResultUsed) PhiBucket(expressionResultLlvmType) else null
 
-            val thenEmitter = IfElseExprBranchEmitter(expression.thenBranch, valueBucket, expression.evaluatesTo, functionHasNothrowAbi, functionReturnType, tryContext)
-            val elseEmitter = IfElseExprBranchEmitter(expression.elseBranch!!, valueBucket, expression.evaluatesTo, functionHasNothrowAbi, functionReturnType, tryContext)
+            val thenEmitter = IfElseExprBranchEmitter(expression.thenBranch, valueBucket, functionHasNothrowAbi, functionReturnType, tryContext)
+            val elseEmitter = IfElseExprBranchEmitter(expression.elseBranch!!, valueBucket, functionHasNothrowAbi, functionReturnType, tryContext)
 
             conditionalBranch(
                 condition = conditionValue,
@@ -839,6 +842,11 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
             } else {
                 ExpressionResult.Value(context.poisonValue(expressionResultLlvmType))
             }
+        }
+        is IrConvertOwnedValueExpression -> {
+            // the LLVM value is in the representation of the declared type, which may differ from expression.value.type
+            val original = expression.value.declaration
+            return ExpressionResult.Value(convertOwnedReference(original.llvmValue, original.type, expression.evaluatesTo))
         }
         is IrNumericComparisonExpression -> {
             val operandType = expression.lhs.type.findSimpleTypeBound().baseType
@@ -946,9 +954,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                         }
                         is ExpressionResult.Value -> {
                             fallibleCodeAlwaysTerminates = false
-                            resultBucket?.setBranchResult(
-                                autoBoxOrUnbox(fallibleExprResult.value, expression.fallibleCode.evaluatesTo, expression.evaluatesTo)
-                            )
+                            resultBucket?.setBranchResultOrPoison(fallibleExprResult.value, expression.fallibleCode.evaluatesTo)
                             skipUnsafeBranch()
                         }
                     }
@@ -980,9 +986,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                         }
                         is ExpressionResult.Value -> {
                             catchpadAlwaysTerminates = false
-                            resultBucket?.setBranchResult(
-                                autoBoxOrUnbox(catchpadResult.value, expression.catchpad.evaluatesTo, expression.evaluatesTo)
-                            )
+                            resultBucket?.setBranchResultOrPoison(catchpadResult.value, expression.catchpad.evaluatesTo)
                             concludeBranch()
                         }
                     }
@@ -1029,10 +1033,25 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitIsNull(
     )
 }
 
+/**
+ * The IR guarantees that the branches of an expression evaluate to the type of that expression, so there is nothing to
+ * convert here; [PhiBucket.setBranchResult] verifies that the representations match. The exception are branches that
+ * never complete, these don't have a value.
+ */
+context(builder: BasicBlockBuilder<EmergeLlvmContext, *>)
+private fun <R : LlvmType> PhiBucket<R>.setBranchResultOrPoison(value: LlvmValue<*>, irType: IrType) {
+    if (value.type is LlvmVoidType || (!irType.isNullable && (irType as? IrSimpleType)?.baseType?.isNothing == true)) {
+        setBranchResult(builder.context.poisonValue(type))
+        return
+    }
+
+    @Suppress("UNCHECKED_CAST") // verified by setBranchResult
+    setBranchResult(value as LlvmValue<R>)
+}
+
 private class IfElseExprBranchEmitter<R : LlvmType>(
     val branchCode: IrImplicitEvaluationExpression,
     val valueStorage: PhiBucket<R>?,
-    val valueStorageIrType: IrType,
     val functionHasNothrowAbi: Boolean,
     val functionReturnType: IrType,
     val tryContext: TryContext?,
@@ -1051,14 +1070,7 @@ private class IfElseExprBranchEmitter<R : LlvmType>(
         branchResult = localBranchResult
         when (localBranchResult) {
             is ExpressionResult.Value -> {
-                if (valueStorage != null) {
-                    if (localBranchResult.value.type is LlvmVoidType) {
-                        valueStorage.setBranchResult(context.poisonValue(valueStorage.type))
-                    } else {
-                        val boxedValue = autoBoxOrUnbox(localBranchResult.value, branchCode.evaluatesTo, valueStorageIrType)
-                        valueStorage.setBranchResult(boxedValue as LlvmValue<R>)
-                    }
-                }
+                valueStorage?.setBranchResultOrPoison(localBranchResult.value, branchCode.evaluatesTo)
                 concludeBranch()
             }
             is ExpressionResult.Terminated -> localBranchResult.termination
@@ -1102,24 +1114,26 @@ private fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.getPointerToStructMem
 }
 
 /**
- * Like [autoBoxOrUnbox], for a [value] that holds a reference owned by the code receiving the converted value.
- * When the conversion boxes or unboxes an array, the ownership is moved to the converted value: the
- * `emerge.platform.ArrayBox` and the slice reference the array object independently.
+ * Like [autoBoxOrUnbox], for a [value] that holds a reference owned by the code receiving the converted value. The
+ * ownership moves to the converted value. An `emerge.platform.ArrayBox` and a slice reference the array object
+ * independently, so that needs adjustments in both directions; a primitive value doesn't reference anything.
  */
 context(builder: BasicBlockBuilder<EmergeLlvmContext, *>)
 internal fun convertOwnedReference(value: LlvmValue<*>, fromType: IrType, toType: IrType): LlvmValue<*> {
-    val converted = autoBoxOrUnbox(value, fromType, toType)
-    val valueIsSlice = value.type == EmergeArraySliceType
-    val convertedIsSlice = converted.type == EmergeArraySliceType
+    val conversion = Autoboxer.convert(value, fromType, toType)
     @Suppress("UNCHECKED_CAST")
-    if (valueIsSlice && !convertedIsSlice) {
-        (value as LlvmValue<LlvmType>).afterReferenceDropped(fromType)
-    } else if (!valueIsSlice && convertedIsSlice) {
-        (converted as LlvmValue<LlvmType>).afterReferenceCreated(toType)
-        (value as LlvmValue<LlvmType>).afterReferenceDropped(fromType)
+    when (conversion) {
+        is Autoboxer.Conversion.NotNeeded -> {}
+        is Autoboxer.Conversion.Boxed -> {
+            (value as LlvmValue<LlvmType>).afterReferenceDropped(fromType)
+        }
+        is Autoboxer.Conversion.Unboxed -> {
+            (conversion.value as LlvmValue<LlvmType>).afterReferenceCreated(toType)
+            value.reinterpretAs(PointerToAnyEmergeValue).afterReferenceDropped(isNullable = fromType.isNullable)
+        }
     }
 
-    return converted
+    return conversion.value
 }
 
 // todo: move to utils package

@@ -160,6 +160,7 @@ class BoundObjectMemberAssignmentStatement(
         setterAnalysed = true
         run {
             val availableSetters = mutableSetOf<BoundFunction>()
+            var isSetterMissingAttribute = false
             diagnosis.doWithTransformedFindings(setterInvocation::semanticAnalysisPhase2) { findings ->
                 findings.mapNotNull { finding ->
                     if (finding is SuperfluousSafeObjectTraversal) {
@@ -175,6 +176,10 @@ class BoundObjectMemberAssignmentStatement(
                     if (finding is UnresolvableFunctionOverloadDiagnostic && finding.functionNameReference.span == declaration.targetExpression.memberName.span) {
                         availableSetters.clear()
                         return@mapNotNull null
+                    }
+
+                    if (finding is FunctionMissingAttributeDiagnostic && finding.span == declaration.span) {
+                        isSetterMissingAttribute = true
                     }
 
                     return@mapNotNull if (physicalMembers.isEmpty()) {
@@ -194,7 +199,8 @@ class BoundObjectMemberAssignmentStatement(
                 diagnosis.ambiguousMemberVariableWrite(this, physicalMembers, availableSetters)
             }
 
-            if (availableSetters.size + physicalMembers.size == 0) {
+            // there is a function by that name, and that it isn't a setter has been reported
+            if (availableSetters.size + physicalMembers.size == 0 && !isSetterMissingAttribute) {
                 diagnosis.unresolvableMemberVariable(declaration.targetExpression, targetObjectExpression.type)
             }
         }
@@ -335,7 +341,6 @@ class BoundObjectMemberAssignmentStatement(
                     member.field.toBackendIr(),
                     previousType,
                 ),
-                previousType
             )
             dropPreviousReferenceCode = IrCodeChunkImpl(listOf(
                 previousTemporary,

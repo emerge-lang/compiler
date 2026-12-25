@@ -29,3 +29,15 @@ a=1
 true
 90
 4905
+100
+1
+9801
+<empty>
+true
+false
+true
+false
+true
+false
+true
+false

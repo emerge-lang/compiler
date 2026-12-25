@@ -4,16 +4,19 @@ import emerge.core.safemath.{minusModulo, plusModulo}
 
 // the closed range of the numbers from start up to and including endInclusive. Is empty if start > endInclusive.
 // `a..=b` creates one through S64.rangeToInclusive, `a..<b` through S64.rangeToExclusive
-export class S64Range : Iterable<S64> & SizedRange<S64> & BidirectionalRange<S64> & RandomAccessRange<S64> & Copyable {
-    export var start: S64 = init
-    export var endInclusive: S64 = init
+export class S64Range : Interval<S64> & Iterable<S64> & SizedRange<S64> & BidirectionalRange<S64> & RandomAccessRange<S64> & Copyable {
+    private var _start: S64 = init
+    private var _endInclusive: S64 = init
+
+    export override nothrow get fn start(self) -> S64 = self._start
+    export override nothrow get fn endInclusive(self) -> S64 = self._endInclusive
 
     export override get fn size(self) -> UWord {
         if self.isEmpty {
             return 0
         }
 
-        distance = self.endInclusive.minusModulo(self.start).asU64()
+        distance = self._endInclusive.minusModulo(self._start).asU64()
         if distance > UWord.max().asU64() {
             // on a target where UWord is narrower than 64 bits, the size doesn't fit. Overflow just like
             // the + 1 below does for the range of all values.
@@ -28,7 +31,7 @@ export class S64Range : Iterable<S64> & SizedRange<S64> & BidirectionalRange<S64
             throw EmptyRangeException()
         }
 
-        return self.start
+        return self._start
     }
 
     export override get fn back(self) -> S64 {
@@ -36,24 +39,24 @@ export class S64Range : Iterable<S64> & SizedRange<S64> & BidirectionalRange<S64
             throw EmptyRangeException()
         }
 
-        return self.endInclusive
+        return self._endInclusive
     }
 
-    private get nothrow fn isEmpty(self) = self.start > self.endInclusive
+    private get nothrow fn isEmpty(self) = self._start > self._endInclusive
 
     export override fn popFront(self: mut _) {
         if self.isEmpty {
             return
         }
 
-        if self.start == self.endInclusive {
+        if self._start == self._endInclusive {
             // popping the last element; incrementing start would overflow if it is S64.max()
-            set self.start = 0
-            set self.endInclusive = -1
+            set self._start = 0
+            set self._endInclusive = -1
             return
         }
 
-        set self.start = self.start + 1
+        set self._start = self._start + 1
     }
 
     export override fn popBack(self: mut _) {
@@ -61,14 +64,14 @@ export class S64Range : Iterable<S64> & SizedRange<S64> & BidirectionalRange<S64
             return
         }
 
-        if self.start == self.endInclusive {
+        if self._start == self._endInclusive {
             // popping the last element; decrementing endInclusive would overflow if it is S64.min()
-            set self.start = 0
-            set self.endInclusive = -1
+            set self._start = 0
+            set self._endInclusive = -1
             return
         }
 
-        set self.endInclusive = self.endInclusive - 1
+        set self._endInclusive = self._endInclusive - 1
     }
 
     export override fn getAtIndex(self, index: UWord) -> S64 {
@@ -77,11 +80,11 @@ export class S64Range : Iterable<S64> & SizedRange<S64> & BidirectionalRange<S64
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self.start.plusModulo(index.asU64().asS64())
+        return self._start.plusModulo(index.asU64().asS64())
     }
 
-    export override fn copy(self) -> own S64Range = S64Range(self.start, self.endInclusive)
+    export override fn copy(self) -> own S64Range = S64Range(self._start, self._endInclusive)
     export override fn asRange(self) -> own S64Range = self.copy()
 
-    export operator fn contains(self, value: S64) -> Bool = value >= self.start and value <= self.endInclusive
+    export override operator fn contains(self, value: S64) -> Bool = value >= self._start and value <= self._endInclusive
 }
