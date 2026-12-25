@@ -21,9 +21,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
        400 times `f(true)` is fine. `CTContext.resolveBaseType` recurses through the nested contexts
-   26. the compiler overflows the stack when the bound of a type parameter mentions the parameter and cannot be resolved, e.g. given
-       `class Max<T : Unknown<T>>`, `any: Max<*> = m`. Also happens when the name is ambiguous, e.g. for a user-defined `Comparable`.
-       It's `TypeUnification.getFinalTypeFor` and `ErroneousType.instantiateFreeVariables` invoking each other
    27. number literals don't adopt the type inferred for a type parameter. E.g. `size.coerceAtLeast(3)` and `map[7]` need `3 as UWord`
        and `7 as U32`
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the

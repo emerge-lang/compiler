@@ -20,6 +20,11 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrType
 class ErroneousType(
     override val context: CTContext,
     val astNode: AstSimpleTypeReference,
+    /**
+     * The type arguments as written, only for [validate] to look at. They have no meaning for this type, so they are not
+     * subject to inference or instantiation. Doing that would not end where this type is the bound of a type parameter
+     * that it mentions, as in `T : Unknown<T>`.
+     */
     val parameters: List<BoundTypeArgument>?,
     val candidates: List<BoundBaseType>,
 ) : BoundTypeReference {
@@ -110,14 +115,7 @@ class ErroneousType(
         )
     }
 
-    override fun withTypeVariables(variables: Collection<BoundTypeParameter>): BoundTypeReference {
-        return ErroneousType(
-            context,
-            astNode,
-            parameters?.map { it.withTypeVariables(variables) },
-            candidates,
-        )
-    }
+    override fun withTypeVariables(variables: Collection<BoundTypeParameter>): BoundTypeReference = this
 
     val asAny: RootResolvedTypeReference by lazy {
         context.swCtx.any
@@ -159,23 +157,9 @@ class ErroneousType(
         )
     }
 
-    override fun instantiateFreeVariables(context: TypeUnification): BoundTypeReference {
-        return ErroneousType(
-            this.context,
-            astNode,
-            parameters?.map { it.instantiateFreeVariables(context) },
-            candidates,
-        )
-    }
+    override fun instantiateFreeVariables(context: TypeUnification): BoundTypeReference = this
 
-    override fun instantiateAllParameters(context: TypeUnification): BoundTypeReference {
-        return ErroneousType(
-            this.context,
-            astNode,
-            parameters?.map { it.instantiateAllParameters(context) },
-            candidates,
-        )
-    }
+    override fun instantiateAllParameters(context: TypeUnification): BoundTypeReference = this
 
     override fun hasSameBaseTypeAs(other: BoundTypeReference): Boolean {
         // act like any AND nothing

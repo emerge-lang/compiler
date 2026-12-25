@@ -2,6 +2,7 @@ package compiler.compiler.negative
 
 import compiler.binding.type.GenericTypeReference
 import compiler.binding.type.RootResolvedTypeReference
+import compiler.diagnostic.AmbiguousTypeReferenceDiagnostic
 import compiler.diagnostic.CyclicSubtypeCheckDiagnostic
 import compiler.diagnostic.Diagnostic
 import compiler.diagnostic.IllegalIntersectionTypeDiagnostic
@@ -1097,6 +1098,57 @@ class TypeErrors : FreeSpec({
                         }
                 }
             }
+        }
+    }
+
+    "bound that mentions the type parameter and cannot be resolved" - {
+        "unknown type" {
+            validateModule("""
+                class Max<T : Unknown<T>> {}
+                fn test(m: Max<*>) {
+                    any: Max<*> = m
+                }
+            """.trimIndent())
+                .shouldFind<UnknownTypeDiagnostic> {
+                    it.erroneousReference.simpleName shouldBe "Unknown"
+                }
+        }
+
+        "unknown type, with the type parameter inferred" {
+            validateModule("""
+                class Max<T : Unknown<T>> {
+                    value: T = init
+                }
+                fn max<T : Unknown<T>>(a: T, b: T) -> T = a
+                fn test() {
+                    m = Max(3 as S32)
+                    n = max(3 as S32, 4 as S32)
+                }
+            """.trimIndent())
+                .shouldFind<UnknownTypeDiagnostic>(allowMultiple = true) {
+                    it.erroneousReference.simpleName shouldBe "Unknown"
+                }
+        }
+
+        "unknown types that mention each others parameter" {
+            validateModule("""
+                class Both<A : Unknown<A>, B : Unknown<A, B>> {}
+                fn test(m: Both<*, *>) {
+                    any: Both<*, *> = m
+                }
+            """.trimIndent())
+                .shouldFind<UnknownTypeDiagnostic>(allowMultiple = true)
+        }
+
+        "ambiguous type" {
+            validateModule("""
+                interface Comparable<T> {}
+                class Max<T : Comparable<T>> {}
+                fn test(m: Max<*>) {
+                    any: Max<*> = m
+                }
+            """.trimIndent())
+                .shouldFind<AmbiguousTypeReferenceDiagnostic>()
         }
     }
 
