@@ -37,12 +37,14 @@ on:
 #   archive in entirely different ways; each of those jobs covers the hosts of its own operating system.
 # * the supported targets: the machines the compiler compiles *for*, currently linux x (x86_64, aarch64). The C
 #   runtime of every target goes into every host's archive, so that any host can compile for any target.
-#   dist/linux/all/toolchain-config.yml configures one backend per target and has to list the same set. It also
-#   configures android on aarch64, which is not in the matrix: its C runtime comes from the NDK of the user, so there
-#   is nothing to build. The jobs that compile for it get the NDK from .github/actions/android-ndk.
+#   dist/linux/all/toolchain-config.yml and dist/termux/toolchain-config.yml configure one backend per target and have
+#   to list the same set. They also configure android on aarch64, which is not in the matrix: its C runtime comes from
+#   the NDK of the user or from termux, so there is nothing to build. The jobs that compile for it get the NDK from
+#   .github/actions/android-ndk.
 #
 # Termux is a compiler host, too, but not part of the matrix: LLVM and Java come from its packages, so its archive holds
-# nothing that has to be built. It only configures the android target. The job termux-distributable makes it.
+# nothing that has to be built for that host. The job termux-distributable makes it from the linux tarball, including the
+# C runtimes of the targets.
 #
 # Either matrix picks a runner of its own architecture: both the LLVM builds and the C runtime builds are native
 # builds, no cross toolchains involved. None of them fails fast: the point of the matrices is seeing the result for
@@ -423,7 +425,7 @@ jobs:
           root="${{ runner.temp }}/tarball-root"
           mkdir -p "$root/lib"
           tar --extract --gzip --directory "$root" --file "${{ runner.temp }}/tarball/$LINUX_TARBALL_AARCH64" \
-            ./bin ./stdlib ./backends/noop ./backends/native ./backends/linux-gnu
+            ./bin ./stdlib ./backends
           # the directories in there are read-only
           chmod -R u+w "$root"
           cp -r dist/termux/. "$root/"
@@ -446,7 +448,8 @@ jobs:
           path: "${{ env.TERMUX_TARBALL }}"
   # only compiles the programs: the image has the C library of android 9, which can neither run them nor has all the
   # functions they need. For the latter, the one of the NDK takes the place that the compiler looks at first. The job
-  # integration-tests-android runs the same programs, compiled on linux
+  # integration-tests-android runs the same programs, compiled on linux. For the linux targets, one program shows that
+  # the archive has everything they need
   integration-tests-termux:
     name: "compile integration tests on termux"
     runs-on: "ubuntu-24.04-arm"
@@ -467,6 +470,8 @@ jobs:
           mkdir -p "${{ runner.temp }}/shared/toolchain"
           tar --extract --gzip --directory "${{ runner.temp }}/shared/toolchain" --file "${{ runner.temp }}/tarball/$TERMUX_TARBALL"
           cp -r integration-tests/programs integration-tests/termux "${{ runner.temp }}/shared/"
+          mkdir "${{ runner.temp }}/shared/hello-only"
+          cp -r integration-tests/programs/hello "${{ runner.temp }}/shared/hello-only/"
           # the container has a user of its own
           chmod -R a+rX "${{ runner.temp }}/shared"
       - name: get the android NDK
@@ -484,6 +489,10 @@ jobs:
             apt-get update
             apt-get install -yq openjdk-25 llvm lld ndk-sysroot
             bash /shared/termux/run-programs.sh /shared/toolchain /shared/programs --compile-only
+            for target in x86_64-pc-linux-gnu aarch64-unknown-linux-gnu
+            do
+              bash /shared/termux/run-programs.sh /shared/toolchain /shared/hello-only --compile-only "$target"
+            done
           '
   integration-tests:
     name: "integration tests on ${{ matrix.host.arch }}"

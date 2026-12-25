@@ -66,7 +66,8 @@ The toolchain configuration has to have a section for the target and has to find
 
 `termux/run-programs.sh <toolchain directory> <programs directory>` does the same as the tests, for the toolchain
 archive for Termux. It is a script because it has to run where the toolchain does. The CI runs it with `--compile-only`
-in the docker image of Termux, whose C library is too old to run the programs.
+in the docker image of Termux, whose C library is too old to run the programs. `--compile-only <target>` compiles for one
+of the linux targets instead of for Android.
 
 ### Requirements
 

@@ -51,9 +51,10 @@ $PREFIX/opt/emerge-toolchain/$VERSION/bin/emerge-toolchain \
    compile --target aarch64-linux-android
 ```
 
-`aarch64-linux-android` is the only target there. It needs no NDK: the startup code comes from the package
+All the [targets](#targets) are available. `aarch64-linux-android` needs no NDK: the startup code comes from the package
 `ndk-sysroot`, and the C library from the device. Set `ANDROID_NDK_HOME` to use an NDK anyway. The executables run right
-in Termux, as long as they are in its home directory and not on the shared storage.
+in Termux, as long as they are in its home directory and not on the shared storage. Those for the linux targets don't;
+copy them to a linux machine.
 
 LLVM comes from the packages of Termux as well, which only offers the latest version. If the compiler stops working after
 an update of `llvm`, please report it.
@@ -71,7 +72,7 @@ These go next to `output-directory` in the project config:
 The compiler has backends for `x86_64-pc-linux-gnu`, `aarch64-unknown-linux-gnu` and `aarch64-linux-android` (see
 [Android](#android)). Name the one you want under `targets` in the project config and as `--target` on the command line.
 
-The distributable archives for linux and windows carry the C runtime of both linux targets, so the installed
+The distributable archives for linux, windows and Termux carry the C runtime of both linux targets, so the installed
 `toolchain-config.yml` configures these backends and nothing further is needed, whichever of these hosts you installed
 the toolchain on.
 

@@ -1,11 +1,13 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Compiles and runs the integration test programs inside of termux, which cannot easily run the actual tests.
-# usage: run-programs.sh <directory of the toolchain> <directory with the programs> [--compile-only]
+# usage: run-programs.sh <directory of the toolchain> <directory with the programs> [--compile-only [<target>]]
+# The target defaults to android, which is the only one whose executables run in termux.
 set -u
 
 toolchain="$(realpath "$1")"
 programs="$(realpath "$2")"
 compile_only="${3:-}"
+target="${4:-aarch64-linux-android}"
 work_directory="$(mktemp -d)"
 failed=()
 
@@ -19,11 +21,11 @@ do
 	  - name: $name
 	    sources: "$program/src"
 	targets:
-	  aarch64-linux-android:
+	  $target:
 	    output-directory: "$out"
 	EOF
 
-	if ! "$toolchain/bin/emerge-toolchain" project --project-config "$out/emerge-build.yml" compile --target aarch64-linux-android > "$out/compiler.txt" 2>&1
+	if ! "$toolchain/bin/emerge-toolchain" project --project-config "$out/emerge-build.yml" compile --target "$target" > "$out/compiler.txt" 2>&1
 	then
 		echo "$name: does not compile"
 		tail -n 40 "$out/compiler.txt"
@@ -32,7 +34,7 @@ do
 	fi
 
 	# android 10 and newer don't start the program otherwise
-	if ! "$PREFIX/bin/llvm-readelf" --program-headers --wide "$out/runnable" | grep -qE '^ +TLS .* 0x40$'
+	if [ "$target" = "aarch64-linux-android" ] && ! "$PREFIX/bin/llvm-readelf" --program-headers --wide "$out/runnable" | grep -qE '^ +TLS .* 0x40$'
 	then
 		echo "$name: the thread local storage is not aligned to 64 bytes"
 		failed+=("$name")
