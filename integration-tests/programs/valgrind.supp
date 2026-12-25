@@ -1,15 +1,11 @@
-# libunwind finds out whether an address is mapped by passing it to write(2); it doesn't matter what is stored there
+# libunwind finds out whether an address is mapped by passing it to write(2); it doesn't matter what is stored there.
+# Only the innermost frame can be relied on: valgrind doesn't read the debug information of executables whose two
+# writable segments happen to be adjacent, which changes with the size of the code. Then it has neither names nor
+# correct callers for the frames of libunwind. The innermost one is enough to tell the probing apart, because
+# libunwind goes through syscall(2) for it. Everything that emerge programs write goes through the function write.
 {
-   libunwind probes addresses (x86_64)
+   libunwind probes addresses
    Memcheck:Param
    write(buf)
-   ...
-   fun:_Ux86_64_*
-}
-{
-   libunwind probes addresses (aarch64)
-   Memcheck:Param
-   write(buf)
-   ...
-   fun:_Uaarch64_*
+   fun:syscall
 }
