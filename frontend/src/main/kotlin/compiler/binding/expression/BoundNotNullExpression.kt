@@ -203,7 +203,7 @@ class BoundNotNullExpression(
     }
 
     override fun toBackendIrExpression(): IrExpression {
-        // the static type of the checked value is not nullable anymore; for value types, this unboxes the value
+        // the static type of the checked value is not nullable anymore
         if (isEvaluationResultReferenceCounted) {
             val nonNullTemporary = convertOwnedValue(backendIr.second, type!!.toBackendIr())
             return IrImplicitEvaluationExpressionImpl(

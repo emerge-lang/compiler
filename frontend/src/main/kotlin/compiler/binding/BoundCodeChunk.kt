@@ -32,8 +32,7 @@ import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
-import compiler.binding.misc_ir.convertOwnedValue
-import compiler.binding.misc_ir.mayNeedConversionTo
+import compiler.binding.misc_ir.buildResultAs
 import compiler.binding.misc_ir.IrUnreachableStatementImpl
 import compiler.binding.misc_ir.IrUpdateSourceLocationStatementImpl
 import compiler.binding.type.BoundTypeReference
@@ -75,22 +74,13 @@ class BoundCodeChunk(
     }
 
     override val isEvaluationResultReferenceCounted: Boolean
-        get() = lastStatementAsExpression != null && (lastStatementAsExpression.isEvaluationResultReferenceCounted || convertsImplicitResult)
+        get() = lastStatementAsExpression != null && lastStatementAsExpression.isEvaluationResultReferenceCounted
 
     override val isEvaluationResultAnchored: Boolean
-        get() = lastStatementAsExpression == null || (lastStatementAsExpression.isEvaluationResultAnchored && !convertsImplicitResult)
+        get() = lastStatementAsExpression == null || lastStatementAsExpression.isEvaluationResultAnchored
 
-    /** see [mayNeedConversionTo] */
-    private val convertsImplicitResult: Boolean get() {
-        val actualType = lastStatementAsExpression?.type ?: return false
-        val expectedType = expectedImplicitEvaluationResultType ?: return false
-        return actualType.mayNeedConversionTo(expectedType)
-    }
-
-    private var expectedImplicitEvaluationResultType: BoundTypeReference? = null
     private var isInExpressionContext = false
     override fun setExpectedEvaluationResultType(type: BoundTypeReference, diagnosis: Diagnosis) {
-        expectedImplicitEvaluationResultType = type
         isInExpressionContext = true
         lastStatementAsExpression?.setExpectedEvaluationResultType(type, diagnosis)
     }
@@ -207,48 +197,41 @@ class BoundCodeChunk(
         get() = lastStatementAsExpression != null && lastStatementAsExpression.isCompileTimeConstant
 
     override fun toBackendIrExpression(): IrExpression {
-        return toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted)
+        return toBackendIrAsImplicitEvaluationExpression(null, isEvaluationResultReferenceCounted)
     }
 
     /**
+     * @param targetType the type to convert the implicit result to; if null, it is used as the type it has
      * @param assureResultHasReferenceCountIncrement if true and if the implicit result has
      * [BoundExpression.isEvaluationResultReferenceCounted] == `false`, will include an [IrCreateStrongReferenceStatement]
      * for the temporary implicit result.
      */
-    fun toBackendIrAsImplicitEvaluationExpression(assureResultHasReferenceCountIncrement: Boolean): IrImplicitEvaluationExpressionImpl {
+    fun toBackendIrAsImplicitEvaluationExpression(
+        targetType: BoundTypeReference?,
+        assureResultHasReferenceCountIncrement: Boolean,
+    ): IrImplicitEvaluationExpressionImpl {
         val plainStatements = statements
             .take((statements.size - 1).coerceAtLeast(0))
             .mapToBackendIrWithDebugLocations()
             .toMutableList()
 
         val lastStatement = statements.lastOrNull()
-        var irImplicitValueTemporary: IrCreateTemporaryValue
+        val irImplicitValueTemporary: IrCreateTemporaryValue
 
         if (lastStatement is BoundExpression<*>) {
             plainStatements.add(IrUpdateSourceLocationStatementImpl(lastStatement.declaration.span))
-            irImplicitValueTemporary = IrCreateTemporaryValueImpl(
-                lastStatement.toBackendIrExpression(),
-                expectedImplicitEvaluationResultType?.toBackendIr().takeUnless { convertsImplicitResult },
-            )
-            plainStatements.add(irImplicitValueTemporary)
-            if (lastStatement.isEvaluationResultReferenceCounted) {
-                check(assureResultHasReferenceCountIncrement) {
-                    "Reference counting bug: the implicit result is implicitly reference counted (${lastStatement::class.simpleName}) but the code using the result isn't aware."
-                }
-            } else if (assureResultHasReferenceCountIncrement) {
-                plainStatements.add(IrCreateStrongReferenceStatementImpl(irImplicitValueTemporary))
-            }
-            if (convertsImplicitResult) {
-                check(assureResultHasReferenceCountIncrement) {
-                    "Reference counting bug: the implicit result is converted to another type but the code using the result isn't aware that it is reference counted."
-                }
-                irImplicitValueTemporary = convertOwnedValue(irImplicitValueTemporary, expectedImplicitEvaluationResultType!!.toBackendIr())
-                plainStatements.add(irImplicitValueTemporary)
-            }
+            val lastStatementTemporary = IrCreateTemporaryValueImpl(lastStatement.toBackendIrExpression())
+            plainStatements.add(lastStatementTemporary)
+            val result = buildResultAs(lastStatement, lastStatementTemporary, targetType, assureResultHasReferenceCountIncrement)
+            plainStatements.addAll(result.code)
+            irImplicitValueTemporary = result.temporary
         } else {
             lastStatement?.toBackendIrStatement()?.let(plainStatements::add)
-            irImplicitValueTemporary = IrCreateTemporaryValueImpl(context.swCtx.buildUnitInstanceIr())
-            plainStatements.add(irImplicitValueTemporary)
+            val unitTemporary = IrCreateTemporaryValueImpl(context.swCtx.buildUnitInstanceIr())
+            plainStatements.add(unitTemporary)
+            val result = buildResultAs(this, unitTemporary, targetType, assureResultHasReferenceCountIncrement)
+            plainStatements.addAll(result.code)
+            irImplicitValueTemporary = result.temporary
         }
 
         if (lastStatement?.modifiedContext?.getEphemeralState(CallFrameExit)?.isGuaranteedToReturnThrowOrTerminate == true) {

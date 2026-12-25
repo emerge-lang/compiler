@@ -1,6 +1,7 @@
 package compiler.binding.expression
 
-import compiler.binding.misc_ir.mayNeedConversionTo
+import compiler.binding.misc_ir.isResultOfAnyAnchored
+import compiler.binding.misc_ir.isResultOfAnyReferenceCounted
 import compiler.binding.BoundVariable
 import compiler.ast.expression.AstTryCatchExpression
 import compiler.binding.BoundCodeChunk
@@ -30,14 +31,8 @@ class BoundTryCatchExpression(
         listOf(fallibleCode.modifiedContext, catchBlock.modifiedContext)
     )
 
-    /** see [mayNeedConversionTo] */
-    private val convertsResult: Boolean get() {
-        val resultType = type ?: return false
-        return listOfNotNull(fallibleCode.type, catchBlock.type).any { it.mayNeedConversionTo(resultType) }
-    }
-
-    override val isEvaluationResultReferenceCounted get() = fallibleCode.isEvaluationResultReferenceCounted || catchBlock.isEvaluationResultReferenceCounted || convertsResult
-    override val isEvaluationResultAnchored get() = fallibleCode.isEvaluationResultAnchored && catchBlock.isEvaluationResultAnchored && !convertsResult
+    override val isEvaluationResultReferenceCounted get() = isResultOfAnyReferenceCounted(type, fallibleCode, catchBlock)
+    override val isEvaluationResultAnchored get() = isResultOfAnyAnchored(type, fallibleCode, catchBlock)
 
     override val isCompileTimeConstant: Boolean get() = when (fallibleCode.modifiedContext.getEphemeralState(CallFrameExit).throws) {
         CallFrameExit.Occurrence.NEVER -> fallibleCode.isCompileTimeConstant
@@ -119,9 +114,9 @@ class BoundTryCatchExpression(
 
     override fun toBackendIrExpression(): IrExpression {
         return IrTryCatchExpressionImpl(
-            fallibleCode.toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted),
+            fallibleCode.toBackendIrAsImplicitEvaluationExpression(type, isEvaluationResultReferenceCounted),
             catchBlock.throwableVariable.backendIrDeclaration,
-            catchBlock.catchCode.toBackendIrAsImplicitEvaluationExpression(isEvaluationResultReferenceCounted),
+            catchBlock.catchCode.toBackendIrAsImplicitEvaluationExpression(type, isEvaluationResultReferenceCounted),
             type!!.toBackendIr(),
         )
     }

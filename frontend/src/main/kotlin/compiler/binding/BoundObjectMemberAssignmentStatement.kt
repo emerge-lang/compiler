@@ -341,7 +341,6 @@ class BoundObjectMemberAssignmentStatement(
                     member.field.toBackendIr(),
                     previousType,
                 ),
-                previousType
             )
             dropPreviousReferenceCode = IrCodeChunkImpl(listOf(
                 previousTemporary,

@@ -44,6 +44,7 @@ import compiler.binding.misc_ir.IrDropStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrImplicitEvaluationExpressionImpl
 import compiler.binding.misc_ir.IrIsNullExpressionImpl
 import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
+import compiler.binding.misc_ir.convertOwnedValue
 import compiler.binding.type.BoundTypeArgument
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.*
@@ -321,7 +322,7 @@ class BoundMemberVariableReadExpression(
     /** whether the object is not needed after the member was read, so it has to be released. Then, only the reference to the member keeps that alive */
     private val releasesObjectAfterRead: Boolean get() = valueExpression.isEvaluationResultReferenceCounted
 
-    /** a member that is not nullable can have to be boxed then; the box has to be owned, see [IrCreateTemporaryValue.type] */
+    /** the member is converted to a nullable type then, so it has to be owned; see [convertOwnedValue] */
     private val isResultConvertedToNullable: Boolean get() = isNullSafeAccess && valueExpression.type?.isNullable == true
 
     override val isEvaluationResultReferenceCounted get() = if (physicalMember != null) {
@@ -360,6 +361,7 @@ class BoundMemberVariableReadExpression(
             val isBaseNullTemporary = IrCreateTemporaryValueImpl(IrIsNullExpressionImpl(IrTemporaryValueReferenceImpl(baseTemporary), context.swCtx))
             code.add(isBaseNullTemporary)
             val nullableResultType = memberTemporary.type.asNullable()
+            val nullableMemberTemporary = convertOwnedValue(memberTemporary, nullableResultType)
             val nullLiteral = IrCreateTemporaryValueImpl(IrNullLiteralExpressionImpl(nullableResultType))
             IrCreateTemporaryValueImpl(IrIfExpressionImpl(
                 IrTemporaryValueReferenceImpl(isBaseNullTemporary),
@@ -368,8 +370,8 @@ class BoundMemberVariableReadExpression(
                     IrTemporaryValueReferenceImpl(nullLiteral),
                 ),
                 IrImplicitEvaluationExpressionImpl(
-                    IrCodeChunkImpl(listOfNotNull(memberTemporary, memberRefIncrement)),
-                    IrTemporaryValueReferenceImpl(memberTemporary),
+                    IrCodeChunkImpl(listOfNotNull(memberTemporary, memberRefIncrement, nullableMemberTemporary)),
+                    IrTemporaryValueReferenceImpl(nullableMemberTemporary),
                 ),
                 nullableResultType,
             ))

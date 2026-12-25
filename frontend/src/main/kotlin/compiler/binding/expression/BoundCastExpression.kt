@@ -21,7 +21,8 @@ import compiler.binding.misc_ir.IrTemporaryValueReferenceImpl
 import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrDropStrongReferenceStatementImpl
 import compiler.binding.misc_ir.convertOwnedValue
-import compiler.binding.misc_ir.mayNeedConversionTo
+import compiler.binding.misc_ir.isResultOfAnyAnchored
+import compiler.binding.misc_ir.isResultOfAnyReferenceCounted
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.BoundIntersectionTypeReference
 import compiler.binding.type.ErroneousType
@@ -254,11 +255,8 @@ class BoundCastExpression(
         value.visitWritesBeyond(boundary, visitor)
     }
 
-    /** see [mayNeedConversionTo] */
-    private val convertsValue: Boolean get() = !isTypedNumericLiteral && value.type?.mayNeedConversionTo(type) == true
-
-    override val isEvaluationResultReferenceCounted: Boolean get() = value.isEvaluationResultReferenceCounted || convertsValue
-    override val isEvaluationResultAnchored: Boolean get() = value.isEvaluationResultAnchored && !convertsValue
+    override val isEvaluationResultReferenceCounted: Boolean get() = if (isTypedNumericLiteral) value.isEvaluationResultReferenceCounted else isResultOfAnyReferenceCounted(type, value)
+    override val isEvaluationResultAnchored: Boolean get() = if (isTypedNumericLiteral) value.isEvaluationResultAnchored else isResultOfAnyAnchored(type, value)
     override val isCompileTimeConstant: Boolean get() = value.isCompileTimeConstant
 
     override fun toBackendIrExpression(): IrExpression {
@@ -284,9 +282,13 @@ class BoundCastExpression(
 
         if (safeCast) {
             val nullResultTemporary = IrCreateTemporaryValueImpl(IrNullLiteralExpressionImpl(irTargetType.asNullable()))
+            val castSucceededTemporary = castValueTemporary ?: valueToCastTemporary
             val castOperationResultTemporary = IrCreateTemporaryValueImpl(IrIfExpressionImpl(
                 condition = IrTemporaryValueReferenceImpl(instanceOfResultTemporary),
-                thenBranch = IrImplicitEvaluationExpressionImpl(IrCodeChunkImpl(emptyList()), IrTemporaryValueReferenceImpl(valueToCastTemporary)),
+                thenBranch = IrImplicitEvaluationExpressionImpl(
+                    IrCodeChunkImpl(listOfNotNull(castValueTemporary)),
+                    IrTemporaryValueReferenceImpl(castSucceededTemporary),
+                ),
                 elseBranch = IrImplicitEvaluationExpressionImpl(
                     IrCodeChunkImpl(listOfNotNull(
                         IrDropStrongReferenceStatementImpl(valueToCastTemporary).takeIf { isEvaluationResultReferenceCounted },

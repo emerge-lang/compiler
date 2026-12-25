@@ -35,6 +35,8 @@ private fn assert(v: Bool) {
 
 class Obj {
     n: S32 = init
+    fn getN(self) -> S32 = self.n
+    fn getArray(self) -> const Array<S32> = [self.n]
 }
 
 class Holder<T> {
@@ -159,6 +161,20 @@ private fn tryPick(b: Bool) {
         5
     }
     assert((asAny is S32) == b)
+    nested: const Any = try {
+        failIf(b)
+        if b 6 else "a string"
+    } catch e {
+        if b 7 else [1, 2]
+    }
+    assert((nested is S32) == b)
+    nestedNullable: S32? = try {
+        failIf(b)
+        if b null else 8
+    } catch e {
+        maybe(9)
+    }
+    assert((nestedNullable ?: 0) == (if b 9 else 8))
 }
 
 private fn coalescing() {
@@ -191,6 +207,9 @@ private fn casts() {
     assert(isNull(anyOf(8) as? String))
     assert(((anyOf(9) as? S32) ?: 0) == 9)
     anyOf(10) as? String
+    assert(((anyOfArray(12) as? const Array<S32>) ?: [1]).size == 3)
+    assert(((anyOf(12) as? const Array<S32>) ?: [1]).size == 1)
+    anyOfArray(12) as? const Array<S32>
     upcast = 11 as const Any
     assert(upcast is S32)
     assert((upcast as S32) == 11)
@@ -341,6 +360,10 @@ private fn memberAccess() {
     n = maybeObj(4)?.n
     assert((n ?: 0) == 4)
     assert(isNull(maybeObj(0)?.n))
+    assert((maybeObj(4)?.getN() ?: 0) == 4)
+    assert(isNull(maybeObj(0)?.getN()))
+    maybeObj(4)?.getN()
+    assert((maybeObj(4)?.getArray() ?: [1, 2]).size == 1)
 
     outer: mut _ = Outer(Obj(5))
     takeObj(outer.inner)

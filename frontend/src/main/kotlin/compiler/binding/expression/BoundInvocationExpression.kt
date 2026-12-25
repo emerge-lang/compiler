@@ -822,13 +822,18 @@ class BoundInvocationExpression(
         val nullSafeIr = buildNullSafeInvocationIr(buildAdditionalResultCleanup)
         val irType = type!!.toBackendIr()
         val nullTemporary = IrCreateTemporaryValueImpl(IrNullLiteralExpressionImpl(irType))
+        // the result of an invocation is always owned
+        val nullableResultTemporary = convertOwnedValue(nullSafeIr.invocation.implicitValue.declaration, irType)
         val resultTemporary = IrCreateTemporaryValueImpl(IrIfExpressionImpl(
             nullSafeIr.receiverIsNull,
             IrImplicitEvaluationExpressionImpl(
                 IrCodeChunkImpl(listOf(nullTemporary)),
                 IrTemporaryValueReferenceImpl(nullTemporary),
             ),
-            nullSafeIr.invocation,
+            IrImplicitEvaluationExpressionImpl(
+                IrCodeChunkImpl(listOf(nullSafeIr.invocation.code, nullableResultTemporary)),
+                IrTemporaryValueReferenceImpl(nullableResultTemporary),
+            ),
             irType,
         ))
 
@@ -891,7 +896,7 @@ class BoundInvocationExpression(
         // the receiver is evaluated before the null-check; only its cleanup is part of the invocation
         val receiverInInvocation = PreparedInvocationArgument(
             prepareCode = emptyList(),
-            // for value types, this unboxes the receiver
+            // known not to be null at this point
             reference = IrTemporaryValueReferenceImpl(receiver.reference.declaration, receiverTypeForDispatch!!.toBackendIr()),
             cleanupCode = receiver.cleanupCode,
         )

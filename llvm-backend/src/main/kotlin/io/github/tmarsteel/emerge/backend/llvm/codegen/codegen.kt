@@ -16,6 +16,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
 import io.github.tmarsteel.emerge.backend.api.ir.IrConditionalBranch
 import io.github.tmarsteel.emerge.backend.api.ir.IrContinueStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrCreateStrongReferenceStatement
+import io.github.tmarsteel.emerge.backend.api.ir.IrConvertOwnedValueExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrCreateTemporaryValue
 import io.github.tmarsteel.emerge.backend.api.ir.IrDeallocateObjectStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrDropStrongReferenceStatement
@@ -145,6 +146,7 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.sliceBase
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.typeinfoPointerOf
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.uWord
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.unregisterWeakReferenceToAnyValue
+import io.github.tmarsteel.emerge.backend.llvm.isNothing
 import io.github.tmarsteel.emerge.backend.llvm.isUnit
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
 import io.github.tmarsteel.emerge.backend.llvm.llvmFunctionType
@@ -235,7 +237,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitCode(
             return when (valueResult) {
                 is ExpressionResult.Terminated -> valueResult
                 is ExpressionResult.Value -> {
-                    code.llvmValue = convertOwnedReference(valueResult.value, code.value.evaluatesTo, code.type)
+                    code.llvmValue = valueResult.value
                     ExecutableResult.ExecutionOngoing
                 }
             }
@@ -822,8 +824,8 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
             val expressionResultLlvmType = context.getReferenceSiteType(expression.evaluatesTo)
             val valueBucket = if (expressionResultUsed) PhiBucket(expressionResultLlvmType) else null
 
-            val thenEmitter = IfElseExprBranchEmitter(expression.thenBranch, valueBucket, expression.evaluatesTo, functionHasNothrowAbi, functionReturnType, tryContext)
-            val elseEmitter = IfElseExprBranchEmitter(expression.elseBranch!!, valueBucket, expression.evaluatesTo, functionHasNothrowAbi, functionReturnType, tryContext)
+            val thenEmitter = IfElseExprBranchEmitter(expression.thenBranch, valueBucket, functionHasNothrowAbi, functionReturnType, tryContext)
+            val elseEmitter = IfElseExprBranchEmitter(expression.elseBranch!!, valueBucket, functionHasNothrowAbi, functionReturnType, tryContext)
 
             conditionalBranch(
                 condition = conditionValue,
@@ -840,6 +842,11 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
             } else {
                 ExpressionResult.Value(context.poisonValue(expressionResultLlvmType))
             }
+        }
+        is IrConvertOwnedValueExpression -> {
+            // the LLVM value is in the representation of the declared type, which may differ from expression.value.type
+            val original = expression.value.declaration
+            return ExpressionResult.Value(convertOwnedReference(original.llvmValue, original.type, expression.evaluatesTo))
         }
         is IrNumericComparisonExpression -> {
             val operandType = expression.lhs.type.findSimpleTypeBound().baseType
@@ -947,9 +954,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                         }
                         is ExpressionResult.Value -> {
                             fallibleCodeAlwaysTerminates = false
-                            resultBucket?.setBranchResult(
-                                convertOwnedReference(fallibleExprResult.value, expression.fallibleCode.evaluatesTo, expression.evaluatesTo)
-                            )
+                            resultBucket?.setBranchResultOrPoison(fallibleExprResult.value, expression.fallibleCode.evaluatesTo)
                             skipUnsafeBranch()
                         }
                     }
@@ -981,9 +986,7 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                         }
                         is ExpressionResult.Value -> {
                             catchpadAlwaysTerminates = false
-                            resultBucket?.setBranchResult(
-                                convertOwnedReference(catchpadResult.value, expression.catchpad.evaluatesTo, expression.evaluatesTo)
-                            )
+                            resultBucket?.setBranchResultOrPoison(catchpadResult.value, expression.catchpad.evaluatesTo)
                             concludeBranch()
                         }
                     }
@@ -1030,10 +1033,25 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitIsNull(
     )
 }
 
+/**
+ * The IR guarantees that the branches of an expression evaluate to the type of that expression, so there is nothing to
+ * convert here; [PhiBucket.setBranchResult] verifies that the representations match. The exception are branches that
+ * never complete, these don't have a value.
+ */
+context(builder: BasicBlockBuilder<EmergeLlvmContext, *>)
+private fun <R : LlvmType> PhiBucket<R>.setBranchResultOrPoison(value: LlvmValue<*>, irType: IrType) {
+    if (value.type is LlvmVoidType || (!irType.isNullable && (irType as? IrSimpleType)?.baseType?.isNothing == true)) {
+        setBranchResult(builder.context.poisonValue(type))
+        return
+    }
+
+    @Suppress("UNCHECKED_CAST") // verified by setBranchResult
+    setBranchResult(value as LlvmValue<R>)
+}
+
 private class IfElseExprBranchEmitter<R : LlvmType>(
     val branchCode: IrImplicitEvaluationExpression,
     val valueStorage: PhiBucket<R>?,
-    val valueStorageIrType: IrType,
     val functionHasNothrowAbi: Boolean,
     val functionReturnType: IrType,
     val tryContext: TryContext?,
@@ -1052,14 +1070,7 @@ private class IfElseExprBranchEmitter<R : LlvmType>(
         branchResult = localBranchResult
         when (localBranchResult) {
             is ExpressionResult.Value -> {
-                if (valueStorage != null) {
-                    if (localBranchResult.value.type is LlvmVoidType) {
-                        valueStorage.setBranchResult(context.poisonValue(valueStorage.type))
-                    } else {
-                        val boxedValue = convertOwnedReference(localBranchResult.value, branchCode.evaluatesTo, valueStorageIrType)
-                        valueStorage.setBranchResult(boxedValue as LlvmValue<R>)
-                    }
-                }
+                valueStorage?.setBranchResultOrPoison(localBranchResult.value, branchCode.evaluatesTo)
                 concludeBranch()
             }
             is ExpressionResult.Terminated -> localBranchResult.termination
