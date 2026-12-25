@@ -56,21 +56,27 @@ open class MutableCTContext(
 ) : CTContext {
     override val visibility: BoundVisibility = overrideVisibility ?: parentContext.visibility
 
+    /**
+     * The context to ask for everything that is not declared in this one, except for variables. That is [parentContext],
+     * or a context further up if none of those in between can have declarations.
+     */
+    protected open val declarationsParentContext: CTContext get() = parentContext
+
     private val _imports: MutableSet<BoundImportDeclaration> = HashSet()
     override val imports: Iterable<BoundImportDeclaration> = _imports
 
     private var _moduleContext: ModuleContext? = null
     override var moduleContext: ModuleContext
-        get() = _moduleContext ?: parentContext.moduleContext
+        get() = _moduleContext ?: declarationsParentContext.moduleContext
         set(value) {
             _moduleContext = value
         }
 
-    override val packageName get()= parentContext.packageName
+    override val packageName get()= declarationsParentContext.packageName
 
     private var _sourceFile: SourceFile? = null
     override var sourceFile
-        get() = _sourceFile ?: parentContext.sourceFile
+        get() = _sourceFile ?: declarationsParentContext.sourceFile
         set(value) {
             _sourceFile = value
         }
@@ -105,7 +111,7 @@ open class MutableCTContext(
 
     override fun resolveTypeAlias(simpleName: String): BoundTypeAlias? {
         return _typeAliases.firstOrNull { it.simpleName == simpleName }
-            ?: parentContext.resolveTypeAlias(simpleName)
+            ?: declarationsParentContext.resolveTypeAlias(simpleName)
             ?: _imports.firstNotNullOfOrNull { it.getTypeAliasOfName(simpleName) }
     }
 
@@ -118,10 +124,10 @@ open class MutableCTContext(
     }
 
     override val allTypeParameters: Sequence<BoundTypeParameter>
-        get() = parentContext.allTypeParameters + typeParameters.values.asSequence()
+        get() = declarationsParentContext.allTypeParameters + typeParameters.values.asSequence()
 
     override fun resolveTypeParameter(simpleName: String): BoundTypeParameter? {
-        return typeParameters[simpleName] ?: parentContext.resolveTypeParameter(simpleName)
+        return typeParameters[simpleName] ?: declarationsParentContext.resolveTypeParameter(simpleName)
     }
 
     override fun resolveTypeParameterUnavailableWithoutReceiver(simpleName: String): BoundTypeParameter? {
@@ -129,7 +135,7 @@ open class MutableCTContext(
             // shadowed
             return null
         }
-        return parentContext.resolveTypeParameterUnavailableWithoutReceiver(simpleName)
+        return declarationsParentContext.resolveTypeParameterUnavailableWithoutReceiver(simpleName)
     }
 
     override fun resolveBaseType(simpleName: String): Sequence<BoundBaseType> {
@@ -138,7 +144,7 @@ open class MutableCTContext(
             action = {
                 val fromLocal = _types.asSequence().filter { it.simpleName == simpleName }
                 val fromImports = _imports.mapNotNull { it.getBaseTypeOfName(simpleName) }
-                val fromParent = parentContext.resolveBaseType(simpleName)
+                val fromParent = declarationsParentContext.resolveBaseType(simpleName)
 
                 fromLocal + fromParent + fromImports
             },
@@ -153,11 +159,11 @@ open class MutableCTContext(
             return true
         }
 
-        return parentContext.hasUnresolvableImportForSimpleName(simpleName)
+        return declarationsParentContext.hasUnresolvableImportForSimpleName(simpleName)
     }
 
     override fun hasAmbiguousImportOrDeclarationsForSimpleName(simpleName: String): Boolean {
-        return parentContext.hasAmbiguousImportOrDeclarationsForSimpleName(simpleName)
+        return declarationsParentContext.hasAmbiguousImportOrDeclarationsForSimpleName(simpleName)
     }
 
     private fun resolveNamedTypeExceptNullability(ref: AstSimpleTypeReference): BoundTypeReference {
@@ -221,6 +227,6 @@ open class MutableCTContext(
 
     override fun getToplevelFunctionOverloadSetsBySimpleName(name: String): Collection<BoundOverloadSet<*>> {
         val imported = _imports.flatMap { it.getOverloadSetsBySimpleName(name) }
-        return imported + parentContext.getToplevelFunctionOverloadSetsBySimpleName(name)
+        return imported + declarationsParentContext.getToplevelFunctionOverloadSetsBySimpleName(name)
     }
 }

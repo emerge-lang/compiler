@@ -19,8 +19,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
    19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
-   25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
-       400 times `f(true)` is fine. `CTContext.resolveBaseType` recurses through the nested contexts
    27. number literals don't adopt the type inferred for a type parameter. E.g. `size.coerceAtLeast(3)` and `map[7]` need `3 as UWord`
        and `7 as U32`
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
@@ -30,6 +28,10 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    31. a diagnostic that quotes two sections of the same file should contain spacing between the sections; e.g. lines 14-16 and then 61-64 shouldn't
        be right atop each other as if it were 14-20
    32. allow semicolons as an alternative to semantic newlines. So you can write `fn x() { a(); b(); }` as well as `class X { a = 0; b = 2; }`
+   33. the time to analyze a function grows with the third power of the number of branches in it: 200 times an `if`-`else`
+       followed by an `if` takes 1.5 minutes. At every join of branches, `canCompleteNormally` in `ExecutionScopedCTContext.kt`
+       computes the `CallFrameExit` state from the start of the function, and that for every query of the type or lifetime
+       of a variable. Caching the state has to consider that side effects are still being tracked between the queries
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
