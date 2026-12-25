@@ -239,7 +239,9 @@ class BoundDeclaredBaseTypeMemberFunction(
                     diagnosis.illegalFunctionBody(declaration)
                 }
             } else {
-                if (!attributes.impliesNoBody && !declaredOnType.kind.memberFunctionsAbstractByDefault) {
+                // there is no way to implement a static function elsewhere, so it can't be abstract
+                val canBeAbstract = declaredOnType.kind.memberFunctionsAbstractByDefault && isVirtual != false
+                if (!attributes.impliesNoBody && !canBeAbstract) {
                     diagnosis.missingFunctionBody(declaration)
                 }
             }
