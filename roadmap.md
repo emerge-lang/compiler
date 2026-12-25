@@ -22,7 +22,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though
        * the leaks known so far are fixed; to be confirmed with aoc26
    22. compiling aoc26 dd0bf20 on aarch64 ubuntu 24 had LLVM crash
-   23. the termux setup on my tablet is not configured for x64 or aarch64-linux, just for aarch64-android. It CAN cross-compile for both once configured; so why?
    25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
        400 times `f(true)` is fine. `CTContext.resolveBaseType` recurses through the nested contexts
    26. the compiler overflows the stack when the bound of a type parameter mentions the parameter and cannot be resolved, e.g. given
