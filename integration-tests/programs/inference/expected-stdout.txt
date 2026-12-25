@@ -1,0 +1,9 @@
+coerceAtLeast: 3
+coerceAtLeast negative: -3
+second: 255
+second, from the expected type: 5000000000
+nested list: nested
+nested list, set: 0
+array of null: in an array, null
+box: 1
+box, set: 42

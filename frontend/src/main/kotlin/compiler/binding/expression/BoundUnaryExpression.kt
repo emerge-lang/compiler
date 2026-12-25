@@ -35,6 +35,8 @@ class BoundUnaryExpression(
     override val declaration: UnaryExpression,
     private val hiddenInvocation: BoundInvocationExpression,
 ) : BoundExpression<Expression> by hiddenInvocation {
+    val operand: BoundExpression<*> get() = hiddenInvocation.receiverExpression!!
+
     override fun setExpectedEvaluationResultType(type: BoundTypeReference, diagnosis: Diagnosis) {
         if (type is RootResolvedTypeReference && type.baseType.isCoreScalar) {
             hiddenInvocation.receiverExpression!!.setExpectedEvaluationResultType(type, diagnosis)

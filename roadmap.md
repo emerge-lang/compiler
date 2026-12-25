@@ -14,13 +14,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * whitespace, e.g. trim()
        * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
          * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
-   15. inference doesn't help with nested generics. E.g. given `var x: ArrayList<ArrayList<String>>`, `set x = ArrayList()`
-       infers the inner type argument to be `Any`, incorrectly
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
    19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
-   27. number literals don't adopt the type inferred for a type parameter. E.g. `size.coerceAtLeast(3)` and `map[7]` need `3 as UWord`
-       and `7 as U32`
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
    30. when an if expression is on a single line (e.g. `if a 3 else 4`), the condition should be paranthesized. The compiler should emit a NOTICE
@@ -68,11 +64,12 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * setting up a new project including bazel build
        * adding modules or dependencies to existing projects
        * if emerge ecosystem/libraries are already a thing: manage dependencies
-8. improve type inference: e.g. given `var x: Array<mut Foo?>`, writing `set x = Array.new(10, null)` gives an error
-    because the `null` stays typed as `Nothing` and doesn't react to the `mut Foo?` type from the slot.
-    * the explicit type arguments of a call give its arguments their expected types only where there is a single
-      overload: with several, a numeric literal argument takes a type only from parameters declared with a numeric
-      type (`inferTypesOfNumericLiteralArguments`)
+8. improve type inference:
+    * array literals don't adapt to a type parameter that is inferred from something else. Given
+      `fn f<T>(a: Array<T>, b: T)` and `x: U8`, `f([1, 2], x)` gives an error because the elements are `S32`. Also, given
+      `fn g<T>(a: const Array<T>)`, `g([1, 2])` gives an error because the array is only `own` when there is an expected type
+    * where there are several overloads, only numeric literals get an expected type, not the other arguments
+      (`argumentsSemanticAnalysisPhase2` in `BoundInvocationExpression`)
 9. a file-private class having a default-visibility member of another file-private class, that should be fine.
    Right now, emits an error (see e.g. LinkedList.em class Node)
 10. Function types

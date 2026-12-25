@@ -213,24 +213,12 @@ class BoundInvocationExpression(
                 null
             }
 
-            val singleOption = availableOverloads?.candidates?.singleOrNull()?.overloads?.singleOrNull()
-            if (!setsExpectedTypesOfArguments) {
-                // the arguments have been analysed already
-            } else if (singleOption != null) {
-                singleOption.parameters.parameters
-                    .dropWhile { it === singleOption.parameters.declaredReceiver }
-                    .zip(valueArguments)
-                    .forEach { (parameter, argument) ->
-                        parameter.typeAtDeclarationTime?.let { paramType ->
-                            argument.setExpectedEvaluationResultType(withExplicitTypeArguments(paramType, singleOption), diagnosis)
-                        }
-                    }
-            } else if (availableOverloads != null) {
-                inferTypesOfNumericLiteralArguments(availableOverloads, diagnosis)
-            }
-
             typeArguments?.forEach { it.validate(TypeUseSite.Irrelevant(it.astNode.span, null), diagnosis) }
-            valueArguments.forEach { it.semanticAnalysisPhase2(diagnosis) }
+            if (setsExpectedTypesOfArguments && availableOverloads != null) {
+                argumentsSemanticAnalysisPhase2(availableOverloads, diagnosis)
+            } else {
+                valueArguments.forEach { it.semanticAnalysisPhase2(diagnosis) }
+            }
 
             if (availableOverloads == null) {
                 return@phase2
@@ -294,14 +282,161 @@ class BoundInvocationExpression(
     private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
 
     /**
-     * @return [type] with the explicit [typeArguments] in the place of the type parameters of [candidate] they are for;
-     * the other type parameters stay. So that `mk::<Array<S8>>([1, 2])` gives the literal the expected type `Array<S8>`.
+     * Phase 2 of the [valueArguments], each with the expected type that can be told from the parameters of the
+     * available overloads, the receiver, and the other arguments.
+     *
+     * Numeric literals go last: they take any numeric type, so they adapt to what the others are. The order doesn't
+     * matter for anything else, as they have no side effects.
      */
-    private fun withExplicitTypeArguments(type: BoundTypeReference, candidate: BoundFunction): BoundTypeReference {
-        val arguments = typeArguments?.takeIf { it.size == candidate.declaredTypeParameters.size } ?: return type
-        return type
-            .withTypeVariables(candidate.declaredTypeParameters)
-            .instantiateFreeVariables(TypeUnification.forSubstitution(candidate.declaredTypeParameters, arguments))
+    private fun argumentsSemanticAnalysisPhase2(availableOverloads: AvailableOverloads, diagnosis: Diagnosis) {
+        val overloads = availableOverloads.candidates.flatMap { it.overloads }
+        val (numericLiterals, otherArguments) = valueArguments.withIndex().partition { (_, argument) -> isNumericLiteral(argument) }
+        val analysedArguments = HashSet<Int>()
+
+        for ((index, argument) in otherArguments) {
+            overloads.singleOrNull()
+                ?.let { getExpectedTypeOfArgument(it, index, analysedArguments, onlyIfCertain = true) }
+                ?.let { argument.setExpectedEvaluationResultType(it, diagnosis) }
+            argument.semanticAnalysisPhase2(diagnosis)
+            analysedArguments.add(index)
+        }
+
+        for ((index, argument) in numericLiterals) {
+            getExpectedTypeOfNumericLiteral(overloads, index, analysedArguments)
+                ?.let { argument.setExpectedEvaluationResultType(it, diagnosis) }
+            argument.semanticAnalysisPhase2(diagnosis)
+        }
+    }
+
+    private fun isNumericLiteral(argument: BoundExpression<*>): Boolean {
+        return argument is BoundNumericLiteral || (argument is BoundUnaryExpression && argument.operand is BoundNumericLiteral)
+    }
+
+    /**
+     * A numeric literal can only be an argument to a parameter of a numeric type. If, among all the overloads that fit
+     * the other arguments, those parameters agree on the type, the literal takes that type; just as it does when there
+     * is only one overload.
+     */
+    private fun getExpectedTypeOfNumericLiteral(overloads: List<BoundFunction>, argumentIndex: Int, analysedArguments: Set<Int>): BoundTypeReference? {
+        overloads.singleOrNull()?.let { singleOption ->
+            return getExpectedTypeOfArgument(singleOption, argumentIndex, analysedArguments, onlyIfCertain = false)
+        }
+
+        val overloadsWithMatchingArity = overloads.filter { valueParametersOf(it).size == valueArguments.size }
+        val fittingOverloads = overloadsWithMatchingArity
+            .filter { inferFromAnalysedArguments(it, analysedArguments)?.allFit == true }
+            .ifEmpty { overloadsWithMatchingArity }
+
+        return fittingOverloads
+            .mapNotNull { getExpectedTypeOfArgument(it, argumentIndex, analysedArguments, onlyIfCertain = false) as? RootResolvedTypeReference }
+            .filter { it.baseType.isCoreNumericType }
+            .distinctBy { it.baseType }
+            .singleOrNull()
+    }
+
+    private fun valueParametersOf(candidate: BoundFunction): List<BoundParameter> {
+        return candidate.parameters.parameters.dropWhile { it === candidate.parameters.declaredReceiver }
+    }
+
+    /**
+     * @param onlyIfCertain what is known about the type parameters of [candidate] may be preliminary: given `a: T, b: T`,
+     * the argument for `b` can still widen the `T` inferred from the one for `a`. If `true`, this function returns `null` if
+     * the expected type depends on such a type parameter. That is for expressions that insist on their expected type.
+     * @return the type that [candidate] expects of the argument at [argumentIndex] in [valueArguments]; `null` if it isn't
+     * known. It never mentions the type parameters of [candidate], these have no meaning for the code in the argument.
+     */
+    private fun getExpectedTypeOfArgument(
+        candidate: BoundFunction,
+        argumentIndex: Int,
+        analysedArguments: Set<Int>,
+        onlyIfCertain: Boolean,
+    ): BoundTypeReference? {
+        val declaredType = valueParametersOf(candidate).getOrNull(argumentIndex)?.typeAtDeclarationTime ?: return null
+        val typeWithVariables = declaredType.withTypeVariables(candidate.allTypeParameters)
+        val variables = candidate.allTypeParameters.filter(typeWithVariables::mentionsTypeVariable)
+        if (variables.isEmpty()) {
+            return declaredType
+        }
+
+        val unification = inferFromAnalysedArguments(candidate, analysedArguments)?.unification ?: return null
+        if (onlyIfCertain && !variables.all(unification::isBoundToExactlyOneType)) {
+            return null
+        }
+
+        val expectedType = typeWithVariables.instantiateFreeVariables(unification)
+        if (expectedType is BoundTypeArgument) {
+            return expectedType.type.takeIf { expectedType.variance == TypeVariance.UNSPECIFIED }
+        }
+        return expectedType
+    }
+
+    /**
+     * What is known about the type parameters of a candidate before all of the arguments are analysed
+     * @property allFit whether all the arguments that are known already can be passed to the candidate
+     */
+    private data class PreliminaryInference(val unification: TypeUnification, val allFit: Boolean)
+
+    /**
+     * @param analysedArguments the indices of the [valueArguments] that have completed phase 2
+     * @return `null` if [candidate] cannot be invoked with this number of arguments, or if its parameter types aren't known
+     */
+    private fun inferFromAnalysedArguments(candidate: BoundFunction, analysedArguments: Set<Int>): PreliminaryInference? {
+        val receiver = receiverExceptReferringType
+        val argumentTypes = listOfNotNull(receiver?.let { receiverTypeForDispatch }) +
+            valueArguments.mapIndexed { index, argument -> if (index in analysedArguments) argument.type else null }
+        val parameterTypes = candidate.parameterTypes
+        if (candidate.declaresReceiver != (receiver != null) || parameterTypes.size != argumentTypes.size || parameterTypes.any { it == null }) {
+            return null
+        }
+
+        var allFit = true
+        var unification = unifyExplicitTypeArguments(candidate)
+        for ((parameterType, argumentType) in parameterTypes.zip(argumentTypes)) {
+            if (argumentType == null) {
+                continue
+            }
+            val withArgument = parameterType!!.withTypeVariables(candidate.allTypeParameters).unify(argumentType, declaration.span, unification)
+            if (withArgument.getErrorsNotIn(unification).any()) {
+                // reported when the overload is selected
+                allFit = false
+            } else {
+                unification = withArgument
+            }
+        }
+
+        return PreliminaryInference(plusExpectedEvaluationResultType(candidate, unification), allFit)
+    }
+
+    private val spanOfTypeArguments: Span get() = typeArguments
+        ?.mapNotNull { it.astNode.span }
+        ?.reduceOrNull(Span::rangeTo)
+        ?: declaration.span
+
+    private fun unifyExplicitTypeArguments(candidate: BoundFunction): TypeUnification = TypeUnification.fromExplicit(
+        candidate.allTypeParameters,
+        candidate.declaredTypeParameters,
+        typeArguments,
+        spanOfTypeArguments,
+        allowMissingTypeArguments = true,
+        capturableParameters = if (candidate.declaresReceiver) {
+            candidate.allTypeParameters.toSet() - candidate.declaredTypeParameters.toSet()
+        } else {
+            emptySet()
+        },
+    )
+
+    /** @return the return type of [candidate] for this invocation, with [TypeVariable]s for its type parameters */
+    private fun returnTypeWithVariables(candidate: BoundFunction): BoundTypeReference? {
+        val receiverType = receiverExceptReferringType?.let { receiverTypeForDispatch }
+        return candidate.returnType
+            ?.let { returnType -> limitedThroughReceiver(returnType, candidate, receiverType) }
+            ?.withTypeVariables(candidate.allTypeParameters)
+    }
+
+    private fun plusExpectedEvaluationResultType(candidate: BoundFunction, unification: TypeUnification): TypeUnification {
+        val expectedType = expectedEvaluationResultType ?: return unification
+        val returnType = returnTypeWithVariables(candidate) ?: return unification
+        return unification.plusExpectedType(returnType, expectedType, declaration.span)
     }
 
     /**
@@ -402,33 +537,6 @@ class BoundInvocationExpression(
 
     /** with [operandUsagesAppliedByCaller]: the usages of the [valueArguments] by the chosen function, after phase 2 */
     val argumentUsages: List<ValueUsage?> get() = valueArguments.map(operandUsages::get)
-
-    /**
-     * A numeric literal can only be an argument to a parameter of a numeric type. If, among all the overloads,
-     * those parameters agree on the type, the literal takes that type; just as it does when there is only one overload.
-     */
-    private fun inferTypesOfNumericLiteralArguments(availableOverloads: AvailableOverloads, diagnosis: Diagnosis) {
-        val overloads = availableOverloads.candidates.flatMap { it.overloads }
-        valueArguments.forEachIndexed { argumentIndex, argument ->
-            if (argument !is BoundNumericLiteral) {
-                return@forEachIndexed
-            }
-
-            val numericParameterTypes = overloads
-                .mapNotNull { overload ->
-                    overload.parameters.parameters
-                        .dropWhile { it === overload.parameters.declaredReceiver }
-                        .takeIf { it.size == valueArguments.size }
-                        ?.get(argumentIndex)
-                        ?.typeAtDeclarationTime
-                        ?.let { it as? RootResolvedTypeReference }
-                        ?.takeIf { it.baseType.isCoreNumericType }
-                }
-                .distinctBy { it.baseType }
-
-            numericParameterTypes.singleOrNull()?.let { argument.setExpectedEvaluationResultType(it, diagnosis) }
-        }
-    }
 
     private fun collectOverloadCandidates(): AvailableOverloads {
         assert((receiverExpression == null) xor (receiverExpression?.type != null))
@@ -593,13 +701,7 @@ class BoundInvocationExpression(
                     return@mapNotNull null
                 }
 
-                val returnTypeArgsLocation = typeArguments
-                    ?.mapNotNull { it.astNode.span }
-                    ?.reduce(Span::rangeTo)
-                    ?: declaration.span
-                val returnTypeWithVariables = candidateFn.returnType
-                    ?.let { returnType -> limitedThroughReceiver(returnType, candidateFn, receiverType) }
-                    ?.withTypeVariables(candidateFn.allTypeParameters)
+                val returnTypeWithVariables = returnTypeWithVariables(candidateFn)
 
                 @Suppress("UNCHECKED_CAST") // the check is right above
                 val rightSideTypes = (candidateFn.parameterTypes as List<BoundTypeReference>)
@@ -608,18 +710,7 @@ class BoundInvocationExpression(
 
                 val indicesOfErroneousParameters = ArrayList<Int>(argumentsIncludingReceiver.size)
                 val indicesOfParametersWithMismatchingBaseType = ArrayList<Int>(argumentsIncludingReceiver.size)
-                val unificationBeforeParameters = TypeUnification.fromExplicit(
-                    candidateFn.allTypeParameters,
-                    candidateFn.declaredTypeParameters,
-                    typeArguments,
-                    returnTypeArgsLocation,
-                    allowMissingTypeArguments = true,
-                    capturableParameters = if (candidateFn.declaresReceiver) {
-                        candidateFn.allTypeParameters.toSet() - candidateFn.declaredTypeParameters.toSet()
-                    } else {
-                        emptySet()
-                    },
-                )
+                val unificationBeforeParameters = unifyExplicitTypeArguments(candidateFn)
                 val unificationAfterParameters = argumentsIncludingReceiver
                     .zip(argumentTypesIncludingReceiver)
                     .zip(rightSideTypes)
@@ -641,11 +732,7 @@ class BoundInvocationExpression(
                         }
                         unificationAfterParameters.plusErroneous(variablesOfErroneousParameters)
                     }
-                val unificationAfterExpectedType = expectedEvaluationResultType
-                    ?.let { expectedType ->
-                        returnTypeWithVariables?.let { unificationAfterParameters.plusExpectedTypeForOwnValues(it, expectedType, declaration.span) }
-                    }
-                    ?: unificationAfterParameters
+                val unificationAfterExpectedType = plusExpectedEvaluationResultType(candidateFn, unificationAfterParameters)
                 val unification = unificationAfterExpectedType.plusFinalValueChecks(declaration.span)
 
                 val inapplicableReason = when (val inspectResult = candidateFilter?.inspect(candidateFn)) {
