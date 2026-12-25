@@ -4,6 +4,7 @@ import compiler.ast.VariableDeclaration
 import compiler.binding.expression.BoundIdentifierExpression
 import compiler.diagnostic.ImplicitlyEvaluatedStatementDiagnostic
 import compiler.diagnostic.PrefixOperatorNeedsParenthesesDiagnostic
+import compiler.diagnostic.TypeNotAValueDiagnostic
 import compiler.diagnostic.UnsafeObjectTraversalDiagnostic
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
@@ -107,6 +108,31 @@ class ExpressionErrors : FreeSpec({
                 fn foo(a: Bool, b: Bool, c: Bool) -> Bool {
                     return a xor b and c
                 }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+    }
+
+    "type used as a value" - {
+        "as an argument" {
+            validateModule("""
+                class X {}
+                fn consume(p: Any) {}
+                fn foo() {
+                    consume(X)
+                }
+            """.trimIndent())
+                .shouldFind<TypeNotAValueDiagnostic> {
+                    it.reference.value shouldBe "X"
+                }
+        }
+
+        "as the receiver of a static invocation is fine" {
+            validateModule("""
+                class X {
+                    fn create() -> X = X()
+                }
+                fn foo() -> X = X.create()
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
         }

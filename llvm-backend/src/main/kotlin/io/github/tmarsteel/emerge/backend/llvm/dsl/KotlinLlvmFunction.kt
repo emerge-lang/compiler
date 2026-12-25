@@ -25,6 +25,7 @@ class KotlinLlvmFunction<C : LlvmContext, R : LlvmType> private constructor(
         val functionRaw = Llvm.LLVMAddFunction(context.module, name, functionType.getRawInContext(context))
         val function = LlvmFunction(LlvmConstant(functionRaw, LlvmFunctionAddressType), functionType)
         definitionReceiver.attributes.forEach(function::addAttributeToFunction)
+        function.addAttributeToFunction(LlvmFunctionAttribute.UnwindTableAsync)
         return DeclaredInContextImpl(
             context,
             name,

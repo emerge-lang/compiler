@@ -825,7 +825,7 @@ export class Bool : const Any & Printable & Hashable & Copyable {
         state.addRaw(if self 1 else 0)
     }
 
-    export override intrinsic fn copy(self) -> Bool
+    export override nothrow intrinsic fn copy(self) -> Bool
 
     export nothrow fn toString(self) = if self "true" else "false"
 }

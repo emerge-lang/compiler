@@ -170,6 +170,7 @@ class BoundInvocationExpression(
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) =
         seanHelper.phase1(diagnosis) {
             receiverExpression?.semanticAnalysisPhase1(diagnosis)
+            (receiverExpression as? BoundIdentifierExpression)?.allowTypeReferral()
             receiverExpression?.markEvaluationResultUsed()
             valueArguments.forEach { it.semanticAnalysisPhase1(diagnosis) }
             typeArguments = declaration.typeArguments?.map { context.resolveTypeArgument(it) }

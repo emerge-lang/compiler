@@ -29,6 +29,23 @@ Key features:
 This is **a toy language** with the main purpose of entertainment and education.
 Feedback, ideas, discussions, exchanges, ... is all very welcome 🙂
 
+## Supported Targets and Hosts
+
+
+|OS               |CPU Architecture   |Can compile for|Compiler runs on|
+|-----------------|-------------------|---------------|----------------|
+|Linux            |`x86_64` / `amd64` | yes           | yes            |
+|Linux            |`aarch64` / `arm64`| yes           | yes            |
+|Android (Termux) |`aarch64` / `arm64`| yes           | yes            |
+|Windows          |`x86_64` / `amd64` | no            | yes            |
+|Windows          |`aarch64` / `arm64`| no            | yes            |
+
+Emerge is compiled to native code through LLVM. The compiler can (cross)-compile for all supported
+targets on all supported hosts.
+
+Supporting a new platform as compiler host is mostly a case of extending the CI to compile LLVM
+for the new platform. Supporting new platforms as compilation target is more involved.
+
 ## Installation
 
 ### Debian-based linux
@@ -55,6 +72,19 @@ sudo tar -xp --directory=/opt/emerge-toolchain/$VERSION -f "emerge-toolchain-$VE
 sudo /opt/emerge-toolchain/$VERSION/configure.sh
 ```
 
+### Termux (Android)
+
+On 64-bit ARM devices with Android 11 or newer, the compiler runs in [Termux](https://termux.dev).
+Download the `emerge-toolchain-termux-aarch64-*.tar.gz` package from the [releases page][1].
+Then run **after filling in**:
+
+```sh
+VERSION="<INSERT VERSION, e.g. 1.4.2>"
+pkg install openjdk-25 llvm lld ndk-sysroot
+mkdir -p "$PREFIX/opt/emerge-toolchain/$VERSION"
+tar -xz -C "$PREFIX/opt/emerge-toolchain/$VERSION" -f "emerge-toolchain-termux-aarch64-$VERSION.tar.gz"
+```
+
 ### Windows
 
 Nothing to do 🎉; the build tool bazel will handle downloading and managing compiler installations for you.
@@ -68,5 +98,7 @@ in parallel (reproducible builds ❤️).
 
 The officially supported build tool for emerge is [bazel](https://bazel.build). See [docs/bazel.md](docs/bazel.md)
 for how to set up a bazel-build for emerge (it's really simple).
+
+Bazel is not available in Termux unfortunately; see [how to run the compiler in Termux](docs/toolchain-without-bazel.md#in-termux).
 
 [1]: https://github.com/emerge-lang/compiler/releases

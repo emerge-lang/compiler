@@ -62,5 +62,6 @@ sealed interface LlvmFunctionAttribute : LlvmAttribute {
     object Hot : LlvmFunctionAttribute, LlvmEnumAttribute("hot")
     object AlwaysInline : LlvmFunctionAttribute, LlvmEnumAttribute("alwaysinline")
     object FramePointerAll : LlvmFunctionAttribute, LlvmStringAttribute("frame-pointer", "all")
-    object UnwindTableAsync : LlvmFunctionAttribute, LlvmStringAttribute("uwtable", "async")
+    /** the value is that of `llvm::UWTableKind::Async` */
+    object UnwindTableAsync : LlvmFunctionAttribute, LlvmEnumAttribute("uwtable", 2u)
 }

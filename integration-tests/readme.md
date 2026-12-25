@@ -48,6 +48,27 @@ mvn -pl integration-tests verify -Demerge.integration-tests.toolchain-dir=<direc
 The directory is laid out like the distributable archives: `bin/toolchain.jar`, `toolchain-config.yml`, and
 optionally a `jre`. Without a `jre`, the JVM that runs the tests also runs the toolchain.
 
+### On Android
+
+```
+mvn -pl integration-tests verify -Demerge.integration-tests.target=aarch64-linux-android
+```
+
+This compiles for Android and runs the programs through `adb`, on the connected device or emulator. If there is more
+than one, name the one to use in the environment variable `ANDROID_SERIAL`. An x86_64 emulator does as well, if its
+system image can run arm64 binaries: `adb shell getprop ro.product.cpu.abilist` has to list `arm64-v8a`. The
+"Google APIs" image of API level 36 can, the one of 33 cannot.
+
+The toolchain configuration has to have a section for the target and has to find the NDK, see
+[the documentation](../docs/toolchain-without-bazel.md#android).
+
+### In Termux
+
+`termux/run-programs.sh <toolchain directory> <programs directory>` does the same as the tests, for the toolchain
+archive for Termux. It is a script because it has to run where the toolchain does. The CI runs it with `--compile-only`
+in the docker image of Termux, whose C library is too old to run the programs. `--compile-only <target>` compiles for one
+of the linux targets instead of for Android.
+
 ### Requirements
 
 Running a linux binary must be possible: either the tests run on x86_64 linux, or on windows with a working

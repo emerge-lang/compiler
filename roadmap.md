@@ -259,6 +259,17 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       the stream is possible now, but an `ArrayList` keeps its elements in an `Array<X?>` with room to spare; it
       would need to hand over its storage, trimmed (item 22) and as an `Array<X>`. `copyToArrayOfConst` is a
       function of its own because only an `ArrayList` of `const` elements can be copied into an `own` array
+30. a hermetic linux toolchain for bazel: `emerge_toolchain_on_linux` in `bazel/rules_emerge/toolchain.bzl`
+    invokes `/opt/emerge-toolchain/$VERSION`, so bazel neither downloads nor verifies what it runs, unlike on
+    windows where an `http_archive` fetches the release ZIP by checksum. Doing the same with the linux tarball
+    needs more than another `http_archive`: the tarball deliberately ships no `jre`, `dist/linux/all/configure.sh`
+    symlinks a JVM found on the system, so a hermetic setup also has to bring a JDK 25 along - either
+    `rules_java`s `remote_jdk` or `@bazel_tools//tools/jdk:current_java_runtime`. It also adds a URL and a
+    checksum per linux host architecture to `MODULE.bazel`, which `.github/workflows/release.yaml` then has to
+    rewrite alongside the four windows ones.
+31. dead code removal: every program is compiled together with all of the stdlib and the platform module, whether it
+    uses them or not, so compile times grow with the stdlib. For a small program, roughly half of the LLVM bitcode
+    is unreachable. Open where to do it: in the frontend, in the backend, or some of it in each
 
 ## Future features
 

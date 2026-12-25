@@ -6,6 +6,8 @@ import java.nio.file.FileSystems
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.io.path.exists
+import kotlin.io.path.isExecutable
+import kotlin.io.path.isRegularFile
 
 class ToolNotFoundException(names: Array<out String>) : RuntimeException(run {
     val prefix = "The command ${names[0]} was not found on this machine"
@@ -61,18 +63,22 @@ interface ToolDiscoverer {
 
 private class LinuxToolDiscoverer : ToolDiscoverer {
     override fun discover(vararg commandNames: String): Path {
-        val process = ProcessBuilder()
-            .command(*(arrayOf("which") + commandNames.asList()))
-            .start()
-
-        val chosen = process.inputReader().lineSequence()
-            .filterNot { it.isBlank() }
-            .firstOrNull()
+        return commandNames.firstNotNullOfOrNull(this::findSingle)
             ?: throw ToolNotFoundException(commandNames)
+    }
 
-        // no need to wait for which to exit
+    // the command `which` does the same, but not every system has it
+    private fun findSingle(commandName: String): Path? {
+        val candidates = if ('/' in commandName) {
+            sequenceOf(Paths.get(commandName))
+        } else {
+            System.getenv("PATH").orEmpty()
+                .splitToSequence(':')
+                .filterNot { it.isEmpty() }
+                .map { Paths.get(it, commandName) }
+        }
 
-        return Paths.get(chosen)
+        return candidates.firstOrNull { it.isRegularFile() && it.isExecutable() }
     }
 }
 

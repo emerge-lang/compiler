@@ -1,6 +1,7 @@
 package emerge.platform
 
 import emerge.ffi.c.addressOfFirst
+import emerge.ffi.c.COpaquePointer
 import emerge.linux.libc.AT_FDCWD
 import emerge.linux.libc.AT_PHDR
 import emerge.linux.libc.O_CLOEXEC
@@ -50,7 +51,8 @@ private fn putHexAddressTo(address: UWord, borrow stream: mut PrintStream) {
 // tables (.debug_line) that the LLVM backend puts into every executable, in version 4 (see "Dwarf Version" in
 // EmergeLlvmContext.kt). The format is described in chapter 6.2 of the DWARF 4 standard, https://dwarfstd.org.
 // It doesn't allocate on the heap, so that panics can use it to print the stack trace when no memory is left: the
-// memory it works in is allocated when it is constructed. It reads the executable through /proc/self/exe.
+// memory it works in is allocated when it is constructed. It reads the executable from the path that
+// the loader knows, or else through /proc/self/exe.
 class SourceLocationResolver {
     // after a successful [resolve], holds the name of the source file, without directories, in its first
     // [fileNameLength] bytes
@@ -58,10 +60,17 @@ class SourceLocationResolver {
     var fileNameLength: UWord = 0
     // after a successful [resolve], the line number, starting at 1
     var lineNumber: UWord = 0
+    // after a successful [resolveFunctionName], holds the name of the function in its first [functionNameLength] bytes
+    functionName: mut Array<S8> = Array.new::<S8>(256, 0 as S8)
+    var functionNameLength: UWord = 0
 
     // EXECUTABLE_PATH, terminated by a NUL byte for openat(). Not a CString: creating one allocates.
     private executablePath: mut Array<S8> = Array.new::<S8>(32, 0 as S8)
     private var fd: S32 = -1
+    // what the loader knows about the executable, see [locateExecutableThroughLoader]; asked for once
+    private loaderInfo: mut Array<UWord> = Array.new::<UWord>(4, 0 as UWord)
+    private var loaderAsked: Bool = false
+    private var loaderKnowsExecutable: Bool = false
 
     // the bytes of the executable starting at [windowStart], [windowLength] of them
     private window: mut Array<S8> = Array.new::<S8>(65536, 0 as S8)
@@ -75,9 +84,14 @@ class SourceLocationResolver {
     // these are found once, the first time [resolve] runs
     private var executableInspected: Bool = false
     private var executableUsable: Bool = false
-    // offsets of the .debug_line section in the executable
+    // offsets of the .debug_line section in the executable; both are 0 if there is none
     private var debugLineStart: UWord = 0
     private var debugLineEnd: UWord = 0
+    // offsets of the symbol table in the executable; both are 0 if there is none
+    private var symbolsStart: UWord = 0
+    private var symbolsEnd: UWord = 0
+    // the offset in the executable of the section that holds the names of the symbols
+    private var symbolNamesOffset: UWord = 0
     // the difference between where the executable is in memory and the addresses in it, non-zero for PIEs
     private var loadBias: UWord = 0
 
@@ -103,18 +117,30 @@ class SourceLocationResolver {
             return false
         }
 
-        if not self.executableInspected {
-            set self.executableUsable = self.inspectExecutable()
-            set self.executableInspected = true
-        }
-
         var found = false
         if self.executableUsable {
             set found = self.findInLinePrograms(address)
         }
 
-        closeFd(self.fd)
-        set self.fd = -1
+        self.closeExecutable()
+        return found
+    }
+
+    // finds the name of the function that the code at [address] belongs to, an address as the stack trace gives it.
+    // Only knows the functions in the executable, not those in shared libraries.
+    // @return whether the name is known. If true, it is in [functionName] and [functionNameLength].
+    fn resolveFunctionName(self: mut _, address: UWord) -> Bool {
+        #[Suppress(SideEffectInCondition)]
+        if not self.openExecutable() {
+            return false
+        }
+
+        var found = false
+        if self.executableUsable {
+            set found = self.findInSymbols(address)
+        }
+
+        self.closeExecutable()
         return found
     }
 
@@ -147,18 +173,40 @@ class SourceLocationResolver {
     }
 
     private fn openExecutable(self: mut _) -> Bool {
-        pathData = EXECUTABLE_PATH.utf8Data
-        Array.copy(pathData, 0, self.executablePath, 0, pathData.size)
-        self.executablePath.setOrPanic(pathData.size, 0 as S8)
+        if not self.loaderAsked {
+            set self.loaderKnowsExecutable = locateExecutableThroughLoader(self.loaderInfo.addressOfFirst())
+            set self.loaderAsked = true
+        }
 
-        set self.fd = openat(AT_FDCWD, self.executablePath.addressOfFirst(), O_RDONLY.bitwiseOr(O_CLOEXEC), 0)
+        if self.loaderKnowsExecutable {
+            set self.fd = openat(AT_FDCWD, executablePathFromLoader(self.loaderInfo.addressOfFirst()), O_RDONLY.bitwiseOr(O_CLOEXEC), 0)
+        } else {
+            pathData = EXECUTABLE_PATH.utf8Data
+            Array.copy(pathData, 0, self.executablePath, 0, pathData.size)
+            self.executablePath.setOrPanic(pathData.size, 0 as S8)
+
+            set self.fd = openat(AT_FDCWD, self.executablePath.addressOfFirst(), O_RDONLY.bitwiseOr(O_CLOEXEC), 0)
+        }
         set self.windowLength = 0
         set self.readFailed = false
-        return self.fd >= 0
+        if self.fd < 0 {
+            return false
+        }
+
+        if not self.executableInspected {
+            set self.executableUsable = self.inspectExecutable()
+            set self.executableInspected = true
+        }
+        return true
     }
 
-    // reads the ELF headers: finds .debug_line and the load bias
-    // @return whether line numbers can be read from the executable
+    private fn closeExecutable(self: mut _) {
+        closeFd(self.fd)
+        set self.fd = -1
+    }
+
+    // reads the ELF headers: finds .debug_line, the symbol table and the load bias
+    // @return whether addresses can be looked up in the executable
     private fn inspectExecutable(self: mut _) -> Bool {
         self.seek(0)
         magic = self.readU32()
@@ -187,12 +235,23 @@ class SourceLocationResolver {
         self.seek(sectionHeadersOffset + sectionNamesIndex * sectionHeaderSize + SECTION_HEADER_OFFSET_OFFSET)
         sectionNamesOffset = self.readU64()
 
-        var foundDebugLine = false
         var index: UWord = 0
-        while index < nSectionHeaders and not foundDebugLine {
+        while index < nSectionHeaders {
             headerOffset = sectionHeadersOffset + index * sectionHeaderSize
             self.seek(headerOffset)
             nameOffset = self.readU32()
+            sectionType = self.readU32()
+            if sectionType == SECTION_TYPE_SYMBOL_TABLE {
+                self.seek(headerOffset + SECTION_HEADER_OFFSET_OFFSET)
+                symbolsOffset = self.readU64()
+                symbolsSize = self.readU64()
+                // sh_link: the index of the section with the names
+                symbolNamesIndex = self.readU32()
+                self.seek(sectionHeadersOffset + symbolNamesIndex * sectionHeaderSize + SECTION_HEADER_OFFSET_OFFSET)
+                set self.symbolNamesOffset = self.readU64()
+                set self.symbolsStart = symbolsOffset
+                set self.symbolsEnd = symbolsOffset + symbolsSize
+            }
             #[Suppress(SideEffectInCondition)]
             if self.hasNameAt(sectionNamesOffset + nameOffset, DEBUG_LINE_SECTION_NAME) {
                 self.seek(headerOffset + SECTION_HEADER_OFFSET_OFFSET)
@@ -200,11 +259,10 @@ class SourceLocationResolver {
                 sectionSize = self.readU64()
                 set self.debugLineStart = sectionOffset
                 set self.debugLineEnd = sectionOffset + sectionSize
-                set foundDebugLine = true
             }
             set index = index + 1
         }
-        if not foundDebugLine or self.readFailed {
+        if self.readFailed {
             return false
         }
 
@@ -222,7 +280,11 @@ class SourceLocationResolver {
 
     // finds the load bias by comparing where the program headers are in memory to their address in the executable
     private fn findLoadBias(self: mut _, programHeadersOffset: UWord, programHeaderSize: UWord, nProgramHeaders: UWord) -> Bool {
-        programHeadersAddressInMemory = getauxval(AT_PHDR)
+        var programHeadersAddressInMemory = getauxval(AT_PHDR)
+        if self.loaderKnowsExecutable {
+            // the ELF header is at the very start of what is loaded
+            set programHeadersAddressInMemory = self.loaderInfo.getOrPanic(1) + programHeadersOffset
+        }
         if programHeadersAddressInMemory == 0 {
             return false
         }
@@ -279,6 +341,46 @@ class SourceLocationResolver {
 
         terminator = self.readByte()
         return terminator == 0
+    }
+
+    private fn findInSymbols(self: mut _, address: UWord) -> Bool {
+        if address <= self.loadBias {
+            return false
+        }
+        // the address after the call; the one before it is part of the call instruction
+        target = address - self.loadBias - 1
+
+        var symbolOffset = self.symbolsStart
+        while symbolOffset < self.symbolsEnd and not self.readFailed {
+            self.seek(symbolOffset)
+            nameOffset = self.readU32()
+            symbolInfo = self.readU8()
+            if symbolInfo.bitwiseAnd(0xF) == SYMBOL_TYPE_FUNCTION {
+                self.seek(symbolOffset + SYMBOL_VALUE_OFFSET)
+                functionStart = self.readU64()
+                functionSize = self.readU64()
+                if functionStart <= target and target - functionStart < functionSize {
+                    return self.readFunctionName(self.symbolNamesOffset + nameOffset)
+                }
+            }
+            set symbolOffset = symbolOffset + SYMBOL_SIZE
+        }
+
+        return false
+    }
+
+    // reads the NUL-terminated string at [offset] into [functionName]; cuts it off if it is too long
+    private fn readFunctionName(self: mut _, offset: UWord) -> Bool {
+        self.seek(offset)
+        set self.functionNameLength = 0
+        var byte = self.readByte()
+        while byte != 0 and self.functionNameLength < self.functionName.size {
+            self.functionName.setOrPanic(self.functionNameLength, byte)
+            set self.functionNameLength = self.functionNameLength + 1
+            set byte = self.readByte()
+        }
+
+        return self.functionNameLength > 0 and not self.readFailed
     }
 
     private fn findInLinePrograms(self: mut _, address: UWord) -> Bool {
@@ -601,6 +703,15 @@ class SourceLocationResolver {
     }
 }
 
+// Asks the loader where the executable is. Needed on android, where /proc/self/exe is the loader if the program was
+// started through it, as Termux does. The other targets always return false: glibc only knows argv[0].
+// @param info gets a Dl_info as of dlfcn.h, four words: the first is the address of the path, the second the address
+// the executable is loaded at
+private intrinsic nothrow fn locateExecutableThroughLoader(info: COpaquePointer) -> Bool
+
+// @param info as filled by [locateExecutableThroughLoader]
+private intrinsic nothrow fn executablePathFromLoader(info: COpaquePointer) -> COpaquePointer
+
 private EXECUTABLE_PATH: String = "/proc/self/exe"
 private DEBUG_LINE_SECTION_NAME: String = ".debug_line"
 private DECIMAL_DIGITS: String = "0123456789"
@@ -618,6 +729,11 @@ private ELF_TYPE_EXECUTABLE: UWord = 2
 private ELF_TYPE_SHARED_OBJECT: UWord = 3
 // offset of sh_offset in a section header; sh_size follows it
 private SECTION_HEADER_OFFSET_OFFSET: UWord = 24
+private SECTION_TYPE_SYMBOL_TABLE: UWord = 2
+// size of an entry in the symbol table, and the offset of st_value in it; st_size follows it
+private SYMBOL_SIZE: UWord = 24
+private SYMBOL_VALUE_OFFSET: UWord = 8
+private SYMBOL_TYPE_FUNCTION: UWord = 2
 // offset of p_offset in a program header; p_vaddr follows it
 private PROGRAM_HEADER_OFFSET_OFFSET: UWord = 8
 // offset of p_filesz in a program header

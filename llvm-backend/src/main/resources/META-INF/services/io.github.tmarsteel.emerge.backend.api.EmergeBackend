@@ -1,1 +1,3 @@
 io.github.tmarsteel.emerge.backend.llvm.linux_x86_64.Linux_x68_64_Backend
+io.github.tmarsteel.emerge.backend.llvm.linux_aarch64.Linux_aarch64_Backend
+io.github.tmarsteel.emerge.backend.llvm.android.Android_aarch64_Backend

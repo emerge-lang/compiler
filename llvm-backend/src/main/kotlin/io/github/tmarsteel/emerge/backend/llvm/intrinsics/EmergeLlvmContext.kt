@@ -65,6 +65,15 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResu
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult.Companion.retFallibleVoid
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.exceptions.unwindContextSize
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.exceptions.unwindCursorSize
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.exceptions.unwindRegisterIp
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.executablePathFromLoader
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.locateExecutableThroughLoader
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.openFlagDirectory
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.openFlagNoFollow
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statLinkCount
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statMode
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.statSizeInWords
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.libc.syscallNumberGetdents64
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib.addressOfBuiltin
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib.intrinsicNumberOperations
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib.isNullBuiltin
@@ -1222,6 +1231,15 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
             arrayAbstractPanicSet,
             unwindContextSize,
             unwindCursorSize,
+            unwindRegisterIp,
+            openFlagDirectory,
+            openFlagNoFollow,
+            statSizeInWords,
+            statMode,
+            statLinkCount,
+            syscallNumberGetdents64,
+            locateExecutableThroughLoader,
+            executablePathFromLoader,
             isNullBuiltin,
             addressOfBuiltin,
             panicOnThrowable,

@@ -423,8 +423,10 @@ private fun buildOverrideBridge(
     val rootFnType = rootFn.llvmFunctionType
     @Suppress("UNCHECKED_CAST")
     val target = overrideFn.llvmRef!! as LlvmFunction<LlvmType>
-    check(rootFn.hasNothrowAbi == overrideFn.hasNothrowAbi) {
-        "${overrideFn.canonicalName} and the function it overrides, ${rootFn.canonicalName}, differ in their exception ABI"
+    // a nothrow override of a throwing function is fine, the bridge wraps its result into the fallible ABI below.
+    // The other way around is not: this bridge couldn't report the exception to the caller.
+    check(!rootFn.hasNothrowAbi || overrideFn.hasNothrowAbi) {
+        "${overrideFn.canonicalName} can throw, but the function it overrides, ${rootFn.canonicalName}, is nothrow"
     }
     check(rootFn.parameters.size == overrideFn.parameters.size) {
         "${overrideFn.canonicalName} and the function it overrides, ${rootFn.canonicalName}, differ in their number of parameters"

@@ -21,9 +21,9 @@ package compiler.binding.expression
 import compiler.ast.expression.IdentifierExpression
 import compiler.ast.type.NamedTypeReference
 import compiler.ast.type.TypeMutability
-import compiler.ast.type.TypeReference
 import compiler.binding.BoundVariable
 import compiler.binding.SemanticallyAnalyzable
+import compiler.binding.basetype.BoundBaseType
 import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
@@ -42,10 +42,10 @@ import compiler.diagnostic.NothrowViolationDiagnostic
 import compiler.diagnostic.SourceHint
 import compiler.diagnostic.notAllMemberVariablesInitialized
 import compiler.diagnostic.notAllMixinsInitialized
+import compiler.diagnostic.typeNotAValue
 import compiler.diagnostic.undefinedIdentifier
 import compiler.diagnostic.useOfUninitializedVariable
 import compiler.lexer.Span
-import compiler.binding.basetype.BoundBaseType
 import io.github.tmarsteel.emerge.backend.api.ir.IrAtomInstanceExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrClass
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
@@ -131,10 +131,21 @@ class BoundIdentifierExpression(
         )) + initializedFrom
     }
 
+    private var typeReferralAllowed = false
+
+    /** to be called on receivers of invocations, which may refer to a type to invoke one of its static functions */
+    fun allowTypeReferral() {
+        typeReferralAllowed = true
+    }
+
     override val isEvaluationResultAnchored get() = referral?.isEvaluationResultAnchored ?: false
     override val isCompileTimeConstant get() = referral?.isCompileTimeConstant ?: false
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
+        val localReferral = referral
+        if (localReferral is ReferringType && localReferral.atom == null && !typeReferralAllowed) {
+            diagnosis.typeNotAValue(declaration.identifier)
+        }
         referral?.semanticAnalysisPhase2(diagnosis)
     }
 
@@ -329,7 +340,7 @@ class BoundIdentifierExpression(
             )
         } ?: (referral as? ReferringType)?.atom?.let { atom ->
             IrAtomInstanceExpressionImpl(atom.toBackendIr() as IrClass, type!!.toBackendIr())
-        } ?: TODO("implement type references")
+        } ?: error("direct type references shouldn't pass semantic analysis; ${declaration.span}")
     }
 
     override fun toBackendIrExpression(): IrExpression = _backendIr

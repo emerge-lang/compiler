@@ -89,7 +89,6 @@ jobs:
       - prepare-build
       - build-releasable-binaries
     outputs:
-      windows-final-filename: "${{ steps.update-bazel.outputs.windows-final-filename }}"
       tag-commit-sha: "${{ steps.update-bazel.outputs.tag-commit-sha }}"
     permissions:
       contents: write
@@ -104,48 +103,69 @@ jobs:
         run: |
           git config user.name "${{ github.actor }}"
           git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+      # rules_emerge downloads a windows archive per host architecture, so every one of them needs its URL and
+      # checksum in MODULE.bazel. The build workflow cannot hand the checksums out as outputs, its archives come
+      # from a matrix job, so they travel as a file next to each archive
+      - name: get the windows archives and their checksums
+        uses: actions/download-artifact@v8
+        with:
+          pattern: windows-zip-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/windows-zip
       - name: update bazel module in release branch
         id: update-bazel
         run: |
-          WINDOWS_FINAL_FILENAME="emerge-toolchain-windows-x86_64-${{ inputs.version }}.zip"
-          echo "windows-final-filename=$WINDOWS_FINAL_FILENAME" >> "$GITHUB_OUTPUT"
+          MODULE_FILE="bazel/rules_emerge/MODULE.bazel"
+
+          # every rewrite below has to match something; a MODULE.bazel that silently keeps pointing at the previous
+          # release would be worse than a failed release
+          rewrite() {
+            local what="$1"
+            local pattern="$2"
+            local replacement="$3"
+            local before="$(sha256sum "$MODULE_FILE")"
+            sed --in-place --regexp-extended "s/$pattern/$replacement/" "$MODULE_FILE"
+            if [[ "$before" == "$(sha256sum "$MODULE_FILE")" ]]
+            then
+              echo "Could not change $what in $MODULE_FILE"
+              exit 1
+            fi
+          }
+
           ESCAPED_REPOSITORY="$(echo '${{ github.repository }}' | sed 's/\//\\\//')"
-          filehashBeforeVersion="$(sha256sum bazel/rules_emerge/MODULE.bazel)"
+          RELEASE_DOWNLOAD_URL_PREFIX="https:\/\/github.com\/$ESCAPED_REPOSITORY\/releases\/download\/${{ needs.prepare-build.outputs.tag }}"
+
+          before_version="$(sha256sum "$MODULE_FILE")"
           sed \
             --in-place \
             --regexp-extended \
             -z \
             's/(module\(\s*name\s*=\s*"rules_emerge",\s*version\s*=\s*")[0-9.]+"/\1${{ inputs.version }}"/' \
-            bazel/rules_emerge/MODULE.bazel
-          filehashBeforeWindowsUrl="$(sha256sum bazel/rules_emerge/MODULE.bazel)"
-          if [[ "$filehashBeforeVersion" == "$filehashBeforeWindowsUrl" ]]
+            "$MODULE_FILE"
+          if [[ "$before_version" == "$(sha256sum "$MODULE_FILE")" ]]
           then
-            echo "Could not change the version in MODULE.bazel"
+            echo "Could not change the version in $MODULE_FILE"
             exit 1
           fi
-          sed \
-            --in-place \
-            --regexp-extended \
-            's/_WINDOWS_DOWNLOAD_URL\s*=\s*".+?"/_WINDOWS_DOWNLOAD_URL = "https:\/\/github.com\/'$ESCAPED_REPOSITORY'\/releases\/download\/${{ needs.prepare-build.outputs.tag }}\/'$WINDOWS_FINAL_FILENAME'"/' \
-            bazel/rules_emerge/MODULE.bazel
-          filehashBeforeWindowsChecksum="$(sha256sum bazel/rules_emerge/MODULE.bazel)"
-          if [[ "$filehashBeforeWindowsUrl" == "$filehashBeforeWindowsChecksum" ]]
-          then
-            echo "Could not change the Windows download URL in MODULE.bazel"
-            exit 1
-          fi
-          sed \
-            --in-place \
-            --regexp-extended \
-            's/_WINDOWS_SHA256\s*=\s*".+?"/_WINDOWS_SHA256 = "${{ needs.build-releasable-binaries.outputs.windows-zip-sha256 }}"/' \
-            bazel/rules_emerge/MODULE.bazel
-          filehashAfterWindowsChecksum="$(sha256sum bazel/rules_emerge/MODULE.bazel)"
-          if [[ "$filehashAfterWindowsChecksum" == "$filehashBeforeWindowsChecksum" ]]
-          then
-            echo "Could not change the Windows checksum in MODULE.bazel"
-            exit 1
-          fi
-          
+
+          # the variable infix in MODULE.bazel, the architecture in the archive names, as the build workflow
+          # spells them
+          for architecture in x86_64 aarch64
+          do
+            variable_infix="$(echo "$architecture" | tr '[:lower:]' '[:upper:]')"
+            built_archive="${{ runner.temp }}/windows-zip/emerge-toolchain-windows-$architecture.zip"
+            release_archive="emerge-toolchain-windows-$architecture-${{ inputs.version }}.zip"
+            rewrite \
+              "the windows $architecture download URL" \
+              "_WINDOWS_${variable_infix}_DOWNLOAD_URL\s*=\s*\".+?\"" \
+              "_WINDOWS_${variable_infix}_DOWNLOAD_URL = \"$RELEASE_DOWNLOAD_URL_PREFIX\/$release_archive\""
+            rewrite \
+              "the windows $architecture checksum" \
+              "_WINDOWS_${variable_infix}_SHA256\s*=\s*\".+?\"" \
+              "_WINDOWS_${variable_infix}_SHA256 = \"$(cat "$built_archive.sha256")\""
+          done
+
+
           git add bazel/rules_emerge/MODULE.bazel
           git commit -m "[RELEASE] Update windows archive reference in bazel/rules_emerge"
           git push
@@ -159,14 +179,25 @@ jobs:
           # triggers the release workflow. So we have to hope for a FF merge
           # anyhow, the tag is in place, the released commit is safe; so we can go ahead
   deb-package:
-    runs-on: ubuntu-24.04
+    name: "debian package for ${{ matrix.host.arch }}"
+    # one package per compiler host, matching the host matrix of build-emerge.yaml
+    runs-on: "ubuntu-24.04${{ matrix.host.runner-suffix }}"
+    strategy:
+      matrix:
+        host:
+          - arch: x86_64
+            runner-suffix: ''
+            debian-architecture: amd64
+            tarball-name: "emerge-toolchain-linux-x86_64.tar.gz"
+          - arch: aarch64
+            runner-suffix: '-arm'
+            debian-architecture: arm64
+            tarball-name: "emerge-toolchain-linux-aarch64.tar.gz"
     needs:
       - prepare-build
       - build-releasable-binaries
       # creates the tag
       - stage2
-    outputs:
-      deb-filename: "${{ steps.deb-package.outputs.deb_file_name }}"
     steps:
       - name: install build dependencies
         run: sudo apt-get install moreutils
@@ -179,19 +210,23 @@ jobs:
       - name: download tarball
         uses: actions/download-artifact@v8
         with:
-          name: tarball
+          name: tarball-${{ matrix.host.arch }}
       - name: make debian package
         id: deb-package
         run: |
           # set variables, also for envsubst in the package files
           export TOOLCHAIN_VERSION="${{ inputs.version }}"
           export DEB_NAME="emerge-toolchain-${TOOLCHAIN_VERSION}"
+          export DEB_ARCHITECTURE="${{ matrix.host.debian-architecture }}"
           export DEB_VERSION="1.0.0"
           export RELEASE_REF="refs/tags/${{ needs.prepare-build.outputs.tag }}"
           export RELEASE_COMMIT_SHA="${{ needs.stage2.outputs.tag-commit-sha }}"
-          mkdir -p "deb-package/$DEB_NAME" && pushd $_
+          # the directory name becomes the name of the .deb file, so it carries the architecture; the package name
+          # in DEBIAN/control doesn't, dpkg keeps the architecture apart from it
+          DEB_DIRECTORY="${DEB_NAME}_${DEB_ARCHITECTURE}"
+          mkdir -p "deb-package/$DEB_DIRECTORY" && pushd $_
             mkdir -p "opt/emerge-toolchain/${TOOLCHAIN_VERSION}" && pushd $_
-              tar --extract --preserve-permissions --file "${{ github.workspace }}/${{ needs.build-releasable-binaries.outputs.tarball-filename }}"
+              tar --extract --preserve-permissions --file "${{ github.workspace }}/${{ matrix.host.tarball-name }}"
             popd
             cp -ar "${{ github.workspace }}/repository/dist/linux/deb/." .
             envsubst < DEBIAN/control | sponge DEBIAN/control
@@ -200,13 +235,12 @@ jobs:
             sudo chgrp -R root DEBIAN
             sudo chmod uga=rx DEBIAN/postinst
           popd
-          dpkg --build "deb-package/$DEB_NAME"
-          echo "deb_file_name=${DEB_NAME}.deb" >> "$GITHUB_OUTPUT"
-          echo "deb_file_path=${{ github.workspace }}/deb-package/${DEB_NAME}.deb" >> "$GITHUB_OUTPUT"
+          dpkg --build "deb-package/$DEB_DIRECTORY"
+          echo "deb_file_path=${{ github.workspace }}/deb-package/${DEB_DIRECTORY}.deb" >> "$GITHUB_OUTPUT"
       - name: archive debian package
         uses: actions/upload-artifact@v7
         with:
-          name: deb
+          name: deb-${{ matrix.host.arch }}
           path: "${{ steps.deb-package.outputs.deb_file_path }}"
 
   create-release:
@@ -217,30 +251,56 @@ jobs:
       - deb-package
       - stage2
     steps:
-      - name: download tarball
+      - name: download the tarball of every compiler host
         uses: actions/download-artifact@v8
         with:
-          name: tarball
-      - name: rename tarball for release
-        id: release-tarball
+          pattern: tarball-*
+          merge-multiple: true
+      - name: rename tarballs for release
+        id: release-tarballs
         run: |
-          TARBALL_PATH="${{ github.workspace }}/${{ needs.build-releasable-binaries.outputs.tarball-filename }}"
-          TARBALL_BASENAME="$(basename "$TARBALL_PATH")"
-          TARBALL_EXT="${TARBALL_BASENAME#*.}"
-          RELEASE_TARBALL_NAME="emerge-toolchain-${{ inputs.version }}.$TARBALL_EXT"
-          mv "$TARBALL_PATH" "$RELEASE_TARBALL_NAME"
-          echo "release_tarball_path=${{ github.workspace }}/$RELEASE_TARBALL_NAME" >> "$GITHUB_OUTPUT"
-      - name: download deb file
+          set -ex
+          mkdir -p "${{ github.workspace }}/release-files"
+          for tarball in "${{ github.workspace }}"/emerge-toolchain-linux-*.tar.gz
+          do
+            # emerge-toolchain-linux-ARCH.tar.gz -> emerge-toolchain-linux-ARCH-VERSION.tar.gz
+            host_arch="$(basename "$tarball" .tar.gz)"
+            host_arch="${host_arch#emerge-toolchain-linux-}"
+            mv "$tarball" "${{ github.workspace }}/release-files/emerge-toolchain-linux-$host_arch-${{ inputs.version }}.tar.gz"
+          done
+      - name: download the termux tarball
         uses: actions/download-artifact@v8
         with:
-          name: deb
-      - name: download windows archive
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-zip
-      - name: rename windows zip for release
+          name: termux-tarball-aarch64
+          path: ${{ github.workspace }}/termux-tarball
+      - name: rename termux tarball for release
         run: |
-          mv "${{ needs.build-releasable-binaries.outputs.windows-zip-filename }}" "${{ needs.stage2.outputs.windows-final-filename }}"
+          mv "${{ github.workspace }}/termux-tarball/emerge-toolchain-termux-aarch64.tar.gz" \
+            "${{ github.workspace }}/release-files/emerge-toolchain-termux-aarch64-${{ inputs.version }}.tar.gz"
+      - name: download the debian package of every compiler host
+        uses: actions/download-artifact@v8
+        with:
+          pattern: deb-*
+          merge-multiple: true
+          path: ${{ github.workspace }}/release-files
+      - name: download the windows archive of every compiler host
+        uses: actions/download-artifact@v8
+        with:
+          pattern: windows-zip-*
+          merge-multiple: true
+          path: ${{ github.workspace }}/windows-zips
+      - name: rename windows archives for release
+        run: |
+          set -ex
+          for zip in "${{ github.workspace }}"/windows-zips/emerge-toolchain-windows-*.zip
+          do
+            # emerge-toolchain-windows-ARCH.zip -> emerge-toolchain-windows-ARCH-VERSION.zip, which is the name
+            # _WINDOWS_DOWNLOAD_URL in bazel/rules_emerge/MODULE.bazel is built from
+            host_arch="$(basename "$zip" .zip)"
+            host_arch="${host_arch#emerge-toolchain-windows-}"
+            mv "$zip" "${{ github.workspace }}/release-files/emerge-toolchain-windows-$host_arch-${{ inputs.version }}.zip"
+          done
+          ls -l "${{ github.workspace }}/release-files"
       - name: create release
         uses: softprops/action-gh-release@v2.0.8
         with:
@@ -249,9 +309,9 @@ jobs:
           fail_on_unmatched_files: true
           make_latest: "${{ inputs.make-latest }}"
           files: |
-            ${{ steps.release-tarball.outputs.release_tarball_path }}
-            ${{ github.workspace }}/${{ needs.deb-package.outputs.deb-filename }}
-            ${{ github.workspace }}/${{ needs.stage2.outputs.windows-final-filename }}
+            ${{ github.workspace }}/release-files/*.tar.gz
+            ${{ github.workspace }}/release-files/*.deb
+            ${{ github.workspace }}/release-files/*.zip
 
   add-to-bazel-registry:
     needs:

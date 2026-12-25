@@ -10,14 +10,20 @@ bazel documentation and sources quite a bunch. However, setting up a project by 
 
 ### 1. Install necessary software
 
+Both operating systems are supported on `x86_64` and on `arm64`, and either can build for either target
+architecture; see [Cross-compilation](#cross-compilation) below.
+
 #### On Linux
 
-1. install the latest version of the emerge toolchain, see [the main readme](../readme.md).
+1. install the latest version of the emerge toolchain, see [the main readme](../readme.md). Take the package or
+   archive for the architecture of the machine you are building *on*, `amd64`/`x86_64` or `arm64`/`aarch64`;
+   whichever you install, it can compile for both.
 2. install bazelisk, a version management for bazel: https://github.com/bazelbuild/bazelisk
 
 #### On Windows
 
-All you need is bazelisk. I recommend getting it through [Chocolatey](https://chocolatey.org/); so you
+All you need is bazelisk; bazel downloads the toolchain itself, picking the archive for your machines
+architecture. I recommend getting bazelisk through [Chocolatey](https://chocolatey.org/); so you
 should be ready to with these three commands:
 
 ```powershell
@@ -180,26 +186,33 @@ You can now refactor your code to move the core logic into the `lib` subdirector
 
 *See also: https://bazel.build/concepts/platforms*
 
-Right now, the emerge compiler only supports compiling for `x86_64` on `linux`, so it's not like you have much
-of a choice.  But if other targets get supported, you can declare additional `platform`s:
+The emerge compiler compiles for `x86_64` and for `arm64`, both on `linux`, and the toolchain archive bazel
+downloads brings the C runtime for both along. To build for a platform that isn't the default of your project:
 
 1. remove the default platform setting from `.bazelrc`  
    *(if you set up the project using this guide, your .bazelrc contains a fixed `--platforms=` setting)*
-1. declare another platform in your `BUILD` file
+1. declare the platform in your `BUILD` file
    ```python
-   # !!! hypothetical - currently not supported!!
    platform(
-       name = "linux_aarch64",          
+       name = "linux_arm64",
        constraint_values = [
            "@platforms//os:linux",
-           "@platforms//cpu:aarch64",
+           "@platforms//cpu:arm64",
        ]
    )
    ```
 2. invoke bazel with the different platform:
    ```bash
-   bazelisk build //:my_binary --platforms=//:linux_aarch64
+   bazelisk build //:my_binary --platforms=//:linux_arm64
    ```
+
+### Android
+
+The compiler also builds command line executables for Android on `arm64`; the constraint for that is
+`@platforms//os:android` instead of `@platforms//os:linux`. This needs the Android NDK, which bazel doesn't download
+for you: install it, and set the environment variable `ANDROID_NDK_HOME` to its directory, e.g.
+`~/Android/Sdk/ndk/28.2.13676358`. See [here](toolchain-without-bazel.md#android) for how to run the executable, which
+Android versions it runs on and what to mind when you publish it.
 
 ## Accessing the C FFI
 

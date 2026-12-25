@@ -18,3 +18,5 @@ export external(C) nothrow fn exit(status: S32) -> Nothing
 export AT_PHDR: UWord = 3
 
 export external(C) nothrow fn getauxval(type: UWord) -> UWord
+
+export external(C) nothrow fn dladdr(address: COpaquePointer, info: COpaquePointer) -> S32

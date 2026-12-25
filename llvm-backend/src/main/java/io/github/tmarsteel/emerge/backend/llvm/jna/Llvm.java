@@ -255,6 +255,9 @@ public class Llvm {
     public static native void LLVMSetLinkage(@NotNull LlvmValueRef globalVar, @NotNull LlvmLinkage linkage);
 
     /** see Core.h */
+    public static native void LLVMSetAlignment(@NotNull LlvmValueRef value, @Unsigned int bytes);
+
+    /** see Core.h */
     public static native void LLVMSetThreadLocalMode(@NotNull LlvmValueRef globalVar, @NotNull LlvmThreadLocalMode mode);
 
     /** see Target.h */
@@ -565,6 +568,21 @@ public class Llvm {
 
     /** see Target.h */
     public static native void LLVMInitializeX86AsmParser();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64TargetInfo();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64Target();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64TargetMC();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64AsmPrinter();
+
+    /** see Target.h */
+    public static native void LLVMInitializeAArch64AsmParser();
 
     /** see TargetMachine.h */
     public static native @LlvmBool int LLVMGetTargetFromTriple(@NotNull String triple, @Out PointerByReference target, @Out PointerByReference errorMessage);

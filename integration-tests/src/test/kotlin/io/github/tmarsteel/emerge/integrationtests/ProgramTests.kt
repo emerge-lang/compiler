@@ -5,8 +5,10 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.io.path.exists
+import kotlin.io.path.inputStream
 
 class ProgramTests : FreeSpec({
     val detection = TestEnvironment.detect()
@@ -43,24 +45,47 @@ class ProgramTests : FreeSpec({
 
     for (program in programs) {
         program.name.config(enabled = environment != null) {
-            environment!!
-            withClue("${program.directory.resolve(EmergeProgram.EXPECTED_STDOUT_FILE)} is missing") {
-                program.directory.resolve(EmergeProgram.EXPECTED_STDOUT_FILE).exists() shouldBe true
-            }
-
-            val (compilation, binary) = program.compile(environment)
-            if (compilation.exitCode != 0 || !binary.exists()) {
-                fail("${program.name} did not compile (exit code ${compilation.exitCode}):\n${compilation.stdout}\n${compilation.stderr}")
-            }
-
-            val execution = program.execute(environment, binary)
-            withClue("stderr of ${program.name}:\n${execution.stderr}") {
-                execution.stdout shouldBe program.expectedStdout
-                execution.exitCode shouldBe program.expectedExitCode
-            }
+            compileAndRun(program, environment!!, positionIndependentExecutable = null)
         }
     }
+
+    // finding source locations depends on where the executable is loaded
+    "stacktraces at a fixed address".config(enabled = environment?.supportsFixedAddressExecutables == true) {
+        compileAndRun(programs.single { it.name == "stacktraces" }, environment!!, positionIndependentExecutable = false)
+    }
 })
+
+private fun compileAndRun(program: EmergeProgram, environment: TestEnvironment, positionIndependentExecutable: Boolean?) {
+    withClue("${program.directory.resolve(EmergeProgram.EXPECTED_STDOUT_FILE)} is missing") {
+        program.directory.resolve(EmergeProgram.EXPECTED_STDOUT_FILE).exists() shouldBe true
+    }
+
+    val (compilation, binary) = program.compile(environment, positionIndependentExecutable)
+    if (compilation.exitCode != 0 || !binary.exists()) {
+        fail("${program.name} did not compile (exit code ${compilation.exitCode}):\n${compilation.stdout}\n${compilation.stderr}")
+    }
+
+    withClue("ELF file type of ${program.name}") {
+        // position independent is the default
+        elfFileType(binary) shouldBe if (positionIndependentExecutable == false) ELF_TYPE_EXECUTABLE else ELF_TYPE_SHARED_OBJECT
+    }
+
+    val execution = program.execute(environment, binary)
+    withClue("stderr of ${program.name}:\n${execution.stderr}") {
+        execution.stdout shouldBe program.expectedStdout
+        execution.exitCode shouldBe program.expectedExitCode
+    }
+}
+
+private const val ELF_TYPE_EXECUTABLE = 2
+/** also the type of position independent executables */
+private const val ELF_TYPE_SHARED_OBJECT = 3
+
+/** @return e_type from the ELF header, for little endian files */
+private fun elfFileType(binary: Path): Int {
+    val header = binary.inputStream().use { it.readNBytes(18) }
+    return header[16].toUByte().toInt() or (header[17].toUByte().toInt() shl 8)
+}
 
 /** name of the program to the test of the frontend that writes it */
 private val GENERATED_PROGRAMS = mapOf(

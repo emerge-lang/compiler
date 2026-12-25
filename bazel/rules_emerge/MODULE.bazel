@@ -3,29 +3,50 @@ module(
     version = "0.10.0",
 )
 
-# these two lines are syntactically sensitive: the .github/workflows/release.yaml workflows will update these two variables
-# with the correct reference to the release artifacts on all new releases
-_WINDOWS_DOWNLOAD_URL = "https://github.com/emerge-lang/compiler/releases/download/v0.10.0/emerge-toolchain-windows-x86_64-0.10.0.zip"
+# these four lines are syntactically sensitive: the .github/workflows/release.yaml workflows will update these four
+# variables with the correct reference to the release artifacts on all new releases, one pair per windows host
+# architecture. Until the first release that builds a windows aarch64 archive, the aarch64 URL points at an asset
+# that doesn't exist yet; a 404 is a clearer failure than silently handing out the x86_64 toolchain
+_WINDOWS_X86_64_DOWNLOAD_URL = "https://github.com/emerge-lang/compiler/releases/download/v0.10.0/emerge-toolchain-windows-x86_64-0.10.0.zip"
 
-_WINDOWS_SHA256 = "C4A088CB69BF7D151C1E923B0A4833E6B8D7352523A4E6A1D75E3E906939A870"
+_WINDOWS_X86_64_SHA256 = "C4A088CB69BF7D151C1E923B0A4833E6B8D7352523A4E6A1D75E3E906939A870"
+
+_WINDOWS_AARCH64_DOWNLOAD_URL = "https://github.com/emerge-lang/compiler/releases/download/v0.10.0/emerge-toolchain-windows-aarch64-0.10.0.zip"
+
+_WINDOWS_AARCH64_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
 
 bazel_dep(name = "platforms", version = "0.0.10")
 bazel_dep(name = "bazel_skylib", version = "1.7.1")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
-http_archive(
-    name = "toolchain-windows",
-    build_file_content = """
+# the toolchain archives have no BUILD file of their own; this hands every file in them to the toolchain rule,
+# which locates the archive root among them
+_TOOLCHAIN_ARCHIVE_BUILD_FILE_CONTENT = """
 filegroup(
     name = "all_files",
     srcs = glob(["**/*.*"]),
     visibility = ["//visibility:public"],
 )
-    """,
-    sha256 = _WINDOWS_SHA256,
-    url = _WINDOWS_DOWNLOAD_URL,
+"""
+
+http_archive(
+    name = "toolchain-windows-x86_64",
+    build_file_content = _TOOLCHAIN_ARCHIVE_BUILD_FILE_CONTENT,
+    sha256 = _WINDOWS_X86_64_SHA256,
+    url = _WINDOWS_X86_64_DOWNLOAD_URL,
 )
+
+http_archive(
+    name = "toolchain-windows-aarch64",
+    build_file_content = _TOOLCHAIN_ARCHIVE_BUILD_FILE_CONTENT,
+    sha256 = _WINDOWS_AARCH64_SHA256,
+    url = _WINDOWS_AARCH64_DOWNLOAD_URL,
+)
+
+android_ndk_location = use_repo_rule("//:android_ndk.bzl", "android_ndk_location")
+
+android_ndk_location(name = "android_ndk_location")
 
 register_toolchains(
     "//:all",

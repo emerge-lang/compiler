@@ -15,3 +15,28 @@ backends:
       Scrt1: local-resources/x86_64-pc-linux-gnu/Scrt1.o
       libcSO: local-resources/x86_64-pc-linux-gnu/libc.so
       libunwind: local-resources/x86_64-pc-linux-gnu/libunwind-x86_64.a
+      ldSO: local-resources/x86_64-pc-linux-gnu/ld.so
+# Uncomment to compile for 64-bit ARM as well. Every configured backend is read when the toolchain starts and
+# every path in it has to exist by then, so this needs the aarch64 crt objects, libc.so, ld.so and
+# libunwind-aarch64.a
+# to be in place first; see docs/toolchain-without-bazel.md.
+#  aarch64-unknown-linux-gnu:
+#    ffi-c-sources: llvm-backend/src/main/emerge-ffi-c
+#    libc-sources: llvm-backend/src/main/emerge-linux-libc
+#    platform-sources: llvm-backend/src/main/emerge-platform-linux
+#    llvm-installation-directory: ~
+#    static-libs:
+#      crtbeginS: local-resources/aarch64-unknown-linux-gnu/crtbeginS.o
+#      crtendS: local-resources/aarch64-unknown-linux-gnu/crtendS.o
+#      Scrt1: local-resources/aarch64-unknown-linux-gnu/Scrt1.o
+#      libcSO: local-resources/aarch64-unknown-linux-gnu/libc.so
+#      libunwind: local-resources/aarch64-unknown-linux-gnu/libunwind-aarch64.a
+#      ldSO: local-resources/aarch64-unknown-linux-gnu/ld.so
+  # needs the android NDK to be installed, but only to compile for this target
+  aarch64-linux-android:
+    ffi-c-sources: llvm-backend/src/main/emerge-ffi-c
+    libc-sources: llvm-backend/src/main/emerge-linux-libc
+    platform-sources: llvm-backend/src/main/emerge-platform-linux
+    llvm-installation-directory: ~
+    # defaults to the environment variable ANDROID_NDK_HOME
+    # ndk-directory: ~/Android/Sdk/ndk/28.2.13676358

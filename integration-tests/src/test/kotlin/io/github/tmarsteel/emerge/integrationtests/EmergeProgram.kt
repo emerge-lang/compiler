@@ -3,6 +3,7 @@ package io.github.tmarsteel.emerge.integrationtests
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.appendText
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
@@ -26,10 +27,12 @@ class EmergeProgram(val directory: Path) {
 
     /**
      * Runs the built toolchain the way a user does.
+     * @param positionIndependentExecutable the value for the option in the project config; `null` to leave it out
      * @return the result of the compiler, and where it put the binary
      */
-    fun compile(environment: TestEnvironment): Pair<ProcessResult, Path> {
-        val workDirectory = environment.workDirectory.resolve(name)
+    fun compile(environment: TestEnvironment, positionIndependentExecutable: Boolean? = null): Pair<ProcessResult, Path> {
+        val workDirectoryName = if (positionIndependentExecutable == null) name else "$name-pie-$positionIndependentExecutable"
+        val workDirectory = environment.workDirectory.resolve(workDirectoryName)
         val outputDirectory = workDirectory.resolve("out")
         outputDirectory.toFile().deleteRecursively()
         outputDirectory.createDirectories()
@@ -40,9 +43,12 @@ class EmergeProgram(val directory: Path) {
               - name: $name
                 sources: ${sourceDirectory.yamlString()}
             targets:
-              ${TestEnvironment.TARGET}:
+              ${environment.target}:
                 output-directory: ${outputDirectory.yamlString()}
         """.trimIndent())
+        if (positionIndependentExecutable != null) {
+            projectConfig.appendText("\n    position-independent-executable: $positionIndependentExecutable\n")
+        }
 
         val result = run(
             listOf(
@@ -52,7 +58,7 @@ class EmergeProgram(val directory: Path) {
                 "project",
                 "--project-config", projectConfig.toString(),
                 "compile",
-                "--target", TestEnvironment.TARGET,
+                "--target", environment.target,
             ),
             workDirectory,
             COMPILE_TIMEOUT_SECONDS,
@@ -62,6 +68,13 @@ class EmergeProgram(val directory: Path) {
     }
 
     fun execute(environment: TestEnvironment, binary: Path): ProcessResult {
+        for (command in environment.executor.preparationsFor(binary)) {
+            val result = run(command, binary.parent, RUN_TIMEOUT_SECONDS)
+            if (result.exitCode != 0) {
+                throw AssertionError("`${command.joinToString(" ")}` failed (exit code ${result.exitCode}):\n${result.stdout}\n${result.stderr}")
+            }
+        }
+
         return run(environment.executor.commandFor(binary), binary.parent, RUN_TIMEOUT_SECONDS)
     }
 
