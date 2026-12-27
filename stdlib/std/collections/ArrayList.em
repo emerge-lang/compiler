@@ -12,6 +12,14 @@ export class ArrayList<X : Any> : List<X> {
     private var storage: Array<X?> = Array.new::<X?>(20, null)
     private var _size: UWord = 0
 
+    // @return an empty list that can take [capacity] elements before it has to allocate again
+    export fn withCapacity<T : Any>(capacity: UWord) -> own ArrayList<T> {
+        list: own _ = ArrayList::<T>()
+        // enlarge() doubles the capacity, so it must not be 0
+        set list.storage = Array.new::<T?>(capacity.coerceAtLeast(1), null)
+        return list
+    }
+
     export override nothrow get fn size(self) -> UWord = self._size
 
     export override fn append(self: mut _, element: X) {

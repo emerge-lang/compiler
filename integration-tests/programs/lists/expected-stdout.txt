@@ -1,3 +1,4 @@
 tested ArrayList
 tested LinkedList
 tested removing from a full ArrayList
+tested collecting ranges
