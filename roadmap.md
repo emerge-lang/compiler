@@ -15,7 +15,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
          * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
-   19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`

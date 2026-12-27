@@ -67,6 +67,7 @@ class BoundInvocationExpression(
      * [receiverUsage] and [argumentUsages] where it sees fit
      */
     private val operandUsagesAppliedByCaller: Boolean = false,
+    private val preferredFunction: PreferredFunction? = null,
 ) : BoundExpression<InvocationExpression>, BoundExecutable<InvocationExpression> {
 
     private val seanHelper = SeanHelper()
@@ -77,6 +78,16 @@ class BoundInvocationExpression(
      */
     val functionToInvoke: BoundFunction? get() = chosenOverload?.candidate
     private var chosenOverload: OverloadCandidateEvaluation? = null
+
+    /** whether [functionToInvoke] has the name given by the [PreferredFunction]. Meaningful after [semanticAnalysisPhase2] */
+    var isPreferredFunctionChosen = false
+        private set
+
+    /**
+     * Whether the function declares to return an `own` value: nothing else refers to it, so changing it has no effect
+     * on anything else. What a function with a return type like `^m T` gives back is not fresh, even if `^m` turns out to be `own`.
+     */
+    val returnsFreshObject: Boolean get() = functionToInvoke?.returnType?.mutability == TypeMutability.OWN
 
     /** the type of the value returned by [functionToInvoke] */
     private val returnTypeOfInvokedFunction: BoundTypeReference? get() = chosenOverload?.returnType ?: chosenOverload?.candidate?.returnType
@@ -207,15 +218,23 @@ class BoundInvocationExpression(
             }
 
             val availableOverloads: AvailableOverloads? = if (receiverExpression == null || (receiverExpression.type != null && receiverExpression.type !is ErroneousType)) {
-                collectOverloadCandidates()
+                collectOverloadCandidates(functionNameToken.value)
             } else {
                 // receiver is present but type is not known -> cannot determine overload
                 null
             }
 
+            val preferredOverloads: AvailableOverloads? = preferredFunction
+                ?.takeIf { availableOverloads != null && it.isApplicable() }
+                ?.let { collectOverloadCandidates(it.name) }
+            val preferredOperators = preferredOverloads?.candidates
+                ?.flatMap { it.overloads }
+                ?.filter { it.attributes.isDeclaredOperator }
+                ?: emptyList()
+
             typeArguments?.forEach { it.validate(TypeUseSite.Irrelevant(it.astNode.span, null), diagnosis) }
             if (setsExpectedTypesOfArguments && availableOverloads != null) {
-                argumentsSemanticAnalysisPhase2(availableOverloads, diagnosis)
+                argumentsSemanticAnalysisPhase2(availableOverloads, preferredOperators, diagnosis)
             } else {
                 valueArguments.forEach { it.semanticAnalysisPhase2(diagnosis) }
             }
@@ -224,7 +243,16 @@ class BoundInvocationExpression(
                 return@phase2
             }
 
-            chosenOverload = selectOverload(availableOverloads, diagnosis) ?: return@phase2
+            chosenOverload = selectPreferredOverload(preferredOperators, diagnosis)
+            if (chosenOverload != null) {
+                isPreferredFunctionChosen = true
+            } else if (availableOverloads.candidates.isEmpty() && !preferredOverloads?.candidates.isNullOrEmpty()) {
+                // it doesn't fit, but the user can only have meant that one
+                chosenOverload = selectOverload(preferredOverloads, diagnosis) ?: return@phase2
+                isPreferredFunctionChosen = true
+            } else {
+                chosenOverload = selectOverload(availableOverloads, diagnosis) ?: return@phase2
+            }
 
             (chosenOverload!!.candidate as? BoundClassConstructor)
                 ?.takeIf { it.classDef.isUnique && !declaration.span.generated }
@@ -288,21 +316,29 @@ class BoundInvocationExpression(
      * Numeric literals go last: they take any numeric type, so they adapt to what the others are. The order doesn't
      * matter for anything else, as they have no side effects.
      */
-    private fun argumentsSemanticAnalysisPhase2(availableOverloads: AvailableOverloads, diagnosis: Diagnosis) {
+    private fun argumentsSemanticAnalysisPhase2(availableOverloads: AvailableOverloads, preferredOverloads: List<BoundFunction>, diagnosis: Diagnosis) {
         val overloads = availableOverloads.candidates.flatMap { it.overloads }
         val (numericLiterals, otherArguments) = valueArguments.withIndex().partition { (_, argument) -> isNumericLiteral(argument) }
         val analysedArguments = HashSet<Int>()
 
         for ((index, argument) in otherArguments) {
-            overloads.singleOrNull()
-                ?.let { getExpectedTypeOfArgument(it, index, analysedArguments, onlyIfCertain = true) }
+            // which of the functions gets invoked depends on the argument, so they have to agree on what to expect
+            listOf(preferredOverloads, overloads)
+                .filter { it.isNotEmpty() }
+                .map { options -> options.singleOrNull()?.let { getExpectedTypeOfArgument(it, index, analysedArguments, onlyIfCertain = true) } }
+                .distinct()
+                .singleOrNull()
                 ?.let { argument.setExpectedEvaluationResultType(it, diagnosis) }
             argument.semanticAnalysisPhase2(diagnosis)
             analysedArguments.add(index)
         }
 
         for ((index, argument) in numericLiterals) {
-            getExpectedTypeOfNumericLiteral(overloads, index, analysedArguments)
+            val typeForPreferred = preferredOverloads
+                .takeUnless { it.isEmpty() }
+                ?.let { getExpectedTypeOfNumericLiteral(it, index, analysedArguments) }
+                ?.takeIf { it is RootResolvedTypeReference && it.baseType.isCoreNumericType }
+            (typeForPreferred ?: getExpectedTypeOfNumericLiteral(overloads, index, analysedArguments))
                 ?.let { argument.setExpectedEvaluationResultType(it, diagnosis) }
             argument.semanticAnalysisPhase2(diagnosis)
         }
@@ -538,11 +574,11 @@ class BoundInvocationExpression(
     /** with [operandUsagesAppliedByCaller]: the usages of the [valueArguments] by the chosen function, after phase 2 */
     val argumentUsages: List<ValueUsage?> get() = valueArguments.map(operandUsages::get)
 
-    private fun collectOverloadCandidates(): AvailableOverloads {
+    private fun collectOverloadCandidates(functionName: String): AvailableOverloads {
         assert((receiverExpression == null) xor (receiverExpression?.type != null))
 
         val candidateConstructors: Collection<BoundOverloadSet<*>>? = if (receiverExpression != null) null else {
-            context.resolveBaseType(functionNameToken.value)
+            context.resolveBaseType(functionName)
                 .distinct()
                 .filterNot { it.isAtom }
                 .mapNotNull { it.constructor }
@@ -550,8 +586,8 @@ class BoundInvocationExpression(
                 .toList()
                 .takeUnless { it.isEmpty() }
         }
-        val candidateTopLevelFunctions = context.getToplevelFunctionOverloadSetsBySimpleName(functionNameToken.value).distinct()
-        val candidateMemberFunctions = receiverTypeForDispatch?.findMemberFunction(functionNameToken.value) ?: emptySet()
+        val candidateTopLevelFunctions = context.getToplevelFunctionOverloadSetsBySimpleName(functionName).distinct()
+        val candidateMemberFunctions = receiverTypeForDispatch?.findMemberFunction(functionName) ?: emptySet()
 
         val allCandidates = (candidateConstructors ?: emptySet()) + candidateTopLevelFunctions + candidateMemberFunctions
 
@@ -560,6 +596,40 @@ class BoundInvocationExpression(
             candidateConstructors != null,
             candidateTopLevelFunctions.isNotEmpty(),
         )
+    }
+
+    /**
+     * Selects one of [candidates] if it takes the arguments. The mutability and nullability of the receiver don't
+     * matter for that; if these are the problem, that gets reported.
+     * @return `null` if none of the [candidates] takes the arguments
+     */
+    private fun selectPreferredOverload(candidates: List<BoundFunction>, diagnosis: Diagnosis): OverloadCandidateEvaluation? {
+        val receiver = receiverExceptReferringType ?: return null
+        if (candidates.isEmpty() || valueArguments.any { it.type == null }) {
+            return null
+        }
+
+        val idealReceiverType = receiverTypeForDispatch!!
+            .withMutability(TypeMutability.OWN)
+            .withCombinedNullability(TypeReference.Nullability.NOT_NULLABLE)
+        val fittingCandidates = candidates.asSequence()
+            .evaluateInvocationCandidates(receiver, idealReceiverType)
+            .filter { it.isLegalCandidate }
+            .map { it.candidate }
+            .distinct()
+            .toList()
+        if (fittingCandidates.isEmpty()) {
+            return null
+        }
+
+        val evaluations = fittingCandidates.asSequence().evaluateInvocationCandidates(receiver).toSet()
+        val legalMatches = evaluations.filter { it.isLegalCandidate }
+        if (legalMatches.size > 1 || (legalMatches.isEmpty() && evaluations.size > 1)) {
+            return disambiguate(legalMatches.ifEmpty { evaluations.toList() }, evaluations, diagnosis)
+        }
+
+        return legalMatches.singleOrNull()
+            ?: evaluations.single().also { it.unification.diagnostics.forEach(diagnosis::add) }
     }
 
     /**
@@ -655,25 +725,32 @@ class BoundInvocationExpression(
                 }
             }
             1 -> return legalMatches.single()
-            else -> {
-                if (legalMatches.all { it.candidate is InheritedBoundMemberFunction }) {
-                    legalMatches
-                        .map { it.candidate as InheritedBoundMemberFunction }
-                        .let(InheritedBoundMemberFunction::closestCommonOverriddenFunction)
-                        ?.let { commonOverriddenFn ->
-                            sequenceOf(commonOverriddenFn).evaluateInvocationCandidates(receiverExceptReferringType).firstOrNull()
-                        }
-                        ?.let { return it }
-                }
-                diagnosis.ambiguousInvocation(
-                    this,
-                    evaluations
-                        .filter { it.inapplicableReason == null }
-                        .map { it.candidate }
-                )
-                return legalMatches.firstOrNull()
-            }
+            else -> return disambiguate(legalMatches, evaluations, diagnosis)
         }
+    }
+
+    /** @param matches at least two of [evaluations], all of which could be invoked */
+    private fun disambiguate(
+        matches: List<OverloadCandidateEvaluation>,
+        evaluations: Collection<OverloadCandidateEvaluation>,
+        diagnosis: Diagnosis,
+    ): OverloadCandidateEvaluation? {
+        if (matches.all { it.candidate is InheritedBoundMemberFunction }) {
+            matches
+                .map { it.candidate as InheritedBoundMemberFunction }
+                .let(InheritedBoundMemberFunction::closestCommonOverriddenFunction)
+                ?.let { commonOverriddenFn ->
+                    sequenceOf(commonOverriddenFn).evaluateInvocationCandidates(receiverExceptReferringType).firstOrNull()
+                }
+                ?.let { return it }
+        }
+        diagnosis.ambiguousInvocation(
+            this,
+            evaluations
+                .filter { it.inapplicableReason == null }
+                .map { it.candidate }
+        )
+        return matches.firstOrNull()
     }
 
     private fun Iterable<BoundOverloadSet<*>>.evaluateInvocationCandidates(receiver: BoundExpression<*>?): Sequence<OverloadCandidateEvaluation> {
@@ -684,9 +761,9 @@ class BoundInvocationExpression(
 
     private fun Sequence<BoundFunction>.evaluateInvocationCandidates(
         receiver: BoundExpression<*>?,
+        receiverType: BoundTypeReference? = if (receiver == null) null else receiverTypeForDispatch,
     ): Sequence<OverloadCandidateEvaluation> {
         check((receiver != null) xor (receiver?.type == null))
-        val receiverType = if (receiver == null) null else receiverTypeForDispatch
         val argumentsIncludingReceiver = listOfNotNull(receiver) + valueArguments
         val argumentTypesIncludingReceiver = listOfNotNull(receiverType) + valueArguments.map { it.type!! }
 
@@ -1002,6 +1079,16 @@ class BoundInvocationExpression(
         val receiverIsNull: IrTemporaryValueReference,
         /** the invocation itself, given that [receiverIsNull] is false */
         val invocation: IrImplicitEvaluationExpression,
+    )
+
+    /**
+     * The name of an alternative to [functionNameToken], for operators. If a function with this name and the `operator`
+     * modifier takes the arguments, it is invoked, whether or not one with the regular name would do so, too.
+     */
+    class PreferredFunction(
+        val name: String,
+        /** invoked after phase 2 of the receiver; if it returns false, only the regular name is considered */
+        val isApplicable: () -> Boolean,
     )
 
     class NullSafeAccess(

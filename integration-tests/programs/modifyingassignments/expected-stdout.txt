@@ -1,0 +1,65 @@
+-- variables
+21
+23
+abab
+10 14
+-- in place
+addToSelf
+top-level multiplySelfBy
+15
+plus String
+1 101
+-- members
+eval holder
+eval operand
+name
+eval holder
+eval operand
+addToSelf
+3
+eval holder
+get
+eval operand
+set
+7
+plus
+set fresh
+8
+3 6
+-- elements
+eval array
+eval index
+eval operand
+11 4 5
+22 8 10
+eval index
+abc bc
+eval index
+addToSelf
+7
+eval key
+getAtIndex 4
+setAtIndex 4
+4 vw
+getAtIndex 2
+setAtIndex 2
+eval start
+eval end
+17
+-- null-safe, null
+eval holder
+null
+-1
+-1
+-- null-safe, not null
+eval holder
+eval operand
+eval operand
+addToSelf
+get
+eval operand
+set
+named
+8
+5
+

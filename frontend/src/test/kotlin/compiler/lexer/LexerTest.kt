@@ -430,6 +430,27 @@ class LexerTest : FreeSpec() {init {
         (result[5] as OperatorToken).operator shouldBe Operator.SBRACE_CLOSE
     }
 
+    "modifying assignment operators" {
+        val expected = listOf(
+            "+=" to Operator.PLUS_ASSIGNMENT,
+            "-=" to Operator.MINUS_ASSIGNMENT,
+            "*=" to Operator.TIMES_ASSIGNMENT,
+            "/=" to Operator.DIVIDE_ASSIGNMENT,
+            "&=" to Operator.AMPERSAND_ASSIGNMENT,
+            "|=" to Operator.PIPE_ASSIGNMENT,
+        )
+        for ((text, operator) in expected) {
+            val result = lexCode("a${text}-1", false)
+            (result[1] as OperatorToken).operator shouldBe operator
+            (result[2] as OperatorToken).operator shouldBe Operator.MINUS
+        }
+    }
+
+    "a comment can start with an equals sign" {
+        val result = lexCode("a //= 1", false)
+        result.none { it is OperatorToken && it.operator == Operator.DIVIDE_ASSIGNMENT } shouldBe true
+    }
+
     "minus is never part of a numeric literal" - {
         "binary" {
             val result = lexCode("a-1", false)
