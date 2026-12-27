@@ -89,7 +89,7 @@ class BoundIntegerLiteral(
     context: ExecutionScopedCTContext,
     declaration: NumericLiteralExpression,
     /** the value of the literal */
-    private val integer: BigInteger,
+    val integer: BigInteger,
     /** the number base that the source program used to represent the value in [integer] */
     private val baseInSource: UInt,
     diagnostics: Collection<Diagnostic>

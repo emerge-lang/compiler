@@ -36,11 +36,14 @@ escapes [2..<6] equals aä€😀: true
 escapes size: 7, bytes: 13
 escapes last byte: 0
 ascii[0], ascii[2]: 97, 35
+ascii[$ - 1] is #: true
+ascii[0] is #: false
 mixed[0]: 97
 mixed[1]: 228
 mixed[2]: 8364
 mixed[3]: 128512
 mixed[4]: 98
+literal: 128512
 fromCodepoint: [😀]
 fromCodepoints: [aä€😀]
 fromCodepoints of none: []
@@ -72,9 +75,7 @@ lines: []
 lines: [a]
 lines: [a] [b]
 lines: [ä] [] [] [€]
-lines: [a
-b
-]
+lines: [ab]
 replace: [a€b€€c]
 replace with nothing: [äb]
 replace what isn't there: [abc]

@@ -87,13 +87,20 @@ fn describeAll(parts: Iterable<String>) -> String {
     return descriptions.join(" ")
 }
 
+HASH = "#"[0]
+
+nothrow fn isHash(codepoint: U32) -> Bool = codepoint == HASH or codepoint == "#"[0]
+
 fn codepointAccess(borrow stdout: mut PrintStream) {
     ascii = "ab#"
     mixed = "aä€😀b"
     stdout.println("ascii[0], ascii[2]: " + ascii[0].toString() + ", " + ascii[2].toString())
+    stdout.println("ascii[$ - 1] is #: " + isHash(ascii[$ - 1]).toString())
+    stdout.println("ascii[0] is #: " + isHash(ascii[0]).toString())
     foreach index in 0..<mixed.size {
         stdout.println("mixed[" + index.toString() + "]: " + mixed[index].toString())
     }
+    stdout.println("literal: " + "ä😀"[1].toString())
 }
 
 fn fromCodepoints(borrow stdout: mut PrintStream) {
