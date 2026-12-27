@@ -58,9 +58,9 @@ export class ArrayList<X : Any> : List<X> {
 
         value = self.storage[index]!!
 
-        Array.copy(self.storage, index + 1, self.storage, index, self.size - index - 1)
-        set self.storage[self.size] = null
-        set self._size = self.size - 1
+        Array.copy(self.storage, index + 1, self.storage, index, self._size - index - 1)
+        set self._size = self._size - 1
+        set self.storage[self._size] = null
 
         return value
     }

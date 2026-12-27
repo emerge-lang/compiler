@@ -13,6 +13,9 @@ fn main(world: mut World) {
 
     testListImpl(LinkedList::<S32>())
     stdout.println("tested LinkedList")
+
+    testRemoveFromFullArrayList()
+    stdout.println("tested removing from a full ArrayList")
 }
 
 fn testListImpl(l: own List<S32>) {
@@ -58,4 +61,14 @@ fn assertEquals(value: S32, expected: S32) {
     if value != expected {
         panic("Expected " + expected.toString() + " but got " + value.toString())
     }
+}
+
+fn testRemoveFromFullArrayList() {
+    l: mut _ = ArrayList::<S32>()
+    foreach n in (0 as S32)..<20 {
+        l.append(n)
+    }
+    assertEquals(l.removeAtIndex(19), 19)
+    assertEquals(l.removeAtIndex(0), 0)
+    assertEquals(l[17], 18)
 }
