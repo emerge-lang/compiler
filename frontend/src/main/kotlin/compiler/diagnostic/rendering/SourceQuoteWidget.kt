@@ -50,7 +50,10 @@ class SourceQuoteWidget(
         val quoteCanvas = canvas.createViewAppendingToBlankLine()
         renderQuoteAndInlineHints(quoteCanvas)
         quoteCanvas.addColumnToLeftOfAllCurrentLines(TextAlignment.LINE_END) { line ->
-            val lnText = line.markers.findInstanceOf<LogicalLineNumberMarker>()?.number?.toString() ?: ""
+            val lnText = when {
+                OmittedLinesMarker in line.markers -> "..."
+                else -> line.markers.findInstanceOf<LogicalLineNumberMarker>()?.number?.toString() ?: ""
+            }
             TextSpan("$lnText | ", canvas.theme.lineNumbers)
         }
 
@@ -58,7 +61,15 @@ class SourceQuoteWidget(
     }
 
     private fun renderQuoteAndInlineHints(canvas: MonospaceCanvas) {
+        var previousLineNumber: UInt? = null
         for (lineNumber in lineNumbersToOutput) {
+            if (previousLineNumber != null && lineNumber > previousLineNumber + 1u) {
+                canvas.assureOnBlankLine()
+                canvas.addMarkerToCurrentLine(OmittedLinesMarker)
+                canvas.appendLineBreak()
+            }
+            previousLineNumber = lineNumber
+
             val lineText = lines[lineNumber.toInt() - 1]
             val hints = singleLineHints[lineNumber]
             val hintAbove: SourceHint?
@@ -194,6 +205,9 @@ private class LineNumberSet(val nTotalLines: UInt, val ns: MutableSet<UInt> = mu
 }
 
 private data class LogicalLineNumberMarker(val number: UInt)
+
+/** on the line between two sections of the file that aren't adjacent */
+private data object OmittedLinesMarker
 
 private inline fun <reified T : Any> Iterable<Any>.findInstanceOf(): T? {
     for (e in this) {

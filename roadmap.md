@@ -14,8 +14,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
    30. when an if expression is on a single line (e.g. `if a 3 else 4`), the condition should be paranthesized. The compiler should emit a NOTICE
        diagnostic when it isn't, poining out that parentheses would improve readability.
-   31. a diagnostic that quotes two sections of the same file should contain spacing between the sections; e.g. lines 14-16 and then 61-64 shouldn't
-       be right atop each other as if it were 14-20
    32. allow semicolons as an alternative to semantic newlines. So you can write `fn x() { a(); b(); }` as well as `class X { a = 0; b = 2; }`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
