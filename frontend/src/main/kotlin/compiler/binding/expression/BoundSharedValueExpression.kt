@@ -8,6 +8,7 @@ import compiler.ast.type.TypeReference
 import compiler.binding.IrCodeChunkImpl
 import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
+import compiler.binding.context.HeldTemporaries
 import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
@@ -32,11 +33,15 @@ class BoundSharedValueExpression(
      * If true, the references may be evaluated after the code using this expression is done with it. The value is then
      * held by the statement that this expression is a part of, which has to
      * * call [applyUsages] at the end of its phase 2
+     * * set [statementTemporaries] before generating code
      * * execute [releaseCode] at its end
      */
     private val isHeldByStatement: Boolean = false,
 ) : BoundExpression<Expression> by value {
     private var irTemporary: IrCreateTemporaryValue? = null
+
+    /** for [isHeldByStatement]: from its evaluation on, the value is one of the temporaries that the statement holds */
+    lateinit var statementTemporaries: HeldTemporaries
 
     private val usages = ArrayList<ValueUsage>()
 
@@ -91,6 +96,9 @@ class BoundSharedValueExpression(
     override fun toBackendIrExpression(): IrImplicitEvaluationExpression {
         val temporary = IrCreateTemporaryValueImpl(value.toBackendIrExpression())
         irTemporary = temporary
+        if (isHeldByStatement) {
+            statementTemporaries.hold(declaration.span, releaseCode)
+        }
         val holdCode = IrCreateStrongReferenceStatementImpl(temporary)
             .takeIf { isHeldByStatement && !value.isEvaluationResultAnchored && !value.isEvaluationResultReferenceCounted }
         return IrImplicitEvaluationExpressionImpl(IrCodeChunkImpl(listOfNotNull(temporary, holdCode)), IrTemporaryValueReferenceImpl(temporary))

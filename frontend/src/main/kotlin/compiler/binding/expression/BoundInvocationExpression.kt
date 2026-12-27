@@ -52,7 +52,7 @@ class BoundInvocationExpression(
     /** the context after all [valueArguments] have been evaluated */
     override val context: ExecutionScopedCTContext,
     /** the context before any of the [valueArguments] is evaluated */
-    contextBeforeInvocation: ExecutionScopedCTContext,
+    private val contextBeforeInvocation: ExecutionScopedCTContext,
     override val declaration: InvocationExpression,
     /** The receiver expression; is null if not specified in the source */
     val receiverExpression: BoundExpression<*>?,
@@ -1033,7 +1033,7 @@ class BoundInvocationExpression(
         return buildGenericInvocationLikeIrWithPreparedArguments(
             context,
             declaration.span,
-            preparedReceiver + valueArguments.map { it.prepareAsArgument() },
+            preparedReceiver + valueArguments.prepareAsArguments(contextBeforeInvocation, preparedReceiver),
             ::buildBackendIrInvocation,
             buildResultCleanup = { resultTemporary ->
                 val unreachable = when {
@@ -1063,6 +1063,7 @@ class BoundInvocationExpression(
             // known not to be null at this point
             reference = IrTemporaryValueReferenceImpl(receiver.reference.declaration, receiverTypeForDispatch!!.toBackendIr()),
             cleanupCode = receiver.cleanupCode,
+            span = receiver.span,
         )
 
         return NullSafeInvocationIr(
@@ -1195,6 +1196,7 @@ internal class PreparedInvocationArgument(
     val reference: IrTemporaryValueReference,
     /** to be executed after the invocation has returned */
     val cleanupCode: List<IrExecutable>,
+    val span: Span,
 )
 
 internal fun BoundExpression<*>.prepareAsArgument(): PreparedInvocationArgument {
@@ -1211,7 +1213,22 @@ internal fun BoundExpression<*>.prepareAsArgument(): PreparedInvocationArgument 
         cleanupCode.add(IrDropStrongReferenceStatementImpl(temporary))
     } // else: if anchored we don't need to refcount the temporary
 
-    return PreparedInvocationArgument(prepareCode, IrTemporaryValueReferenceImpl(temporary), cleanupCode)
+    return PreparedInvocationArgument(prepareCode, IrTemporaryValueReferenceImpl(temporary), cleanupCode, declaration.span)
+}
+
+/**
+ * [prepareAsArgument] for all the arguments. If evaluating one of them leaves the invocation, those before it are cleaned up.
+ * @param context the one that the first argument was bound to, or that it derives from
+ * @param preparedBefore the arguments that are evaluated before these
+ */
+private fun List<BoundExpression<*>>.prepareAsArguments(
+    context: ExecutionScopedCTContext,
+    preparedBefore: List<PreparedInvocationArgument> = emptyList(),
+): List<PreparedInvocationArgument> = context.holdingTemporaries { temporaries ->
+    preparedBefore.forEach { temporaries.hold(it.span, it.cleanupCode) }
+    map { argument ->
+        argument.prepareAsArgument().also { temporaries.hold(it.span, it.cleanupCode) }
+    }
 }
 
 /**
@@ -1272,7 +1289,7 @@ internal fun buildGenericInvocationLikeIr(
     return buildGenericInvocationLikeIrWithPreparedArguments(
         context,
         invocationLocation,
-        boundArgumentExprs.map { it.prepareAsArgument() },
+        boundArgumentExprs.prepareAsArguments(context),
         buildActualCall,
         buildResultCleanup,
         assumeNothrow,

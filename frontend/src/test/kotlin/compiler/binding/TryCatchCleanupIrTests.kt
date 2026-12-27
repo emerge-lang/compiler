@@ -7,6 +7,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
 import io.github.tmarsteel.emerge.backend.api.ir.IrDropStrongReferenceStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
+import io.github.tmarsteel.emerge.backend.api.ir.IrImplicitEvaluationExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrInvocationExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrModule
 import io.github.tmarsteel.emerge.backend.api.ir.IrThrowStatement
@@ -83,6 +84,22 @@ class TryCatchCleanupIrTests : FreeSpec({
             b = Thing()
             throw pick()
         }
+        
+        nothrow fn make() -> own Thing = Thing()
+        fn mayThrowThing() -> own Thing = Thing()
+        fn combine(a: Thing, b: Thing) {}
+        fn argumentInTry(a: Thing) {
+            try {
+                combine(make(), mayThrowThing())
+            } catch e {}
+        }
+        fn tryInArgument(a: Thing) {
+            combine(make(), try {
+                mayThrowThing()
+            } catch e {
+                make()
+            })
+        }
     """.trimIndent()).moduleBackendIrAssumingNoErrors()
 
     fun exitsOf(functionName: String): List<ExceptionalExit> {
@@ -152,6 +169,22 @@ class TryCatchCleanupIrTests : FreeSpec({
         }
     }
 
+    "an argument that is evaluated already is released when the next one throws" {
+        val exits = exitsOf("argumentInTry")
+        exits.filter { !it.leavesFunction }.shouldNotBeEmpty()
+        exits.filter { it.passesByCatch }.shouldNotBeEmpty()
+        exits.forEach { it.droppedVariables shouldContain "make()" }
+    }
+
+    "an argument that is evaluated already is kept by a try in the next argument, except when an Error passes by" {
+        val exits = exitsOf("tryInArgument")
+        val toCatch = exits.filter { !it.leavesFunction }
+        toCatch.shouldNotBeEmpty()
+        toCatch.forEach { it.droppedVariables shouldNotContain "make()" }
+        exits.filter { it.passesByCatch }.shouldNotBeEmpty()
+        exits.filter { it.leavesFunction }.forEach { it.droppedVariables shouldContain "make()" }
+    }
+
     "without a try, a throw releases everything" {
         val viaThrow = exitsOf("noTry").filter { it.viaThrowStatement }
         viaThrow.shouldNotBeEmpty()
@@ -161,7 +194,10 @@ class TryCatchCleanupIrTests : FreeSpec({
 })
 
 private class ExceptionalExit(
-    /** the variables whose references were dropped on the way here, as far as that is certain */
+    /**
+     * the variables whose references were dropped on the way here, as far as that is certain; and `f()` if that is so for
+     * a result of the function `f`
+     */
     val droppedVariables: Set<String>,
     /** whether this is in the fallible code of a try */
     val inTry: Boolean,
@@ -185,7 +221,15 @@ private fun collectExceptionalExits(node: Any, dropped: MutableSet<String>, tryD
             return
         }
         is IrDropStrongReferenceStatement -> {
-            (node.reference.declaration.value as? IrVariableAccessExpression)?.let { dropped.add(it.variable.name) }
+            var value = node.reference.declaration.value
+            while (value is IrImplicitEvaluationExpression) {
+                value = value.implicitValue.declaration.value
+            }
+            when (value) {
+                is IrVariableAccessExpression -> dropped.add(value.variable.name)
+                is IrInvocationExpression -> dropped.add(value.function.canonicalName.simpleName + "()")
+                else -> {}
+            }
             return
         }
         is IrThrowStatement -> {

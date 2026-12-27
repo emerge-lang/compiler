@@ -13,6 +13,7 @@ import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.context.SingleBranchJoinExecutionScopedCTContext
+import compiler.binding.context.holdingTemporaries
 import compiler.binding.context.effect.PartialObjectInitialization
 import compiler.binding.context.effect.VariableInitialization
 import compiler.binding.context.effect.VariableTypeRefinement
@@ -31,7 +32,7 @@ import compiler.lexer.KeywordToken
 import io.github.tmarsteel.emerge.backend.api.ir.*
 
 class BoundObjectMemberAssignmentStatement(
-    contextBeforeTargetObject: ExecutionScopedCTContext,
+    private val contextBeforeTargetObject: ExecutionScopedCTContext,
     context: ExecutionScopedCTContext,
     declaration: AssignmentStatement<MemberAccessExpression>,
     val targetObjectExpression: BoundExpression<*>,
@@ -351,7 +352,12 @@ class BoundObjectMemberAssignmentStatement(
         val baseTemporaryRefIncrement = IrCreateStrongReferenceStatementImpl(baseTemporary)
             .takeUnless { targetObjectExpression.isEvaluationResultReferenceCounted }
             .takeUnless { targetObjectExpression.isEvaluationResultAnchored }
-        val toAssignTemporary = IrCreateTemporaryValueImpl(toAssignExpression.toBackendIrExpression())
+        val baseRelease = IrDropStrongReferenceStatementImpl(baseTemporary)
+            .takeUnless { targetObjectExpression.isEvaluationResultAnchored }
+        val toAssignTemporary = contextBeforeTargetObject.holdingTemporaries { temporaries ->
+            temporaries.hold(targetObjectExpression.declaration.span, listOfNotNull(baseRelease))
+            IrCreateTemporaryValueImpl(toAssignExpression.toBackendIrExpression())
+        }
         val toAssignRefIncrement = IrCreateStrongReferenceStatementImpl(toAssignTemporary)
             .takeUnless { toAssignExpression.isEvaluationResultReferenceCounted }
 
@@ -385,8 +391,7 @@ class BoundObjectMemberAssignmentStatement(
             baseTemporaryRefIncrement,
             assignIfBaseNotNull,
             // the type of the base temporary is nullable, so this is null-safe
-            IrDropStrongReferenceStatementImpl(baseTemporary)
-                .takeUnless { targetObjectExpression.isEvaluationResultAnchored },
+            baseRelease,
         ))
     }
 }

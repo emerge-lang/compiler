@@ -7,6 +7,7 @@ import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.context.SingleBranchJoinExecutionScopedCTContext
 import compiler.binding.context.effect.VariableTypeRefinement
+import compiler.binding.context.holdingTemporaries
 import compiler.binding.expression.BoundExpression
 import compiler.binding.expression.BoundInvocationExpression
 import compiler.binding.expression.BoundSharedValueExpression
@@ -142,7 +143,10 @@ class BoundModifyingAssignmentStatement(
         executedStatement.visitWritesBeyond(boundary, visitor)
     }
 
-    override fun toBackendIrStatement(): IrExecutable {
+    override fun toBackendIrStatement(): IrExecutable = context.holdingTemporaries { temporaries ->
+        holder?.statementTemporaries = temporaries
+        sharedIndices.forEach { it.statementTemporaries = temporaries }
+
         val code = ArrayList<IrExecutable>()
         holder?.let { code.add(it.toBackendIrStatement()) }
 
@@ -160,7 +164,7 @@ class BoundModifyingAssignmentStatement(
         }
 
         holder?.let { code.addAll(it.releaseCode) }
-        return IrCodeChunkImpl(code)
+        IrCodeChunkImpl(code)
     }
 
     private fun buildModificationIr(): IrExecutable {

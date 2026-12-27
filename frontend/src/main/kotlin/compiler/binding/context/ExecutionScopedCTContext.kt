@@ -153,6 +153,17 @@ interface ExecutionScopedCTContext : CTContext {
     fun addDeferredCode(code: DeferrableExecutable)
 
     /**
+     * Only during IR generation: until [removeTemporaryDeferredCode] is called, [code] is part of the deferred code of
+     * this context, added after all other. See [holdingTemporaries].
+     */
+    fun addTemporaryDeferredCode(code: DeferrableExecutable)
+
+    /**
+     * @param code has been given to [addTemporaryDeferredCode], and not been removed yet
+     */
+    fun removeTemporaryDeferredCode(code: DeferrableExecutable)
+
+    /**
      * The IR object resembling this scope; throws an exception unless [isScopeBoundary].
      * This object is included into IR by [compiler.binding.BoundCodeChunk].
      */
@@ -301,6 +312,19 @@ open class MutableExecutionScopedCTContext protected constructor(
             localDeferredCode = ArrayList()
         }
         localDeferredCode!!.add(code)
+    }
+
+    // not addDeferredCode: the context of a file doesn't support that, but there are temporaries in global initializers, too
+    override fun addTemporaryDeferredCode(code: DeferrableExecutable) {
+        val deferredCode = localDeferredCode ?: ArrayList<DeferrableExecutable>().also { localDeferredCode = it }
+        deferredCode.add(code)
+    }
+
+    override fun removeTemporaryDeferredCode(code: DeferrableExecutable) {
+        // mostly the last one, but not always: a statement can start to hold a temporary while an invocation in it holds its arguments
+        val index = localDeferredCode?.indexOfLast { it === code } ?: -1
+        check(index >= 0) { "this code is not deferred in this context" }
+        localDeferredCode!!.removeAt(index)
     }
 
     private fun getDeferredCodeUpToIncluding(boundary: CTContext): Sequence<DeferrableExecutable> {

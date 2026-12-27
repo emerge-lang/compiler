@@ -149,6 +149,14 @@ class SourceFileRootContext(
                 throw InternalCompilerError("Should be implemented on the level of ${SourceFileRootContext::class.qualifiedName}")
             }
 
+            override fun addTemporaryDeferredCode(code: DeferrableExecutable) {
+                throw InternalCompilerError("Should be implemented on the level of ${SourceFileRootContext::class.qualifiedName}")
+            }
+
+            override fun removeTemporaryDeferredCode(code: DeferrableExecutable) {
+                throw InternalCompilerError("Should be implemented on the level of ${SourceFileRootContext::class.qualifiedName}")
+            }
+
             override fun getRepetitionBehaviorRelativeTo(indirectParent: CTContext) = ExecutionScopedCTContext.Repetition.EXACTLY_ONCE
 
             override val innermostLoopContext = null
