@@ -35,3 +35,49 @@ escapes [0..<2]: ["\]
 escapes [2..<6] equals aä€😀: true
 escapes size: 7, bytes: 13
 escapes last byte: 0
+ascii[0], ascii[2]: 97, 35
+mixed[0]: 97
+mixed[1]: 228
+mixed[2]: 8364
+mixed[3]: 128512
+mixed[4]: 98
+fromCodepoint: [😀]
+fromCodepoints: [aä€😀]
+fromCodepoints of none: []
+fromCodepoints of a String: [aä€😀]
+InvalidCodepointException: Codepoint 55296 is a UTF-16 surrogate
+InvalidCodepointException: Codepoint 57343 is a UTF-16 surrogate
+InvalidCodepointException: Codepoint 1114112 is beyond the unicode range
+trimmed: [] start: 0 end: 0
+trimmed: [] start: 0 end: 0
+trimmed: [] start: 0 end: 0
+trimmed: [a] start: 1 end: 1
+trimmed: [ä b] start: 4 end: 4
+trimmed: [€ 😀] start: 5 end: 5
+trimmed: [​a] start: 2 end: 2
+whitespace codepoints: 25
+split  at ,: []
+split , at ,: [] []
+split a at ,: [a]
+split a,b at ,: [a] [b]
+split ,a,,b, at ,: [] [a] [] [b] []
+split ä,€😀,b at ,: [ä] [€😀] [b]
+split at €😀: [a€] [b] []
+split aaa at aa: [] [a]
+iterating a range leaves it as it is: [b] [b]
+at the end: 
+collected: 2, y=2
+lines: 
+lines: []
+lines: [a]
+lines: [a] [b]
+lines: [ä] [] [] [€]
+lines: [a
+b
+]
+replace: [a€b€€c]
+replace with nothing: [äb]
+replace what isn't there: [abc]
+replace aa in aaa: [ba]
+join: [a, , ä]
+join none: []

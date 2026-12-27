@@ -2,8 +2,11 @@ package emerge.core
 
 import emerge.core.safemath.{plusModulo, minusModulo}
 import emerge.platform.panic
-import emerge.core.utf8.{countCodepoints, getNextCodepointAt}
+import emerge.core.utf8.{countCodepoints, getNextCodepointAt, encodeCodepoint}
+import emerge.core.unicode.isWhitespace
 import emerge.core.hash.{Hashable, HashState}
+import emerge.std.collections.{ArrayList, copyToArrayOfConst}
+import emerge.std.io.InMemoryPrintStream
 import emerge.core.range.{UWordRange, Iterable, FiniteRange, EmptyRangeException}
 
 // Text: a sequence of unicode codepoints. All functions of String work on codepoints: [size] counts codepoints, an index
@@ -28,6 +31,26 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
     export fn fromUtf8(capture utf8Data: const Array<S8>) -> own String {
         size = countCodepoints(utf8Data)
         return String(utf8Data, size)
+    }
+
+    // @return a String of only [codepoint]
+    // @throws InvalidCodepointException if [codepoint] is a UTF-16 surrogate or beyond the unicode range
+    export fn fromCodepoint(codepoint: U32) -> own String {
+        utf8Data: mut _ = ArrayList::<S8>()
+        encodeCodepoint(codepoint, utf8Data)
+        return String(utf8Data.copyToArrayOfConst(), 1)
+    }
+
+    // @return a String of the given codepoints
+    // @throws InvalidCodepointException if one of [codepoints] is a UTF-16 surrogate or beyond the unicode range
+    export fn fromCodepoints(codepoints: Iterable<U32>) -> own String {
+        utf8Data: mut _ = ArrayList::<S8>()
+        var size: UWord = 0
+        foreach codepoint in codepoints {
+            encodeCodepoint(codepoint, utf8Data)
+            set size = size + 1
+        }
+        return String(utf8Data.copyToArrayOfConst(), size)
     }
 
     export nothrow operator fn plus(self, borrow other: read String) -> own String {
@@ -56,6 +79,18 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
         }
 
         return self.startsWith(other)
+    }
+
+    // Takes constant time if this string is only ASCII, otherwise time proportional to [index]: to look at all
+    // codepoints, iterate the string instead.
+    // @return the codepoint at [index]
+    // @throws ArrayIndexOutOfBoundsError if [index] is not less than [size]
+    export operator fn getAtIndex(self, index: UWord) -> U32 {
+        if index >= self.size {
+            throw ArrayIndexOutOfBoundsError(index)
+        }
+
+        return getNextCodepointAt(self.utf8Data, self.byteOffsetOf(index, 0, 0)).first
     }
 
     // @return the codepoints from [fromIndex] up to, but excluding, [toIndexExclusive]. Shares the data of this string.
@@ -95,29 +130,8 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
     // @return the index of the first codepoint of the first occurrence of [needle] in this string, or null if it
     // doesn't occur. An empty [needle] occurs at index 0.
     export nothrow fn indexOf(self, borrow needle: read String) -> UWord? {
-        if needle.utf8Data.size == 0 {
-            return 0
-        }
-        if needle.utf8Data.size > self.utf8Data.size {
-            return null
-        }
-
-        // needle is valid UTF-8, so its bytes can only match where a codepoint starts. Only checking there is
-        // still necessary to count the codepoints.
-        lastPossibleByteOffset = self.utf8Data.size.minusModulo(needle.utf8Data.size)
-        var byteOffset: UWord = 0
-        var codepointIndex: UWord = 0
-        while byteOffset <= lastPossibleByteOffset {
-            if startsCodepoint(self.utf8Data.getOrPanic(byteOffset)) {
-                if self.hasBytesAt(byteOffset, needle) {
-                    return codepointIndex
-                }
-                set codepointIndex = codepointIndex.plusModulo(1 as UWord)
-            }
-            set byteOffset = byteOffset.plusModulo(1 as UWord)
-        }
-
-        return null
+        byteOffset = self.byteOffsetOfNext(needle, 0) ?: return null
+        return self.countCodepointsBetween(0, byteOffset)
     }
 
     // `needle in string`
@@ -125,6 +139,71 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
         self.indexOf(needle) ?: return false
         return true
     }
+
+    // @return this string without the whitespace at its start and end, see [isWhitespace]. Shares the data of this string.
+    export fn trim(self) -> own String = self.trimStart().trimEnd()
+
+    // @return this string without the whitespace at its start, see [isWhitespace]. Shares the data of this string.
+    export fn trimStart(self) -> own String {
+        var startByteOffset: UWord = 0
+        var nCodepoints = self.size
+        while startByteOffset < self.utf8Data.size {
+            if not isWhitespace(getNextCodepointAt(self.utf8Data, startByteOffset).first) {
+                break
+            }
+            set startByteOffset = startByteOffset + nBytesOfCodepointStartingWith(self.utf8Data[startByteOffset])
+            set nCodepoints = nCodepoints - 1
+        }
+
+        return String(self.utf8Data[startByteOffset..<$], nCodepoints)
+    }
+
+    // @return this string without the whitespace at its end, see [isWhitespace]. Shares the data of this string.
+    export fn trimEnd(self) -> own String {
+        var endByteOffset = self.utf8Data.size
+        var nCodepoints = self.size
+        while endByteOffset > 0 {
+            var lastCodepointOffset = endByteOffset - 1
+            while not startsCodepoint(self.utf8Data[lastCodepointOffset]) {
+                set lastCodepointOffset = lastCodepointOffset - 1
+            }
+            if not isWhitespace(getNextCodepointAt(self.utf8Data, lastCodepointOffset).first) {
+                break
+            }
+            set endByteOffset = lastCodepointOffset
+            set nCodepoints = nCodepoints - 1
+        }
+
+        return String(self.utf8Data[0..<endByteOffset], nCodepoints)
+    }
+
+    // The parts of this string between the occurrences of [delimiter], found one after the other while iterating. There
+    // is one more of them than there are delimiters, so they can be empty: "a,,b" has "a", "" and "b", and an empty
+    // string has one empty part. The parts share the data of this string.
+    // @throws ContractViolationError if [delimiter] is empty
+    export fn splittingAt(capture self, delimiter: String) -> own StringSplitRange {
+        if delimiter.size == 0 {
+            throw ContractViolationError("the delimiter must not be empty")
+        }
+
+        range: own _ = StringSplitRange(self, delimiter, null, 0)
+        range.popFront()
+        return range
+    }
+
+    // The lines of this string without their ends ("\n" or "\r\n"), found one after the other while iterating. A line
+    // end at the end of the string ends the last line and doesn't start another one, so an empty string has no lines.
+    // The lines share the data of this string.
+    export fn lines(capture self) -> own StringLinesRange {
+        range: own _ = StringLinesRange(self, null, 0)
+        range.popFront()
+        return range
+    }
+
+    // @return this string with [new] in place of every occurrence of [old]. Occurrences are searched from the start and
+    // don't overlap: "aaa" has one of "aa".
+    // @throws ContractViolationError if [old] is empty
+    export fn replace(capture self, old: String, new: String) -> own String = self.splittingAt(old).join(new)
 
     // the codepoints of this string
     export override fn asRange(self) -> own StringCodepointsRange = StringCodepointsRange(self.utf8Data)
@@ -136,6 +215,51 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
             set nCodepoints = nCodepoints + 1
         }
         state.addRaw(nCodepoints)
+    }
+
+    // @return the offset in [utf8Data] of the first occurrence of [needle] that starts at or after [startByteOffset], or
+    // null if there is none
+    private nothrow fn byteOffsetOfNext(self, borrow needle: read String, startByteOffset: UWord) -> UWord? {
+        if needle.utf8Data.size > self.utf8Data.size {
+            return null
+        }
+
+        // needle is valid UTF-8, so its bytes can only match where a codepoint starts
+        lastPossibleByteOffset = self.utf8Data.size.minusModulo(needle.utf8Data.size)
+        var byteOffset = startByteOffset
+        while byteOffset <= lastPossibleByteOffset {
+            if self.hasBytesAt(byteOffset, needle) {
+                return byteOffset
+            }
+            set byteOffset = byteOffset.plusModulo(1 as UWord)
+        }
+
+        return null
+    }
+
+    // @return how many codepoints start in [utf8Data] from [startByteOffset] up to, but excluding, [endByteOffset]
+    private nothrow fn countCodepointsBetween(self, startByteOffset: UWord, endByteOffset: UWord) -> UWord {
+        if self.size == self.utf8Data.size {
+            // only ASCII, one byte per codepoint
+            return endByteOffset.minusModulo(startByteOffset)
+        }
+
+        var nCodepoints: UWord = 0
+        var byteOffset = startByteOffset
+        while byteOffset < endByteOffset {
+            if startsCodepoint(self.utf8Data.getOrPanic(byteOffset)) {
+                set nCodepoints = nCodepoints.plusModulo(1 as UWord)
+            }
+            set byteOffset = byteOffset.plusModulo(1 as UWord)
+        }
+        return nCodepoints
+    }
+
+    // @param startByteOffset where a codepoint starts, or the size of [utf8Data]
+    // @param endByteOffset like [startByteOffset], and not less than it
+    // @return the codepoints between the offsets. Shares the data of this string.
+    private fn substringOfBytes(self, startByteOffset: UWord, endByteOffset: UWord) -> own String {
+        return String(self.utf8Data[startByteOffset..<endByteOffset], self.countCodepointsBetween(startByteOffset, endByteOffset))
     }
 
     // @return whether the bytes of [part] are in [utf8Data], starting at [byteOffset]
@@ -211,6 +335,94 @@ export class StringCodepointsRange : FiniteRange<U32> {
             set self.frontCached = false
         }
     }
+}
+
+// see [String.splittingAt]
+export class StringSplitRange : FiniteRange<String> & Iterable<String> & Copyable {
+    private text: String = init
+    private delimiter: String = init
+    // null if there are no more parts
+    private var part: String? = init
+    // the offset in the bytes of [text] where the part after [part] starts; null if [part] is the last one
+    private var nextPartByteOffset: UWord? = init
+
+    private nothrow constructor {}
+
+    export override get fn front(self) -> String = self.part ?: throw EmptyRangeException()
+
+    export override fn popFront(self: mut _) {
+        startByteOffset = self.nextPartByteOffset
+        if isNull(startByteOffset) {
+            set self.part = null
+            return
+        }
+
+        endByteOffset = self.text.byteOffsetOfNext(self.delimiter, startByteOffset)
+        if isNull(endByteOffset) {
+            set self.part = self.text.substringOfBytes(startByteOffset, self.text.utf8Data.size)
+            set self.nextPartByteOffset = null
+        } else {
+            set self.part = self.text.substringOfBytes(startByteOffset, endByteOffset)
+            set self.nextPartByteOffset = endByteOffset + self.delimiter.utf8Data.size
+        }
+    }
+
+    export override fn copy(self) -> own StringSplitRange = StringSplitRange(self.text, self.delimiter, self.part, self.nextPartByteOffset)
+    export override fn asRange(self) -> own StringSplitRange = self.copy()
+}
+
+// see [String.lines]
+export class StringLinesRange : FiniteRange<String> & Iterable<String> & Copyable {
+    private text: String = init
+    // null if there are no more lines
+    private var line: String? = init
+    // the offset in the bytes of [text] where the line after [line] starts; their size if [line] is the last one
+    private var nextLineByteOffset: UWord = init
+
+    private nothrow constructor {}
+
+    export override get fn front(self) -> String = self.line ?: throw EmptyRangeException()
+
+    export override fn popFront(self: mut _) {
+        startByteOffset = self.nextLineByteOffset
+        if startByteOffset >= self.text.utf8Data.size {
+            set self.line = null
+            return
+        }
+
+        lineFeedByteOffset = self.text.byteOffsetOfNext("\n", startByteOffset)
+        if isNull(lineFeedByteOffset) {
+            set self.line = self.text.substringOfBytes(startByteOffset, self.text.utf8Data.size)
+            set self.nextLineByteOffset = self.text.utf8Data.size
+            return
+        }
+
+        var endByteOffset: UWord = lineFeedByteOffset
+        if endByteOffset > startByteOffset and self.text.utf8Data[endByteOffset - 1] == CARRIAGE_RETURN {
+            set endByteOffset = endByteOffset - 1
+        }
+        set self.line = self.text.substringOfBytes(startByteOffset, endByteOffset)
+        set self.nextLineByteOffset = lineFeedByteOffset + 1
+    }
+
+    export override fn copy(self) -> own StringLinesRange = StringLinesRange(self.text, self.line, self.nextLineByteOffset)
+    export override fn asRange(self) -> own StringLinesRange = self.copy()
+}
+
+private CARRIAGE_RETURN: S8 = 13
+
+// @return the elements of [self] one after the other, with [separator] between each two of them
+export fn join(capture self: Iterable<String>, separator: String) -> own String {
+    joined: mut _ = InMemoryPrintStream.new()
+    var isFirst = true
+    foreach part in self {
+        if not isFirst {
+            joined.put(separator)
+        }
+        set isFirst = false
+        joined.put(part)
+    }
+    return String.fromUtf8(joined.copyToByteArray())
 }
 
 // @param byte a byte of valid UTF-8

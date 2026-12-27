@@ -23,6 +23,9 @@ fn check(stdout: mut PrintStream, description: String, borrow data: read Array<U
             set codepoints = codepoints + " " + codepoint.toString()
         }
         stdout.println(description + ": valid," + codepoints)
+        if String.fromCodepoints(str) != str {
+            stdout.println("BUG: encodes to something else")
+        }
     } catch e {
         stdout.println(description + ": invalid, " + (e.message ?: "?"))
     }

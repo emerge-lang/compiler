@@ -1,6 +1,6 @@
 package emerge.std.io
 
-import emerge.std.collections.{List, ArrayList}
+import emerge.std.collections.List
 
 // Something bytes can be read from. Whether an implementation is a token is up to it: a file is one, an array in
 // memory is not.
@@ -69,29 +69,5 @@ export fn readText(self: mut ByteSource) -> String = String.fromUtf8(self.readBy
 // reads [self] to its end
 // @return the lines that were left to read, without their ends ("\n" or "\r\n"). A line end at the end of the source
 // ends the last line and doesn't start another one.
-// @throws InvalidUtf8Exception if one isn't valid UTF-8
-export fn readLines(self: mut ByteSource) -> own List<String> {
-    bytes: const _ = self.readBytes()
-    lines: own _ = ArrayList::<String>()
-    var lineStart: UWord = 0
-    var index: UWord = 0
-    while index < bytes.size {
-        if bytes[index] == LINE_FEED {
-            var lineEnd = index
-            if lineEnd > lineStart and bytes[lineEnd - 1] == CARRIAGE_RETURN {
-                set lineEnd = lineEnd - 1
-            }
-            lines.append(String.fromUtf8(bytes[lineStart..<lineEnd]))
-            set lineStart = index + 1
-        }
-        set index = index + 1
-    }
-    if lineStart < bytes.size {
-        lines.append(String.fromUtf8(bytes[lineStart..<$]))
-    }
-
-    return lines
-}
-
-private LINE_FEED: S8 = 10
-private CARRIAGE_RETURN: S8 = 13
+// @throws InvalidUtf8Exception if it isn't valid UTF-8
+export fn readLines(self: mut ByteSource) -> own List<String> = self.readText().lines().collectToList()

@@ -6,13 +6,10 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       1. build profiles instead of targets so users can configure debug vs release builds
       2. a mandatory build directory, with target output directories derived
    6. on slower machines, incremental debug builds are a blessing. look into making that possible; simply not recompiling stdlib would already help
-   8. utf8 encoding, at least to give String a ctor from U32 codepoints
    10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
    11. provide access to argv, env and aux
    12. string functions
-       * whitespace, e.g. trim()
-       * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
-         * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
+       * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
@@ -62,6 +59,8 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * array literals don't adapt to a type parameter that is inferred from something else. Given
       `fn f<T>(a: Array<T>, b: T)` and `x: U8`, `f([1, 2], x)` gives an error because the elements are `S32`. Also, given
       `fn g<T>(a: const Array<T>)`, `g([1, 2])` gives an error because the array is only `own` when there is an expected type
+    * array literals only take their element type from an expected `Array`, not from an expected supertype of it:
+      `String.fromCodepoints([0x61])` gives an error because it takes an `Iterable<U32>`, and the elements are `S32`
     * where there are several overloads, only numeric literals get an expected type, not the other arguments
       (`argumentsSemanticAnalysisPhase2` in `BoundInvocationExpression`)
 9. a file-private class having a default-visibility member of another file-private class, that should be fine.

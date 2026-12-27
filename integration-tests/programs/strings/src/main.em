@@ -1,6 +1,11 @@
 package strings
 
 import emerge.std.io.StandardOut
+import emerge.std.io.PrintStream
+import emerge.std.collections.ArrayList
+import emerge.core.range.Iterable
+import emerge.core.utf8.InvalidCodepointException
+import emerge.core.unicode.isWhitespace
 import emerge.platform.World
 
 fn show(index: UWord?) -> String = index?.toString() ?: "null"
@@ -57,4 +62,98 @@ fn main(world: mut World) {
     stdout.println("escapes [2..<6] equals aä€😀: " + (escapes[2..<6] == "aä€😀").toString())
     stdout.println("escapes size: " + escapes.size.toString() + ", bytes: " + escapes.utf8Data.size.toString())
     stdout.println("escapes last byte: " + escapes.utf8Data[$ - 1].toString())
+
+    codepointAccess(stdout)
+    fromCodepoints(stdout)
+    trimming(stdout)
+    splitting(stdout)
+    replacing(stdout)
+}
+
+// the size is stored, so it can be wrong even if the text is right
+fn describe(s: String) -> String {
+    var actualSize: UWord = 0
+    foreach _ in s {
+        set actualSize = actualSize + 1
+    }
+    return "[" + s + "]" + (if s.size == actualSize "" else " BUG: wrong size " + s.size.toString())
+}
+
+fn describeAll(parts: Iterable<String>) -> String {
+    descriptions: mut _ = ArrayList::<String>()
+    foreach part in parts {
+        descriptions.append(describe(part))
+    }
+    return descriptions.join(" ")
+}
+
+fn codepointAccess(borrow stdout: mut PrintStream) {
+    ascii = "ab#"
+    mixed = "aä€😀b"
+    stdout.println("ascii[0], ascii[2]: " + ascii[0].toString() + ", " + ascii[2].toString())
+    foreach index in 0..<mixed.size {
+        stdout.println("mixed[" + index.toString() + "]: " + mixed[index].toString())
+    }
+}
+
+fn fromCodepoints(borrow stdout: mut PrintStream) {
+    stdout.println("fromCodepoint: " + describe(String.fromCodepoint(0x1F600)))
+    codepoints: Array<U32> = [0x61, 0xE4, 0x20AC, 0x1F600]
+    stdout.println("fromCodepoints: " + describe(String.fromCodepoints(codepoints)))
+    stdout.println("fromCodepoints of none: " + describe(String.fromCodepoints(Array.empty::<U32>())))
+    stdout.println("fromCodepoints of a String: " + describe(String.fromCodepoints("aä€😀")))
+    foreach invalid in [0xD800 as U32, 0xDFFF as U32, 0x110000 as U32] {
+        try {
+            stdout.println("BUG: " + String.fromCodepoint(invalid))
+        } catch e {
+            stdout.println((if e is InvalidCodepointException "InvalidCodepointException: " else "BUG: ") + (e.message ?: "?"))
+        }
+    }
+}
+
+fn trimming(borrow stdout: mut PrintStream) {
+    // U+3000 and U+A0 are encoded in 3 and 2 bytes
+    foreach text in ["", " ", " \t\r\n\u{A0}\u{3000}", "a", " ä b\n", "\u{3000}\u{A0}€ 😀\u{A0}\u{3000}", "\u{200B}a"] {
+        stdout.println("trimmed: " + describe(text.trim()) + " start: " + text.trimStart().size.toString() + " end: " + text.trimEnd().size.toString())
+    }
+
+    var nWhitespace = 0
+    foreach codepoint in (0 as U32)..=0xFFFF {
+        if isWhitespace(codepoint) {
+            set nWhitespace = nWhitespace + 1
+        }
+    }
+    stdout.println("whitespace codepoints: " + nWhitespace.toString())
+}
+
+fn splitting(borrow stdout: mut PrintStream) {
+    foreach text in ["", ",", "a", "a,b", ",a,,b,", "ä,€😀,b"] {
+        stdout.println("split " + text + " at ,: " + describeAll(text.splittingAt(",")))
+    }
+    stdout.println("split at €😀: " + describeAll("a€€😀b€😀".splittingAt("€😀")))
+    stdout.println("split aaa at aa: " + describeAll("aaa".splittingAt("aa")))
+
+    range: mut _ = "a,b".splittingAt(",")
+    range.popFront()
+    stdout.println("iterating a range leaves it as it is: " + describeAll(range) + " " + describeAll(range))
+    range.popFront()
+    range.popFront()
+    stdout.println("at the end: " + describeAll(range))
+
+    parts = "x=1;y=2".splittingAt(";").collectToList()
+    stdout.println("collected: " + parts.size.toString() + ", " + parts[1])
+
+    foreach text in ["", "\n", "a", "a\nb\n", "ä\r\n\r\n\n€", "a\rb\r"] {
+        stdout.println("lines: " + describeAll(text.lines()))
+    }
+}
+
+fn replacing(borrow stdout: mut PrintStream) {
+    stdout.println("replace: " + describe("a-b--c".replace("-", "€")))
+    stdout.println("replace with nothing: " + describe("ä-b-".replace("-", "")))
+    stdout.println("replace what isn't there: " + describe("abc".replace("x", "y")))
+    stdout.println("replace aa in aaa: " + describe("aaa".replace("aa", "b")))
+    stdout.println("join: " + describe(["a", "", "ä"].join(", ")))
+    none: Array<String> = []
+    stdout.println("join none: " + describe(none.join(", ")))
 }
