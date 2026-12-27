@@ -494,7 +494,7 @@ private fn lengthWithoutLlvmSuffix(borrow input: read Array<S8>, length: UWord) 
     while index > 0 {
         byte = input.getOrPanic(index - 1)
         if byte == CHAR_DOT {
-            return if index < length index - 1 else length
+            return if (index < length) index - 1 else length
         }
         if byte < CHAR_DIGIT_0 or byte > CHAR_DIGIT_9 {
             return length

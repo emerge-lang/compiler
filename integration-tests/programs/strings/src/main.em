@@ -76,7 +76,7 @@ fn describe(s: String) -> String {
     foreach _ in s {
         set actualSize = actualSize + 1
     }
-    return "[" + s + "]" + (if s.size == actualSize "" else " BUG: wrong size " + s.size.toString())
+    return "[" + s + "]" + (if (s.size == actualSize) "" else " BUG: wrong size " + s.size.toString())
 }
 
 fn describeAll(parts: Iterable<String>) -> String {
@@ -113,7 +113,7 @@ fn fromCodepoints(borrow stdout: mut PrintStream) {
         try {
             stdout.println("BUG: " + String.fromCodepoint(invalid))
         } catch e {
-            stdout.println((if e is InvalidCodepointException "InvalidCodepointException: " else "BUG: ") + (e.message ?: "?"))
+            stdout.println((if (e is InvalidCodepointException) "InvalidCodepointException: " else "BUG: ") + (e.message ?: "?"))
         }
     }
 }

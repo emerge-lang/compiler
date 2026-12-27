@@ -45,7 +45,7 @@ fn pick(n: S32) -> Color = when {
 fn nameOf(n: Named) -> String = n.name()
 
 fn show(stdout: mut PrintStream, what: String, result: Bool) {
-    stdout.println(what + ": " + (if result "yes" else "no"))
+    stdout.println(what + ": " + (if (result) "yes" else "no"))
 }
 
 fn main(world: mut World) {

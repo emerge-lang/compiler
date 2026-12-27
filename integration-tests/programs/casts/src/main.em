@@ -40,7 +40,7 @@ class Wrapper<T> : Named {
 fn opaque<T>(v: T) -> T = v
 
 fn show(stdout: mut PrintStream, what: String, result: Bool) {
-    stdout.println(what + ": " + (if result "yes" else "no"))
+    stdout.println(what + ": " + (if (result) "yes" else "no"))
 }
 
 // the type argument is known only at runtime

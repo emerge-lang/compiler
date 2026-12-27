@@ -147,7 +147,7 @@ class TypeInferenceErrors : FreeSpec({
                 "x: Bag<out Any> = Bag()",
                 "x: Box<Any> = Box(\"a\")",
                 "x: Box<Bag<String>> = Box(Bag())",
-                "x: Bag<Bag<String>> = if p Bag() else Bag()",
+                "x: Bag<Bag<String>> = if (p) Bag() else Bag()",
                 "x: Array<Bag<String>?> = Array.new(5, null)",
                 "set h.bag = Bag()",
                 "takeStrings(Bag())",
@@ -202,7 +202,7 @@ class TypeInferenceErrors : FreeSpec({
 
             "from the expected type of the call, with an F-bound" {
                 valid("""
-                    fn max<T : Comparable<T>>(a: T, b: T) -> T = if a < b b else a
+                    fn max<T : Comparable<T>>(a: T, b: T) -> T = if (a < b) b else a
                     fn test() {
                         x: UWord = max(3, 4)
                     }

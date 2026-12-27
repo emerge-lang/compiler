@@ -1,9 +1,11 @@
 package compiler.compiler.negative
 
 import compiler.diagnostic.ConditionNotBooleanDiagnostic
+import compiler.diagnostic.Diagnostic
 import compiler.diagnostic.MissingElseBranchDiagnostic
 import compiler.diagnostic.MutationInConditionDiagnostic
 import compiler.diagnostic.SideEffectInShortCircuitedOperandDiagnostic
+import compiler.diagnostic.UnparenthesizedConditionDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.lexer.Keyword
 import io.kotest.core.spec.style.FreeSpec
@@ -22,11 +24,47 @@ class ConditionErrors : FreeSpec({
                 .shouldFind<ConditionNotBooleanDiagnostic>()
         }
 
+        "condition without parentheses, all on a single line" - {
+            fun validate(ifExpression: String) = validateModule("""
+                fn a() -> Bool = true
+                fn test() {
+                    x = $ifExpression
+                }
+            """.trimIndent())
+
+            for (ifExpression in listOf(
+                "if a() 3 else 4",
+                "if not a() 3 else 4",
+                // parentheses around a part of the condition don't help
+                "if (a()) or a() 3 else 4",
+                "if (a()) 3 else if a() 4 else 5",
+            )) {
+                "reported: $ifExpression" {
+                    validate(ifExpression).shouldFind<UnparenthesizedConditionDiagnostic> {
+                        it.severity shouldBe Diagnostic.Severity.INFO
+                    }
+                }
+            }
+
+            for (ifExpression in listOf(
+                "if (a()) 3 else 4",
+                "if (a() or a()) 3 else 4",
+                // the brace shows where the condition ends
+                "if a() {} else {}",
+                "if a()\n 3\n else\n 4",
+                "when {\n a() -> 3\n else -> 4\n }",
+            )) {
+                "not reported: ${ifExpression.replace("\n", "\\n")}" {
+                    validate(ifExpression).shouldNotFind<UnparenthesizedConditionDiagnostic>()
+                }
+            }
+        }
+
         "if without else" - {
             "as a value" {
                 validateModule("""
                     fn test(p: Bool) -> S32 {
-                        x: S32 = if p 1
+                        x: S32 = if (p) 1
                         return x
                     }
                 """.trimIndent())
@@ -48,7 +86,7 @@ class ConditionErrors : FreeSpec({
 
             "as a value in an else-if chain" {
                 validateModule("""
-                    fn test(p: Bool, q: Bool) -> S32 = if p 1 else if q 2
+                    fn test(p: Bool, q: Bool) -> S32 = if (p) 1 else if (q) 2
                 """.trimIndent())
                     .shouldFind<MissingElseBranchDiagnostic>()
             }
@@ -56,9 +94,9 @@ class ConditionErrors : FreeSpec({
             "as a Unit value" {
                 validateModule("""
                     intrinsic fn sideEffect()
-                    fn test(p: Bool) = if p sideEffect()
+                    fn test(p: Bool) = if (p) sideEffect()
                     fn test2(p: Bool) {
-                        x: Unit = if p sideEffect()
+                        x: Unit = if (p) sideEffect()
                     }
                 """.trimIndent())
                     .shouldHaveNoDiagnostics()
@@ -68,7 +106,7 @@ class ConditionErrors : FreeSpec({
                 validateModule("""
                     intrinsic fn compute() -> S32
                     fn test(p: Bool) -> S32 {
-                        if p compute()
+                        if (p) compute()
                         if p {
                             return 1
                         }
@@ -458,7 +496,7 @@ class ConditionErrors : FreeSpec({
                 $declarations
                 fn test(borrow counter: mut Counter) -> S32 {
                     #[Suppress(SideEffectInCondition)]
-                    x = if modify(counter) 1 else 2
+                    x = if (modify(counter)) 1 else 2
                     return x
                 }
             """.trimIndent())

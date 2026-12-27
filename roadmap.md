@@ -12,8 +12,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
-   30. when an if expression is on a single line (e.g. `if a 3 else 4`), the condition should be paranthesized. The compiler should emit a NOTICE
-       diagnostic when it isn't, poining out that parentheses would improve readability.
    32. allow semicolons as an alternative to semantic newlines. So you can write `fn x() { a(); b(); }` as well as `class X { a = 0; b = 2; }`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!

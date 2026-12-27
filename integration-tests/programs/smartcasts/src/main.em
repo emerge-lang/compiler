@@ -14,7 +14,7 @@ class Bar : Foo {
 
 class Baz : Foo {}
 
-fn produce(bar: Bool) -> Foo = if bar Bar("tadaaa") else Baz()
+fn produce(bar: Bool) -> Foo = if (bar) Bar("tadaaa") else Baz()
 
 fn takeBar(b: Bar) -> String = "takeBar(" + b.p + ")"
 

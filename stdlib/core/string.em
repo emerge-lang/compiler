@@ -433,5 +433,5 @@ nothrow fn startsCodepoint(byte: S8) -> Bool = byte >= -64
 // @return the number of bytes that codepoint takes
 nothrow fn nBytesOfCodepointStartingWith(leadByte: S8) -> UWord {
     // 0xxxxxxx is 0 or more; 11110xxx is -16 or more; 1110xxxx is -32 or more; 110xxxxx is -64 or more
-    return if leadByte >= 0 1 else if leadByte >= -16 4 else if leadByte >= -32 3 else 2
+    return if (leadByte >= 0) 1 else if (leadByte >= -16) 4 else if (leadByte >= -32) 3 else 2
 }

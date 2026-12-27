@@ -58,7 +58,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S8) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S8) -> Bool
 
-    export nothrow fn abs(self) = if self < 0 -self else self.copy()
+    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU8(self) -> U8
 
@@ -99,7 +99,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
         // S8.min() has no positive counterpart: a negative number can have a magnitude one larger than S8.max()
         // 32-bit arithmetic is native on all targets, and no slower than 8-bit arithmetic
         maxPositive = S8.max().asU8().toU32()
-        maxMagnitude = if isNegative maxPositive + 1 else maxPositive
+        maxMagnitude = if (isNegative) maxPositive + 1 else maxPositive
         magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S8")
         if not isNegative {
             return magnitude.asU8().asS8()
@@ -210,7 +210,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S16) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S16) -> Bool
 
-    export nothrow fn abs(self) = if self < 0 -self else self.copy()
+    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU16(self) -> U16
 
@@ -250,7 +250,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
         // S16.min() has no positive counterpart: a negative number can have a magnitude one larger than S16.max()
         // 32-bit arithmetic is native on all targets, and no slower than 16-bit arithmetic
         maxPositive = S16.max().asU16().toU32()
-        maxMagnitude = if isNegative maxPositive + 1 else maxPositive
+        maxMagnitude = if (isNegative) maxPositive + 1 else maxPositive
         magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, "S16")
         if not isNegative {
             return magnitude.asU16().asS16()
@@ -360,7 +360,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S32) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S32) -> Bool
 
-    export nothrow fn abs(self) = if self < 0 -self else self.copy()
+    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU32(self) -> U32
 
@@ -399,7 +399,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
         isNegative = string.startsWith("-")
         hasSign = isNegative or string.startsWith("+")
         // S32.min() has no positive counterpart: a negative number can have a magnitude one larger than S32.max()
-        maxMagnitude = if isNegative S32.max().asU32() + 1 else S32.max().asU32()
+        maxMagnitude = if (isNegative) S32.max().asU32() + 1 else S32.max().asU32()
         magnitude = parseDigitsU32(string, base, hasSign, maxMagnitude, typeName)
         if not isNegative {
             return magnitude.asS32()
@@ -515,14 +515,14 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S64) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S64) -> Bool
 
-    export nothrow fn abs(self) = if self < 0 -self else self.copy()
+    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU64(self) -> U64
 
     // converts this number to an SWord, loosing information if SWord is smaller than S64 on the target platform
     export intrinsic nothrow fn asSWord(self) -> SWord
 
-    export fn toString(self) = if self >= 0 self.asU64().toString() else self.abs().asU64().toString(true)
+    export fn toString(self) = if (self >= 0) self.asU64().toString() else self.abs().asU64().toString(true)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         if self < 0 {
             self.abs().asU64().printTo(stream, true)
@@ -558,7 +558,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
         isNegative = string.startsWith("-")
         hasSign = isNegative or string.startsWith("+")
         // S64.min() has no positive counterpart: a negative number can have a magnitude one larger than S64.max()
-        maxMagnitude = if isNegative S64.max().asU64() + 1 else S64.max().asU64()
+        maxMagnitude = if (isNegative) S64.max().asU64() + 1 else S64.max().asU64()
         magnitude = parseDigitsU64(string, base, hasSign, maxMagnitude, typeName)
         if not isNegative {
             return magnitude.asS64()
@@ -706,7 +706,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
 
     export intrinsic nothrow fn asUWord(self) -> UWord
 
-    export nothrow fn abs(self) = if self < 0 -self else self.copy()
+    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asS64(self) -> S64
     export intrinsic nothrow fn asU64(self) -> U64
@@ -821,12 +821,12 @@ export class Bool : const Any & Printable & Hashable & Equatable<Bool> & Copyabl
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
-        state.addRaw(if self 1 else 0)
+        state.addRaw(if (self) 1 else 0)
     }
 
     export override nothrow intrinsic fn copy(self) -> Bool
 
-    export nothrow fn toString(self) = if self "true" else "false"
+    export nothrow fn toString(self) = if (self) "true" else "false"
 }
 
 export class Array<Element> : Iterable<Element> {

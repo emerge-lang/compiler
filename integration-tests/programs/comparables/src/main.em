@@ -216,7 +216,7 @@ class Version : const Comparable<Version> {
 
     export override operator fn compareTo(self, borrow other: read Version) -> S8 {
         byMajor = self.major.compareTo(other.major)
-        return if byMajor == 0 self.minor.compareTo(other.minor) else byMajor
+        return if (byMajor == 0) self.minor.compareTo(other.minor) else byMajor
     }
 }
 

@@ -94,7 +94,7 @@ fn testRemoveFromFullArrayList() {
 class Countdown : FiniteRange<S32> {
     private var current: S32 = init
 
-    override get fn front(self) -> S32 = if self.current > 0 self.current else throw EmptyRangeException()
+    override get fn front(self) -> S32 = if (self.current > 0) self.current else throw EmptyRangeException()
     override fn popFront(self: mut _) {
         if self.current > 0 {
             set self.current = self.current - 1

@@ -428,7 +428,7 @@ private fn openNativeDirectory(path: String) -> S32 {
 private fn renameBetween(fromDirectoryFd: S32, from: RelativePath, toDirectoryFd: S32, to: RelativePath, mode: RenameMode) {
     fromParent = walkToParent(fromDirectoryFd, from)
     toParent = walkToParent(toDirectoryFd, to)
-    flags: U32 = if mode is FailIfExists RENAME_NOREPLACE else 0
+    flags: U32 = if (mode is FailIfExists) RENAME_NOREPLACE else 0
     if renameat2(fromParent.fd, fromParent.name.pointer, toParent.fd, toParent.name.pointer, flags) != 0 {
         errno = getErrno()
         if errno == ENOENT {

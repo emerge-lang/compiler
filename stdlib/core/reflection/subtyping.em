@@ -455,7 +455,7 @@ nothrow fn instantiateArgument(capture template: const TypeArgument, arguments: 
         placeholder = templateValue.asTypeParameterPlaceholder()
         binding = arguments.getOrPanic(placeholder.index)
         if binding.variance == VARIANCE_INVARIANT or template.variance == VARIANCE_INVARIANT or binding.variance == template.variance {
-            variance = if binding.variance == VARIANCE_INVARIANT template.variance else binding.variance
+            variance = if (binding.variance == VARIANCE_INVARIANT) template.variance else binding.variance
             return TypeArgument(variance, placeholder.applyNullabilityTo(binding.value))
         }
 

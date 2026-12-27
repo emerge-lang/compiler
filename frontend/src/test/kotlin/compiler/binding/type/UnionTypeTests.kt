@@ -309,7 +309,7 @@ class UnionTypeTests : FreeSpec({
         "returning a component for a union" {
             validateModule("""
                 $declarations
-                fn test(n: S32) -> X | Y | Z = if n == 0 X() else if n == 1 Y() else Z()
+                fn test(n: S32) -> X | Y | Z = if (n == 0) X() else if (n == 1) Y() else Z()
             """.trimIndent())
                 .shouldHaveNoDiagnostics()
         }

@@ -18,10 +18,12 @@
 
 package compiler.ast
 
+import compiler.ast.expression.ParenthesisedExpression
 import compiler.binding.BoundCondition
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.expression.BoundIfExpression
+import compiler.lexer.Keyword
 import compiler.lexer.KeywordToken
 import compiler.lexer.Span
 
@@ -33,6 +35,17 @@ class IfExpression (
     val thenCode: Executable,
     val elseCode: Executable?
 ) : Expression {
+    /**
+     * Whether nothing but a space separates the condition from the code after it, all on a single line, e.g.
+     * `if a 3 else 4`. False for everything that isn't written as an `if` in the source, e.g. the branches of a `when`.
+     */
+    val isHardToReadWithoutParentheses: Boolean
+        get() = ifKeyword.keyword == Keyword.IF
+            && !span.generated
+            && span.fromLineNumber == span.toLineNumber
+            && condition !is ParenthesisedExpression
+            && thenCode !is AstCodeChunk
+
     override fun bindTo(context: ExecutionScopedCTContext): BoundIfExpression {
         val contextBeforeCondition: ExecutionScopedCTContext = MutableExecutionScopedCTContext.deriveFrom(context)
         val boundCondition = BoundCondition(contextBeforeCondition, condition.bindTo(contextBeforeCondition))

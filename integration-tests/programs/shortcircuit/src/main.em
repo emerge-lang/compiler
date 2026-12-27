@@ -8,7 +8,7 @@ class Bar {
     p: String = init
 }
 
-fn show(b: Bool) -> String = if b "true" else "false"
+fn show(b: Bool) -> String = if (b) "true" else "false"
 
 fn traced(stdout: mut PrintStream, name: String, value: Bool) -> Bool {
     stdout.println("  evaluated " + name)
@@ -45,11 +45,11 @@ fn eager(stdout: mut PrintStream) {
     stdout.println("  = " + show(r2))
 }
 
-fn isX(v: Bar?) -> String = if not isNull(v) and v.p == "x" "and: is x" else "and: not x"
+fn isX(v: Bar?) -> String = if (not isNull(v) and v.p == "x") "and: is x" else "and: not x"
 
-fn isNullOrX(v: Bar?) -> String = if isNull(v) or v.p == "x" "or: null or x" else "or: neither"
+fn isNullOrX(v: Bar?) -> String = if (isNull(v) or v.p == "x") "or: null or x" else "or: neither"
 
-fn firstIsOne(borrow arr: read Array<S32>) -> String = if arr.size > 0 and arr[0] == 1 "first is one" else "first is not one"
+fn firstIsOne(borrow arr: read Array<S32>) -> String = if (arr.size > 0 and arr[0] == 1) "first is one" else "first is not one"
 
 fn afterOrReturn(v: Bar?) -> String {
     not isNull(v) or return "or return: null"

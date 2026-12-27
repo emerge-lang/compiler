@@ -143,7 +143,7 @@ private fun renderProgram(typeNames: List<String>, expectations: List<List<Boole
                     supertype = types[supertypeIndex]
                     expected = expectations[subtypeIndex].utf8Data[supertypeIndex] == (49 as S8)
                     if subtype.isSubtypeOf(supertype) != expected {
-                        verdict = if expected "is" else "is not"
+                        verdict = if (expected) "is" else "is not"
                         stdout.println(subtype.toString() + " " + verdict + " a subtype of " + supertype.toString() + " for the compiler, the runtime disagrees")
                     }
                 }
