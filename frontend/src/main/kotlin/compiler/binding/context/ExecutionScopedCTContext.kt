@@ -14,7 +14,6 @@ import compiler.binding.context.effect.EphemeralStateClass
 import compiler.binding.context.effect.LoopJump
 import compiler.binding.context.effect.SideEffect
 import compiler.binding.context.effect.SingletonEphemeralStateClass
-import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.mixinNotAllowed
@@ -736,7 +735,8 @@ class MultiBranchJoinExecutionScopedCTContext(
  * loop through [LoopExitJoinExecutionScopedCTContext] instead.
  */
 private fun ExecutionScopedCTContext.canCompleteNormally(beforeBranch: ExecutionScopedCTContext): Boolean {
-    if (getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
+    // relative to beforeBranch: computing the state from the start of the function at every join of branches is very slow
+    if (getEphemeralStateRelativeTo(beforeBranch, CallFrameExit.initialState, CallFrameExit, SingletonEphemeralStateClass.Subject).isGuaranteedToReturnThrowOrTerminate) {
         return false
     }
 

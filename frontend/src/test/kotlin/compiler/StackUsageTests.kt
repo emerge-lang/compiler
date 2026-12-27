@@ -18,7 +18,7 @@ class StackUsageTests : FreeSpec({
 
     fun manyStatements(statement: (Int) -> String): String = (1..nStatements).joinToString(separator = "\n", transform = statement)
 
-    // only some of the statements branch: the time it takes to analyze a function grows with the third power of the
+    // only some of the statements branch: the time it takes to analyze a function grows with the square of the
     // number of branches in it
     fun isBranch(statementIndex: Int) = statementIndex % 500 == 0
 

@@ -1,5 +1,6 @@
 package compiler.compiler.negative
 
+import compiler.diagnostic.UnreachableCodeDiagnostic
 import compiler.diagnostic.UnsafeObjectTraversalDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import io.kotest.core.spec.style.FreeSpec
@@ -968,6 +969,81 @@ class SmartCastTests : FreeSpec({
                     } while cond()
                 }
             """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+    }
+
+    "in unreachable code, branches are joined as if it were reachable" - {
+        val exit = """
+            if cond() {
+                return
+            } else {
+                return
+            }
+        """.trimIndent()
+
+        "a new value that may have been assigned in a branch ends the refinement" {
+            validateModule("""
+                $declarations
+                fn test(bar: Bar) {
+                    var w: Foo = bar
+                    $exit
+                    if cond() {
+                        set w = produce()
+                    }
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "a new value that may have been assigned in a loop ends the refinement" {
+            validateModule("""
+                $declarations
+                fn test(bar: Bar) {
+                    var w: Foo = bar
+                    $exit
+                    while cond() {
+                        set w = produce()
+                    }
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic>()
+        }
+
+        "refinements from all branches hold after them" {
+            validateModule("""
+                $declarations
+                fn test(bar: Bar) {
+                    var w: Foo = produce()
+                    $exit
+                    if cond() {
+                        set w = bar
+                    } else {
+                        set w = bar
+                    }
+                    takeBar(w)
+                }
+            """.trimIndent())
+                .ignore<UnreachableCodeDiagnostic>()
+                .shouldHaveNoDiagnostics()
+        }
+
+        "a branch that returns is left out" {
+            validateModule("""
+                $declarations
+                fn test(v: Foo) {
+                    $exit
+                    if v is Bar {
+                        cond()
+                    } else {
+                        return
+                    }
+                    takeBar(v)
+                }
+            """.trimIndent())
+                .ignore<UnreachableCodeDiagnostic>()
                 .shouldHaveNoDiagnostics()
         }
     }
