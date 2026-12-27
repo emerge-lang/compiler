@@ -17,6 +17,8 @@ fn mk<T>(capture v: own T) -> own Array<T> = Array.new::<T>(3, v)
 
 fn lit<T>(capture a: own T, capture b: own T) -> own Array<T> = [a, b]
 
+fn emptyOf<T>() -> own Array<T> = Array.empty::<T>()
+
 class GenHolder<T> {
     v: T = init
 
@@ -87,6 +89,13 @@ fn reifyTests(stdout: mut PrintStream) {
     litTagged = lit(Tagged("a"), Tagged("b"))
     litTagged[1].printTo(stdout)
     stdout.println("")
+
+    stdout.println("-- empty")
+    stdout.println(emptyOf::<S8>().size.toString())
+    stdout.println(emptyOf::<Bool>().size.toString())
+    stdout.println(emptyOf::<S32?>().size.toString())
+    stdout.println(emptyOf::<Tagged>().size.toString())
+    stdout.println(emptyOf::<Array<S8>>().size.toString())
 
     stdout.println("-- holder")
     h = GenHolder(5 as S32)

@@ -670,11 +670,11 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                             }
 
                             is ArrayDispatchOverride.InvokeDynamicEmpty -> {
-                                overridenCallInstruction = callIntrinsic(arrayNewDynamic, listOf(
+                                val arrayPtr = callIntrinsic(arrayNewNullDynamic, listOf(
                                     context.uWord(0u),
-                                    context.nullValue(PointerToAnyEmergeValue),
                                     reifiedTypeArgument(override.elementType),
                                 ))
+                                overridenCallInstruction = buildArraySlice(arrayPtr, context.uWord(0u), context.uWord(0u))
                             }
 
                             else -> {}
