@@ -6,7 +6,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       1. build profiles instead of targets so users can configure debug vs release builds
       2. a mandatory build directory, with target output directories derived
    6. on slower machines, incremental debug builds are a blessing. look into making that possible; simply not recompiling stdlib would already help
-   7. string == codepoint sequence isn't fully coherent, e.g. need to import emerge.core.utf8.codepoints to iterate codepoints
    8. utf8 encoding, at least to give String a ctor from U32 codepoints
    10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
    11. provide access to argv, env and aux

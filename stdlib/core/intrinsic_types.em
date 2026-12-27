@@ -6,7 +6,6 @@ import emerge.std.collections.ArrayList
 import emerge.core.range.{ArrayRange, Iterable, S8Range, U8Range, S16Range, U16Range, S32Range, U32Range, S64Range, U64Range, SWordRange, UWordRange}
 import emerge.core.hash.{Hashable, HashState}
 import emerge.core.safemath.{plusModulo, minusModulo}
-import emerge.core.utf8.codepoints
 
 export atom Unit
 
@@ -939,7 +938,7 @@ private fn parseDigitsU64(borrow string: String, base: UWord, skipSign: Bool, ma
     limitBeforeShift = maxValue / baseU64
     var value = 0 as U64
     var isAtSign = skipSign
-    foreach codepoint in string.codepoints() {
+    foreach codepoint in string {
         if isAtSign {
             set isAtSign = false
             continue
@@ -972,7 +971,7 @@ private fn parseDigitsU32(borrow string: String, base: UWord, skipSign: Bool, ma
     limitBeforeShift = maxValue / baseU32
     var value = 0 as U32
     var isAtSign = skipSign
-    foreach codepoint in string.codepoints() {
+    foreach codepoint in string {
         if isAtSign {
             set isAtSign = false
             continue

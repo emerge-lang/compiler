@@ -2,9 +2,9 @@ package emerge.core
 
 import emerge.core.safemath.{plusModulo, minusModulo}
 import emerge.platform.panic
-import emerge.core.utf8.{countCodepoints, codepoints}
+import emerge.core.utf8.{countCodepoints, getNextCodepointAt}
 import emerge.core.hash.{Hashable, HashState}
-import emerge.core.range.UWordRange
+import emerge.core.range.{UWordRange, Iterable, FiniteRange, EmptyRangeException}
 
 // Text: a sequence of unicode codepoints. All functions of String work on codepoints: [size] counts codepoints, an index
 // is the position of a codepoint, and substrings start and end at codepoint boundaries.
@@ -14,7 +14,7 @@ import emerge.core.range.UWordRange
 // doesn't equal the precomposed "ê" (U+00EA). Callers that care about these cases have to handle them.
 //
 // String is for text only. To handle bytes, read [utf8Data] or keep an Array<S8>.
-export class String : const NonToken & Hashable & Equatable<String> {
+export class String : const NonToken & Hashable & Equatable<String> & Iterable<U32> {
     // the UTF-8 encoding of this string; always valid UTF-8
     export utf8Data: const Array<S8> = init
 
@@ -126,9 +126,12 @@ export class String : const NonToken & Hashable & Equatable<String> {
         return true
     }
 
+    // the codepoints of this string
+    export override fn asRange(self) -> own StringCodepointsRange = StringCodepointsRange(self.utf8Data)
+
     export override fn hashInto(self, borrow state: mut HashState<*>) {
         var nCodepoints = 0 as UWord
-        foreach codepoint in self.codepoints() {
+        foreach codepoint in self {
             state.addRaw(codepoint.toUWord())
             set nCodepoints = nCodepoints + 1
         }
@@ -172,6 +175,41 @@ export class String : const NonToken & Hashable & Equatable<String> {
         }
 
         return byteOffset
+    }
+}
+
+// the codepoints of a String, from the first to the last
+export class StringCodepointsRange : FiniteRange<U32> {
+    private utf8Data: const Array<S8> = init
+    // where the current codepoint starts; the size of [utf8Data] if there are no more codepoints
+    private var byteOffset: UWord = 0
+    private var cachedFront: U32 = 0
+    private var frontCached: Bool = false
+
+    export override get fn front(self) -> U32 {
+        if self.byteOffset >= self.utf8Data.size {
+            throw EmptyRangeException()
+        }
+
+        if self.frontCached {
+            return self.cachedFront
+        }
+
+        return getNextCodepointAt(self.utf8Data, self.byteOffset).first
+    }
+
+    export override fn popFront(self: mut _) {
+        if self.byteOffset >= self.utf8Data.size {
+            return
+        }
+
+        set self.byteOffset = self.byteOffset + nBytesOfCodepointStartingWith(self.utf8Data[self.byteOffset])
+        if self.byteOffset < self.utf8Data.size {
+            set self.cachedFront = getNextCodepointAt(self.utf8Data, self.byteOffset).first
+            set self.frontCached = true
+        } else {
+            set self.frontCached = false
+        }
     }
 }
 

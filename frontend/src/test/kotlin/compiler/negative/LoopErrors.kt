@@ -49,6 +49,19 @@ class LoopErrors : FreeSpec({
                 .shouldNotFind<UnresolvableFunctionOverloadDiagnostic>()
         }
 
+        "a string gives its codepoints, without an import" {
+            validateModule("""
+                fn first(s: String) -> U32? {
+                    foreach codepoint in s {
+                        return codepoint
+                    }
+
+                    return null
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
         // the iterable expression must be analysed only once; a second time crashed the compiler for !!
         "not-null assertion on the iterable" {
             validateModule("""

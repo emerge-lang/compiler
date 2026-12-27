@@ -2,7 +2,6 @@ package utf8
 
 import emerge.std.io.StandardOut
 import emerge.platform.World
-import emerge.core.utf8.codepoints
 import emerge.std.io.PrintStream
 
 // the byte values are easier to read as U8 literals
@@ -20,7 +19,7 @@ fn check(stdout: mut PrintStream, description: String, borrow data: read Array<U
     try {
         str = String.fromUtf8(toS8(data))
         var codepoints: String = ""
-        foreach codepoint in str.codepoints() {
+        foreach codepoint in str {
             set codepoints = codepoints + " " + codepoint.toString()
         }
         stdout.println(description + ": valid," + codepoints)

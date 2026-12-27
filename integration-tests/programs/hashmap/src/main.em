@@ -3,7 +3,6 @@ package hashmap
 import emerge.std.io.StandardOut
 import emerge.platform.World
 import emerge.core.hash.PolynomialRollingHash
-import emerge.core.utf8.codepoints
 import emerge.std.collections.{Map, HashMap, ArrayList}
 import emerge.std.io.PrintStream
 
@@ -156,7 +155,7 @@ fn main(world: mut World) {
     stdout.println(lookup(m, "k200"))
     stdout.println(lookup(m, "flo"))
 
-    foreach codepoint in "aä€😀".codepoints() {
+    foreach codepoint in "aä€😀" {
         stdout.println(codepoint.toString())
     }
 

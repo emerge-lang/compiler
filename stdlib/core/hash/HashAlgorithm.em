@@ -1,6 +1,5 @@
 package emerge.core.hash
 
-import emerge.core.utf8.codepoints
 import emerge.core.safemath.{plusModulo, timesModulo}
 import emerge.core.hash.{Hashable, HashState}
 
