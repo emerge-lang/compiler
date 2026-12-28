@@ -79,8 +79,8 @@ class BoundInvocationExpression(
     val functionToInvoke: BoundFunction? get() = chosenOverload?.candidate
     private var chosenOverload: OverloadCandidateEvaluation? = null
 
-    /** whether [functionToInvoke] has the name given by the [PreferredFunction]. Meaningful after [semanticAnalysisPhase2] */
-    var isPreferredFunctionChosen = false
+    /** whether [functionToInvoke] has the name given by the [PreferredFunction] */
+    var isPreferredFunctionChosen: Boolean by seanHelper.resultOfPhase2() // reassigned if phase 2 is re-entered by cyclic type inference
         private set
 
     /**
@@ -203,6 +203,8 @@ class BoundInvocationExpression(
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
+            isPreferredFunctionChosen = false
+
             if (!operandUsagesAppliedByCaller) {
                 valueArguments.forEach { it.markEvaluationResultUsed() }
             }

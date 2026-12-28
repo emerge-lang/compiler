@@ -171,6 +171,10 @@ class SeanHelper {
         operator fun setValue(thisRef: Any?, prop: KProperty<*>, value: T)
     }
 
+    /**
+     * @param allowReassignment must be `true` if the phase can be re-entered before it is complete, which happens on
+     * cyclic references in the code being analysed (see [compiler.handleCyclicInvocation])
+     */
     fun <T> resultOfPhase1(allowReassignment: Boolean = true): SeanLateinitDelegate<T> = SeanLateinitDelegateImpl(1, SeanHelper::phase1Done, allowReassignment)
     fun <T> resultOfPhase2(allowReassignment: Boolean = true): SeanLateinitDelegate<T> = SeanLateinitDelegateImpl(2, SeanHelper::phase2Done, allowReassignment)
     fun <T> resultOfPhase3(allowReassignment: Boolean = true): SeanLateinitDelegate<T> = SeanLateinitDelegateImpl(3, SeanHelper::phase3Done, allowReassignment)
@@ -200,7 +204,7 @@ class SeanHelper {
             if (phaseComplete(this@SeanHelper)) {
                 throw InternalCompilerError("Property ${prop.name} is initialized or modified after semantic analysis phase $phaseN was completed")
             }
-            if (this.initialized && allowReassignment) {
+            if (this.initialized && !allowReassignment) {
                 throw InternalCompilerError("Property ${prop.name} was already initialized, cannot re-assign")
             }
 

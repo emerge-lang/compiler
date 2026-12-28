@@ -83,13 +83,13 @@ class BoundSupertypeList(
     /**
      * initialized in [semanticAnalysisPhase1]
      */
-    var preprocessedInheritanceTree: PreprocessedInheritanceTree by seanHelper.resultOfPhase1(allowReassignment = false)
+    var preprocessedInheritanceTree: PreprocessedInheritanceTree by seanHelper.resultOfPhase1()
         private set
 
     /**
      * initialized in [semanticAnalysisPhase1]
      */
-    var hasUnresolvedSupertypes: Boolean by seanHelper.resultOfPhase1(allowReassignment = false)
+    var hasUnresolvedSupertypes: Boolean by seanHelper.resultOfPhase1()
         private set
 
     /**

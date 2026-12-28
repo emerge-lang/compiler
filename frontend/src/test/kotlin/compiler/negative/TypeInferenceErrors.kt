@@ -19,6 +19,29 @@ class TypeInferenceErrors : FreeSpec({
             .shouldFind<TypeDeductionErrorDiagnostic>(allowMultiple = true)
     }
 
+    "cyclic inference in a function that invokes itself" {
+        validateModule("""
+            fn a() = a()
+        """.trimIndent())
+            .shouldFind<TypeDeductionErrorDiagnostic>(allowMultiple = true)
+    }
+
+    "cyclic inference through the receiver of an invocation" {
+        validateModule("""
+            fn a() = a().plus(1)
+        """.trimIndent())
+            .shouldFind<TypeDeductionErrorDiagnostic>(allowMultiple = true)
+    }
+
+    "cyclic inference through the argument of an invocation" {
+        validateModule("""
+            fn f(p: S32) -> S32 = p
+            fn a() = f(b())
+            fn b() = a()
+        """.trimIndent())
+            .shouldFind<TypeDeductionErrorDiagnostic>(allowMultiple = true)
+    }
+
     "cyclic inference in variables and functions (mixed)" {
         validateModule("""
             x = y
