@@ -51,8 +51,7 @@ private fun <T> withInterfaceFiles(written: ModuleInterfaceWriter.Result, action
         locationsFile.writeBytes(written.locationsFile)
         return action(interfaceFile, locationsFile)
     } finally {
-        // a mapped file cannot be deleted on windows
-        runCatching { interfaceFile.deleteIfExists() }
+        interfaceFile.deleteIfExists()
         locationsFile.deleteIfExists()
     }
 }

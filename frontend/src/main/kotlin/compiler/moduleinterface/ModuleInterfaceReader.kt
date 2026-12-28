@@ -18,6 +18,15 @@ import compiler.ast.VariableDeclaration
 import compiler.ast.VariableOwnership
 import compiler.ast.expression.IdentifierExpression
 import compiler.ast.expression.StringLiteralExpression
+import compiler.ast.type.AstAbsoluteTypeReference
+import compiler.ast.type.AstIntersectionType
+import compiler.ast.type.AstMutabilityTypeArgument
+import compiler.ast.type.AstSimpleTypeReference
+import compiler.ast.type.AstSpecificTypeArgument
+import compiler.ast.type.AstTypeArgument
+import compiler.ast.type.AstUnionType
+import compiler.ast.type.NamedTypeReference
+import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeParameter
 import compiler.ast.type.TypeReference
 import compiler.ast.type.TypeVariance
@@ -31,11 +40,8 @@ import compiler.lexer.Span
 import compiler.lexer.StringLiteralContentToken
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.channels.FileChannel
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
+import kotlin.io.path.readBytes
 
 /**
  * What [ModuleInterfaceWriter] has written, as declarations whose code is missing. These can be bound like the ones from
@@ -62,11 +68,8 @@ class ModuleInterface internal constructor(
          * the compiler
          */
         fun read(interfaceFile: Path, locationsFile: Path, compilerVersion: String): ModuleInterface {
-            val data = FileChannel.open(interfaceFile, StandardOpenOption.READ).use {
-                it.map(FileChannel.MapMode.READ_ONLY, 0, it.size())
-            }
             try {
-                return ModuleInterfaceReader(data, SourceLocations(locationsFile), compilerVersion).read()
+                return ModuleInterfaceReader(InputBuffer(interfaceFile.readBytes()), SourceLocations(locationsFile, compilerVersion), compilerVersion).read()
             } catch (ex: InvalidModuleInterfaceException) {
                 throw InvalidModuleInterfaceException("$interfaceFile: ${ex.message}", ex)
             } catch (ex: IndexOutOfBoundsException) {
@@ -77,59 +80,83 @@ class ModuleInterface internal constructor(
 }
 
 private class ModuleInterfaceReader(
-    data: ByteBuffer,
+    private val data: InputBuffer,
     private val locations: SourceLocations,
     private val compilerVersion: String,
 ) {
-    private val data: ByteBuffer = data.order(ByteOrder.LITTLE_ENDIAN)
-    private var position = 0
     private var nLocations = 0
-    private lateinit var tables: TablesReader
+    private lateinit var strings: List<String>
+    private val types = ArrayList<TypeReference>()
     private lateinit var lexerFile: InterfaceSourceFile
 
-    private fun u32(): Int = data.getInt(position).also { position += 4 }
-    private fun <T> list(readElement: () -> T): List<T> {
-        val size = u32()
-        return ArrayList<T>(size).also { list -> repeat(size) { list.add(readElement()) } }
-    }
-    private fun string(): String? = tables.string(u32())
-    private fun type(): TypeReference? = tables.type(u32())
+    private fun u32(): Int = data.u32()
+    private inline fun <T> list(readElement: () -> T): List<T> = data.list(readElement)
+    private inline fun <reified E : Enum<E>> enum(): E? = enumOfCode<E>(u32())
+    private fun string(): String? = u32().let { if (it == 0) null else strings[it - 1] }
+    private fun packageName() = CanonicalElementName.Package(string()!!.split('.'))
+    private fun type(): TypeReference? = u32().let { if (it == 0) null else types[it - 1] }
     private fun location(): Span = lexerFile.spanOfLocation(nLocations++)
 
     private fun keyword(keyword: Keyword, span: Span) = KeywordToken(keyword, span = span)
 
     fun read(): ModuleInterface {
-        if (data.limit() < 3 * 4 || u32() != INTERFACE_MAGIC) {
+        if (u32() != INTERFACE_MAGIC) {
             throw InvalidModuleInterfaceException("this is not a module interface file")
         }
-        if (u32() != INTERFACE_FORMAT_VERSION) {
-            throw InvalidModuleInterfaceException("written by another version of the compiler, the module has to be compiled again")
-        }
-        val compilerVersionString = u32()
-        val stringsOffset = u32()
-        val typesOffset = u32()
-        val modulesOffset = u32()
-        val sourceFilesOffset = u32()
-
-        tables = TablesReader(data, stringsOffset, typesOffset, Span.UNKNOWN)
-        val actualVersion = tables.string(compilerVersionString)
+        val actualVersion = data.text()
         if (actualVersion != compilerVersion) {
             throw InvalidModuleInterfaceException("written by version $actualVersion of the compiler, this is $compilerVersion; the module has to be compiled again")
         }
 
-        position = modulesOffset
-        val modules = list {
-            ModuleInterface.Module(tables.packageName(u32()), list { tables.packageName(u32()) }.toSet())
-        }
-        // types mention no source location of their own
-        tables = TablesReader(data, stringsOffset, typesOffset, InterfaceSourceFile(modules.first().name, locations).spanOfUnknownLocation)
-
-        position = sourceFilesOffset
+        strings = list(data::text)
+        val modules = list { ModuleInterface.Module(packageName(), list(::packageName).toSet()) }
+        val spanOfTypes = InterfaceSourceFile(modules.first().name, locations).spanOfUnknownLocation
+        repeat(u32()) { types.add(typeDefinition(spanOfTypes)) }
         return ModuleInterface(modules, list(::sourceFile), locations)
     }
 
+    private fun typeDefinition(span: Span): TypeReference = when (val kind = u32()) {
+        TYPE_KIND_ABSOLUTE -> {
+            val nullability = enum<TypeReference.Nullability>()!!
+            val mutability = enum<TypeMutability>()
+            val mutabilityParameter = identifier(span)
+            val name = CanonicalElementName.BaseType(packageName(), string()!!)
+            val hasArguments = u32() != 0
+            val arguments = list { typeArgument(span) }
+            AstAbsoluteTypeReference(name, arguments.takeIf { hasArguments }, nullability, mutability, span, mutabilityParameter)
+        }
+        TYPE_KIND_PARAMETER -> {
+            val nullability = enum<TypeReference.Nullability>()!!
+            val mutability = enum<TypeMutability>()
+            val mutabilityParameter = identifier(span)
+            NamedTypeReference(
+                simpleName = string()!!,
+                nullability = nullability,
+                mutability = mutability,
+                span = span,
+                mutabilityParameter = mutabilityParameter,
+                limitedToMutability = enum<TypeMutability>(),
+            )
+        }
+        TYPE_KIND_INTERSECTION -> AstIntersectionType(list { type() as AstSimpleTypeReference }, span)
+        TYPE_KIND_UNION -> AstUnionType(list { type()!! }, span)
+        else -> throw InvalidModuleInterfaceException("unknown kind of type: $kind")
+    }
+
+    private fun typeArgument(span: Span): AstTypeArgument = when (val kind = u32()) {
+        ARGUMENT_KIND_TYPE -> {
+            val variance = enum<TypeVariance>()!!
+            val isRef = u32() != 0
+            AstSpecificTypeArgument(variance, type()!!, isRef = isRef)
+        }
+        ARGUMENT_KIND_MUTABILITY -> AstMutabilityTypeArgument(enum<TypeMutability>(), identifier(span), span)
+        else -> throw InvalidModuleInterfaceException("unknown kind of type argument: $kind")
+    }
+
+    private fun identifier(span: Span): IdentifierToken? = string()?.let { IdentifierToken(it, span) }
+
     private fun sourceFile(): ASTSourceFile {
-        lexerFile = InterfaceSourceFile(tables.packageName(u32()), locations)
+        lexerFile = InterfaceSourceFile(packageName(), locations)
         val file = ASTSourceFile(lexerFile)
         file.typeAliases.addAll(list(::typeAlias))
         file.baseTypes.addAll(list(::baseType))
@@ -140,14 +167,14 @@ private class ModuleInterfaceReader(
 
     private fun visibility(span: Span): AstVisibility? {
         val kind = u32()
-        val packageName = u32()
+        val packageName = string()
         return when (kind) {
             VISIBILITY_DEFAULT -> null
             VISIBILITY_PRIVATE -> AstVisibility.Private(keyword(Keyword.PRIVATE, span))
             VISIBILITY_MODULE -> AstVisibility.Module(keyword(Keyword.MODULE, span))
             VISIBILITY_PACKAGE -> AstVisibility.Package(
                 keyword(Keyword.PACKAGE, span),
-                AstPackageName(tables.packageName(packageName).components.map { IdentifierToken(it, span) }),
+                AstPackageName(packageName!!.split('.').map { IdentifierToken(it, span) }),
             )
             VISIBILITY_EXPORT -> AstVisibility.Export(keyword(Keyword.EXPORT, span))
             else -> throw InvalidModuleInterfaceException("unknown visibility: $kind")
@@ -162,7 +189,7 @@ private class ModuleInterfaceReader(
 
     private fun typeParameters(span: Span): List<TypeParameter> = list {
         val name = IdentifierToken(string()!!, span)
-        val variance = enumOfCode<TypeVariance>(u32())!!
+        val variance = enum<TypeVariance>()!!
         val isMutabilityParameter = u32() != 0
         TypeParameter(variance, name, type(), span, isMutabilityParameter)
     }
@@ -235,7 +262,7 @@ private class ModuleInterfaceReader(
     private fun parameter(): VariableDeclaration {
         val name = string()!!
         val span = location()
-        val ownership = enumOfCode<VariableOwnership>(u32())
+        val ownership = enum<VariableOwnership>()
         return VariableDeclaration(
             span,
             AstAnnotationSet.EMPTY,

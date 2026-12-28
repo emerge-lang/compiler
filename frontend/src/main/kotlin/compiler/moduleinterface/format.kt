@@ -3,46 +3,46 @@ package compiler.moduleinterface
 import compiler.ast.type.AstAbsoluteTypeReference
 import compiler.ast.type.AstIntersectionType
 import compiler.ast.type.AstMutabilityTypeArgument
-import compiler.ast.type.AstSimpleTypeReference
 import compiler.ast.type.AstSpecificTypeArgument
 import compiler.ast.type.AstTypeArgument
 import compiler.ast.type.AstUnionType
 import compiler.ast.type.AstWildcardTypeArgument
 import compiler.ast.type.NamedTypeReference
-import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
-import compiler.ast.type.TypeVariance
-import compiler.lexer.IdentifierToken
-import compiler.lexer.Span
-import io.github.tmarsteel.emerge.common.CanonicalElementName
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /*
-The format of module interface files. All numbers are little-endian, all offsets count from the start of the file.
+The format of module interface files. They are written and read from start to end, as sequences of these:
 
-    header
-        u32     magic
-        u32     format version
-        u32     string: version of the compiler
-        u32 x4  offsets of the sections: strings, types, modules, source files
-    strings
-        u32     n
-        u32 x n+1 offsets; string i is the UTF-8 in between offset i and i+1
-    types
-        u32     n
-        u32 x n offsets of the types. A type mentions only types with a smaller index
-    modules
-        list of: string: name, list of strings: the modules it uses
-    source files
-        list of: string: package, list each of the type aliases, base types, functions, global variables
+    u32     little-endian
+    text    u32: number of bytes, UTF-8
+    list    u32: number of elements, the elements
 
-Strings and types are mentioned by their index, 0 is none; so the first one has index 1. A list is preceded by its
-length (u32). ModuleInterfaceWriter is the reference for the layout of the declarations.
+The file with the interface:
+
+    u32     magic
+    text    version of the compiler
+    list of the strings: text
+    list of the modules: string: name, list of strings: the modules it uses
+    list of the types; a type mentions only types before it
+    list of the source files: string: package, list each of the type aliases, base types, functions, global variables
+
+Strings and types are mentioned by their index, 0 is none; so the first one has index 1.
+
+The file with the locations, for diagnostics only:
+
+    u32     magic
+    text    version of the compiler
+    list of the source files: text: path, text: package
+    list of the locations: u32: index of the source file, u32 x4: line and column of the start and the end
+    list of the names that are missing in the interface: text, see hiddenName
+
+There is no version of the format, as the compiler accepts only files of its own version. ModuleInterfaceWriter is the
+reference for the layout of the declarations.
 */
 internal const val INTERFACE_MAGIC = 0x00494D45 // "EMI\0"
 internal const val LOCATIONS_MAGIC = 0x534D4945 // "EIMS"
-internal const val INTERFACE_FORMAT_VERSION = 1
 
 internal const val TYPE_KIND_ABSOLUTE = 1
 internal const val TYPE_KIND_PARAMETER = 2
@@ -88,20 +88,21 @@ internal inline fun <reified E : Enum<E>> enumOfCode(code: Int): E? = if (code =
 /** Grows as needed */
 internal class OutputBuffer {
     private var data = ByteBuffer.allocate(64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
-    val position: Int get() = data.position()
 
     fun u32(value: Int) {
         assureRemaining(4)
         data.putInt(value)
     }
 
-    fun setU32(at: Int, value: Int) {
-        data.putInt(at, value)
-    }
-
     fun bytes(value: ByteArray) {
         assureRemaining(value.size)
         data.put(value)
+    }
+
+    fun text(value: String) {
+        val utf8 = value.toByteArray(Charsets.UTF_8)
+        u32(utf8.size)
+        bytes(utf8)
     }
 
     inline fun <T> list(elements: Collection<T>, write: (T) -> Unit) {
@@ -119,6 +120,36 @@ internal class OutputBuffer {
     }
 
     fun toByteArray(): ByteArray = data.array().copyOf(data.position())
+}
+
+/** The counterpart of [OutputBuffer] */
+internal class InputBuffer(content: ByteArray) {
+    private val data = ByteBuffer.wrap(content).order(ByteOrder.LITTLE_ENDIAN)
+
+    fun u32(): Int {
+        if (data.remaining() < 4) {
+            throw InvalidModuleInterfaceException("the file is truncated")
+        }
+        return data.getInt()
+    }
+
+    fun text(): String {
+        val utf8 = ByteArray(size())
+        data.get(utf8)
+        return String(utf8, Charsets.UTF_8)
+    }
+
+    inline fun <T> list(readElement: () -> T): List<T> {
+        val size = size()
+        return ArrayList<T>(size).also { list -> repeat(size) { list.add(readElement()) } }
+    }
+
+    /** All that has a size takes at least a byte per element. So this avoids allocating a lot for a corrupt file. */
+    private fun size(): Int = u32().also {
+        if (it !in 0..data.remaining()) {
+            throw InvalidModuleInterfaceException("the file is corrupt or truncated")
+        }
+    }
 }
 
 /** Collects the strings and types, so that each is written only once */
@@ -182,106 +213,13 @@ internal class TablesWriter {
                 into.add(ARGUMENT_KIND_MUTABILITY)
                 into.add(argument.mutability.code)
                 into.add(string(argument.mutabilityParameter?.value))
-                into.add(0)
             }
             is AstWildcardTypeArgument -> error("see toSelfContainedAst")
         }
     }
 
-    fun writeTypes(out: OutputBuffer) {
-        val offsetsAt = out.position + 4
-        out.u32(typeIndices.size)
-        repeat(typeIndices.size) { out.u32(0) }
-        typeIndices.keys.forEachIndexed { index, encoded ->
-            out.setU32(offsetsAt + index * 4, out.position)
-            encoded.forEach(out::u32)
-        }
-    }
-
-    fun writeStrings(out: OutputBuffer) {
-        val offsetsAt = out.position + 4
-        out.u32(stringIndices.size)
-        repeat(stringIndices.size + 1) { out.u32(0) }
-        stringIndices.keys.forEachIndexed { index, value ->
-            out.setU32(offsetsAt + index * 4, out.position)
-            out.bytes(value.toByteArray(Charsets.UTF_8))
-        }
-        out.setU32(offsetsAt + stringIndices.size * 4, out.position)
-    }
-}
-
-/** Decodes strings and types on first use */
-internal class TablesReader(
-    private val data: ByteBuffer,
-    private val stringsOffset: Int,
-    private val typesOffset: Int,
-    /** given to all the types */
-    private val span: Span,
-) {
-    private val strings = arrayOfNulls<String>(data.getInt(stringsOffset))
-    fun string(index: Int): String? {
-        if (index == 0) {
-            return null
-        }
-
-        strings[index - 1]?.let { return it }
-        val offsetsAt = stringsOffset + 4 + (index - 1) * 4
-        val start = data.getInt(offsetsAt)
-        val bytes = ByteArray(data.getInt(offsetsAt + 4) - start)
-        data.get(start, bytes)
-        return String(bytes, Charsets.UTF_8).also { strings[index - 1] = it }
-    }
-
-    private val packages = HashMap<Int, CanonicalElementName.Package>()
-    fun packageName(stringIndex: Int): CanonicalElementName.Package = packages.getOrPut(stringIndex) {
-        CanonicalElementName.Package(string(stringIndex)!!.split('.'))
-    }
-
-    private val types = arrayOfNulls<TypeReference>(data.getInt(typesOffset))
-    fun type(index: Int): TypeReference? {
-        if (index == 0) {
-            return null
-        }
-
-        types[index - 1]?.let { return it }
-        return readType(data.getInt(typesOffset + 4 + (index - 1) * 4)).also { types[index - 1] = it }
-    }
-
-    private fun readType(offset: Int): TypeReference {
-        fun int(index: Int) = data.getInt(offset + index * 4)
-        return when (val kind = int(0)) {
-            TYPE_KIND_ABSOLUTE -> AstAbsoluteTypeReference(
-                CanonicalElementName.BaseType(packageName(int(4)), string(int(5))!!),
-                if (int(6) == 0) null else List(int(7)) { index -> readArgument(offset + (8 + index * 4) * 4) },
-                enumOfCode<TypeReference.Nullability>(int(1))!!,
-                enumOfCode<TypeMutability>(int(2)),
-                span,
-                identifier(int(3)),
-            )
-            TYPE_KIND_PARAMETER -> NamedTypeReference(
-                simpleName = string(int(4))!!,
-                nullability = enumOfCode<TypeReference.Nullability>(int(1))!!,
-                mutability = enumOfCode<TypeMutability>(int(2)),
-                span = span,
-                mutabilityParameter = identifier(int(3)),
-                limitedToMutability = enumOfCode<TypeMutability>(int(5)),
-            )
-            TYPE_KIND_INTERSECTION -> AstIntersectionType(List(int(1)) { type(int(2 + it)) as AstSimpleTypeReference }, span)
-            TYPE_KIND_UNION -> AstUnionType(List(int(1)) { type(int(2 + it))!! }, span)
-            else -> throw InvalidModuleInterfaceException("unknown kind of type: $kind")
-        }
-    }
-
-    private fun readArgument(offset: Int): AstTypeArgument {
-        fun int(index: Int) = data.getInt(offset + index * 4)
-        return when (val kind = int(0)) {
-            ARGUMENT_KIND_TYPE -> AstSpecificTypeArgument(enumOfCode<TypeVariance>(int(1))!!, type(int(3))!!, isRef = int(2) != 0)
-            ARGUMENT_KIND_MUTABILITY -> AstMutabilityTypeArgument(enumOfCode<TypeMutability>(int(1)), identifier(int(2)), span)
-            else -> throw InvalidModuleInterfaceException("unknown kind of type argument: $kind")
-        }
-    }
-
-    private fun identifier(stringIndex: Int): IdentifierToken? = string(stringIndex)?.let { IdentifierToken(it, span) }
+    fun writeStrings(out: OutputBuffer) = out.list(stringIndices.keys, out::text)
+    fun writeTypes(out: OutputBuffer) = out.list(typeIndices.keys) { encoded -> encoded.forEach(out::u32) }
 }
 
 class InvalidModuleInterfaceException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)

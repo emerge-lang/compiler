@@ -2,8 +2,8 @@ package compiler.moduleinterface
 
 import compiler.ast.AstFunctionAttribute
 import compiler.ast.AstVisibility
-import compiler.ast.type.AstIntersectionType
 import compiler.ast.type.AstAbsoluteTypeReference
+import compiler.ast.type.AstIntersectionType
 import compiler.ast.type.SlotOwnership
 import compiler.ast.type.TypeReference
 import compiler.binding.AccessorKind
@@ -56,26 +56,24 @@ class ModuleInterfaceWriter private constructor(
     }
 
     private fun writeInterface(): ByteArray {
-        out.u32(INTERFACE_MAGIC)
-        out.u32(INTERFACE_FORMAT_VERSION)
-        string(compilerVersion)
-        val sectionsAt = out.position
-        repeat(4) { out.u32(0) }
+        out.list(modules.flatMap { it.sourceFiles }.filter { it.hasAnythingVisibleOutside() }, ::sourceFile)
+        val sourceFiles = out.toByteArray()
 
-        out.setU32(sectionsAt + 8, out.position)
-        out.list(modules) { module ->
-            string(module.moduleName.toString())
-            out.list(module.explicitlyDependsOnModules.map { it.toString() }.sorted(), ::string)
+        // these are complete only now
+        val file = OutputBuffer()
+        val modulesAndUses = modules.map { module ->
+            Pair(tables.string(module.moduleName.toString()), module.explicitlyDependsOnModules.map { it.toString() }.sorted().map(tables::string))
         }
-
-        out.setU32(sectionsAt + 12, out.position)
-        out.list(modules.flatMap { it.sourceFiles }.filter { it.hasAnythingVisibleOutside() }) { sourceFile(it) }
-
-        out.setU32(sectionsAt + 4, out.position)
-        tables.writeTypes(out)
-        out.setU32(sectionsAt, out.position)
-        tables.writeStrings(out)
-        return out.toByteArray()
+        file.u32(INTERFACE_MAGIC)
+        file.text(compilerVersion)
+        tables.writeStrings(file)
+        file.list(modulesAndUses) { (name, uses) ->
+            file.u32(name)
+            file.list(uses, file::u32)
+        }
+        tables.writeTypes(file)
+        file.bytes(sourceFiles)
+        return file.toByteArray()
     }
 
     private fun SourceFile.hasAnythingVisibleOutside() = with(context) {
@@ -228,13 +226,11 @@ class ModuleInterfaceWriter private constructor(
         val indexByFile = files.withIndex().associate { (index, file) -> file to index }
         val out = OutputBuffer()
         out.u32(LOCATIONS_MAGIC)
-        out.u32(INTERFACE_FORMAT_VERSION)
-        fun string(value: String) {
-            val bytes = value.toByteArray(Charsets.UTF_8)
-            out.u32(bytes.size)
-            out.bytes(bytes)
+        out.text(compilerVersion)
+        out.list(files) {
+            out.text(it.toString())
+            out.text(it.packageName.toString())
         }
-        out.list(files) { string(it.toString()) }
         out.list(locations) {
             out.u32(indexByFile.getValue(it.sourceFile))
             out.u32(it.fromLineNumber.toInt())
@@ -242,7 +238,7 @@ class ModuleInterfaceWriter private constructor(
             out.u32(it.toLineNumber.toInt())
             out.u32(it.toColumnNumber.toInt())
         }
-        out.list(hiddenNames().distinct().sorted(), ::string)
+        out.list(hiddenNames().distinct().sorted(), out::text)
         return out.toByteArray()
     }
 
