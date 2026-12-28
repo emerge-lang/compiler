@@ -155,6 +155,8 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
                     storeCoreFunctionReference(llvmContext, it.canonicalName, fn)
                 }
 
+            llvmContext.verifyAllIntrinsicsImplemented(targetName)
+
             softwareContext.packagesSeq
                 .flatMap { it.classes }
                 .filter { it.autoboxer !is Autoboxer.PrimitiveType }

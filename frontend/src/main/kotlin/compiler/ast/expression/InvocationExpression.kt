@@ -54,6 +54,7 @@ class InvocationExpression(
             ?.let { BoundInvocationExpression.NullSafeAccess(it, MutableExecutionScopedCTContext.deriveConditionalFrom(boundReceiver?.modifiedContext ?: context)) },
         boundArguments: List<BoundExpression<*>> = argumentExpressions.chain(nullSafeAccess?.contextWhenReceiverNotNull ?: boundReceiver?.modifiedContext ?: context).toList(),
         operandUsagesAppliedByCaller: Boolean = false,
+        preferredFunction: BoundInvocationExpression.PreferredFunction? = null,
     ): BoundInvocationExpression {
         val contextForArguments = nullSafeAccess?.contextWhenReceiverNotNull ?: boundReceiver?.modifiedContext ?: context
         val contextAfterArguments = boundArguments.lastOrNull()?.modifiedContext ?: contextForArguments
@@ -74,6 +75,7 @@ class InvocationExpression(
             candidateFilter,
             disambiguationBehavior,
             operandUsagesAppliedByCaller,
+            preferredFunction,
         )
     }
 }

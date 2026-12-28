@@ -33,6 +33,22 @@ A `String` holds UTF-8, and the compiler only ever puts valid UTF-8 into a binar
 
 `\0` is safe to use: a `String` stores the number of its bytes instead of relying on a terminating null.
 
+## Codepoints
+
+There are no character literals. A codepoint is a `U32`, and is written as a string literal with an index:
+
+```
+foreach codepoint in line {
+    if codepoint == "#"[0] {
+        ...
+    }
+}
+```
+
+The compiler replaces a string literal that is indexed with an integer literal by the codepoint. So this creates no
+`String` at runtime, can be used in `nothrow` functions, and an index that is out of bounds is an error at compile time.
+The type is `U32` everywhere, as for every other `string[index]`.
+
 ## String interpolation
 
 Not implemented yet; the syntax is decided and reserved. An expression in `\{` and `}` is evaluated, and its result
@@ -87,9 +103,10 @@ It finds the closing `}` by counting braces, as the expression can contain brace
 |------------------------------------------|---------------------------------------------------------------------|-------------------------------------|
 | decoding source files                    | `SourceSet.load` and `SourceTextDecoder` in `frontend/…/lexer`      | `MalformedSourceEncodingDiagnostic` |
 | string literals and escape sequences     | `collectStringContent` and the functions below it in `lexer.kt`     | `IllegalEscapeSequenceDiagnostic`   |
+| `"#"[0]` as a constant                   | `AstIndexAccessExpression`, `BoundStringLiteralCodepointExpression` | `StringLiteralIndexOutOfBoundsDiagnostic` |
 | encoding to UTF-8                        | `BoundStringLiteralExpression.toBackendIrExpression`                |                                     |
 | `String` constants in the binary         | `emergeStringLiteral` in `llvm-backend/…/codegen/llvm_dsl.kt`       |                                     |
 
-Tests: `LexerTest` (escape sequences, illegal ones and where they are reported), `LiteralErrors` in
+Tests: `LexerTest` (escape sequences, illegal ones and where they are reported), `StringLiteralIndexTests`, `LiteralErrors` in
 `frontend/src/test/kotlin/compiler/negative`, and the `strings` program in the integration tests, which checks the
 bytes that escape sequences produce at runtime.

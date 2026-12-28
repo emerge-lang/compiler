@@ -10,10 +10,10 @@ export interface Comparable<T> {
 }
 
 // @return [self], or [bound] if [self] is less than it
-export fn coerceAtLeast<T : Comparable<T>>(capture self: T, bound: T) -> T = if self < bound bound else self
+export fn coerceAtLeast<T : Comparable<T>>(capture self: T, bound: T) -> T = if (self < bound) bound else self
 
 // @return [self], or [bound] if [self] is greater than it
-export fn coerceAtMost<T : Comparable<T>>(capture self: T, bound: T) -> T = if self > bound bound else self
+export fn coerceAtMost<T : Comparable<T>>(capture self: T, bound: T) -> T = if (self > bound) bound else self
 
 // @return the value in [range] that is closest to [self]
 // @throws EmptyRangeException if [range] is empty

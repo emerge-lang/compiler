@@ -12,6 +12,9 @@ class BoundIndexAccessExpression(
     private val hiddenInvocation: BoundInvocationExpression,
     override val modifiedContext: ExecutionScopedCTContext,
 ) : BoundExpression<Expression> by hiddenInvocation {
+    /** whether the value is created anew for every access. Available after [semanticAnalysisPhase2] */
+    val isFreshObject: Boolean get() = hiddenInvocation.returnsFreshObject
+
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         hiddenInvocation.semanticAnalysisPhase2(diagnosis)
 

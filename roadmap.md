@@ -6,31 +6,13 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       1. build profiles instead of targets so users can configure debug vs release builds
       2. a mandatory build directory, with target output directories derived
    6. on slower machines, incremental debug builds are a blessing. look into making that possible; simply not recompiling stdlib would already help
-   7. string == codepoint sequence isn't fully coherent, e.g. need to import emerge.core.utf8.codepoints to iterate codepoints
-   8. utf8 encoding, at least to give String a ctor from U32 codepoints
    10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
-   11. provide access to argv
-   12. string functions
-       * whitespace, e.g. trim()
-       * parsing, e.g. split(delimiter), getAtIndex(UWord) -> S32 for codepoints
-         * a static `"#"[0]` needs to be optimized to a codepoint value by the frontend; otherwise blows up runtime
-   15. inference doesn't help with nested generics. E.g. given `var x: ArrayList<ArrayList<String>>`, `set x = ArrayList()`
-       infers the inner type argument to be `Any`, incorrectly
+   11. provide access to argv, env and aux
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
-   19. +=, -= etc operators
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
-   21. boxing memory leaks quickly become a problem for nontrivial programs, e.g. aoc26 dd0bf20 OOMs even on my 8GiB RAM moto edge 30 neo; completed on a 32GiB RAM hetzner VM, though
-       * the leaks known so far are fixed; to be confirmed with aoc26
-   22. compiling aoc26 dd0bf20 on aarch64 ubuntu 24 had LLVM crash
-   25. the compiler overflows the stack on functions with many statements. 250 times `f((5 as S32).pow(2) == 25)` suffices;
-       400 times `f(true)` is fine. `CTContext.resolveBaseType` recurses through the nested contexts
-   26. the compiler overflows the stack when the bound of a type parameter mentions the parameter and cannot be resolved, e.g. given
-       `class Max<T : Unknown<T>>`, `any: Max<*> = m`. Also happens when the name is ambiguous, e.g. for a user-defined `Comparable`.
-       It's `TypeUnification.getFinalTypeFor` and `ErroneousType.instantiateFreeVariables` invoking each other
-   27. number literals don't adopt the type inferred for a type parameter. E.g. `size.coerceAtLeast(3)` and `map[7]` need `3 as UWord`
-       and `7 as U32`
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
+   32. allow semicolons as an alternative to semantic newlines. So you can write `fn x() { a(); b(); }` as well as `class X { a = 0; b = 2; }`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
@@ -67,11 +49,14 @@ This file describes the Items that are next on the TODO list. **This list is NOT
        * setting up a new project including bazel build
        * adding modules or dependencies to existing projects
        * if emerge ecosystem/libraries are already a thing: manage dependencies
-8. improve type inference: e.g. given `var x: Array<mut Foo?>`, writing `set x = Array.new(10, null)` gives an error
-    because the `null` stays typed as `Nothing` and doesn't react to the `mut Foo?` type from the slot.
-    * the explicit type arguments of a call give its arguments their expected types only where there is a single
-      overload: with several, a numeric literal argument takes a type only from parameters declared with a numeric
-      type (`inferTypesOfNumericLiteralArguments`)
+8. improve type inference:
+    * array literals don't adapt to a type parameter that is inferred from something else. Given
+      `fn f<T>(a: Array<T>, b: T)` and `x: U8`, `f([1, 2], x)` gives an error because the elements are `S32`. Also, given
+      `fn g<T>(a: const Array<T>)`, `g([1, 2])` gives an error because the array is only `own` when there is an expected type
+    * array literals only take their element type from an expected `Array`, not from an expected supertype of it:
+      `String.fromCodepoints([0x61])` gives an error because it takes an `Iterable<U32>`, and the elements are `S32`
+    * where there are several overloads, only numeric literals get an expected type, not the other arguments
+      (`argumentsSemanticAnalysisPhase2` in `BoundInvocationExpression`)
 9. a file-private class having a default-visibility member of another file-private class, that should be fine.
    Right now, emits an error (see e.g. LinkedList.em class Node)
 10. Function types
@@ -87,10 +72,15 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     4. implement `foo()` where `foo` is an expression of a function type
        * !! edge case: `objectRef.foo()` where `foo` is a property of a function type
     5. implement lambda functions
-       * syntax idea
+       * syntax idea 1
          * single expression lambda: `fn (a, b) -> a + b`
          * code-chunk lambda: `fn (a, b) -> { ... ; ... ; return x }`
          * what about implicit `it` for single-parameter function types? `fn -> it.foo` and `fn { it.foo }`?
+       * syntax idea 2
+         * single expression lambda: `|a, b| => a + b`
+         * code-chunk lambda: `|a, b| { ... ; ...; x; }` with implicit return of last expression in the block
+         * 0-argument lambda: `=> 5`
+         * 1-argument lambda with implicit `it` parameter: `=> it.x`, e.g. `persons.filter(=> it.age >= 18)`
     6. implement last-argument lambdas like in Kotlin?
        * `fn a(p1: S32, p2: () -> Unit)` and invoke like `a(3) { /* lambda body */ }`
     7. a builtin that bridges from `nothrow` code into throwing code, e.g.
@@ -111,6 +101,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     * for this, the logic to determine where reference counts are needed must move from the LLVM backend to
       the frontend; the frontend has the tools to deal with the complexity, the backend doesn't. Especially
       temporary values are BAD offenders
+    * avoid boxing when an override returns a primitive but the abstract function declares a reference or generic type. Most
+      prevalent example is the `UWordRange : InputRange` in `foreach i in 0..<array.size`.
+      This will probably synergize with every case of devirtualization that is implemented
 14. generic code can't hand an `own` value through and keep it `own`. Type parameters are never bound to an `own`
     type, as generic code makes any number of references to a value of type `T`; `own T` on a parameter or return
     type is an `own` reference to a value of the type argument (see [docs/freezing.md](docs/freezing.md))

@@ -49,9 +49,9 @@ fn borrowOnly<T>(borrow x: read T) {}
 fn first<T>(capture a: T, capture b: T) -> T {
     return a
 }
-fn maybe(n: S32) -> S32? = if n > 0 n else null
-fn maybeArray(n: S32) -> const Array<S32>? = if n > 0 [n, n] else null
-fn maybeObj(n: S32) -> Obj? = if n > 0 Obj(n) else null
+fn maybe(n: S32) -> S32? = if (n > 0) n else null
+fn maybeArray(n: S32) -> const Array<S32>? = if (n > 0) [n, n] else null
+fn maybeObj(n: S32) -> Obj? = if (n > 0) Obj(n) else null
 fn anyOf(n: S32) -> const Any = n
 fn anyOfArray(n: S32) -> const Any {
     array: const Array<S32> = [n, n, n]
@@ -130,19 +130,19 @@ private fn branches() {
     tryPick(true)
     tryPick(false)
     // the results are not used
-    if isNull(maybe(1)) maybe(2) else maybe(3)
+    if (isNull(maybe(1))) maybe(2) else maybe(3)
 }
 
 private fn pick(b: Bool) {
     array: const Array<S32> = [1, 2]
-    asAny: const Any = if b 5 else "a string"
+    asAny: const Any = if (b) 5 else "a string"
     assert((asAny is S32) == b)
-    nullable: S32? = if b 6 else null
+    nullable: S32? = if (b) 6 else null
     assert(isNull(nullable) == (not b))
-    arrayOrNumber: const Any = if b array else 7
+    arrayOrNumber: const Any = if (b) array else 7
     assert((arrayOrNumber is S32) == (not b))
-    consume::<const Any>(if b 8 else "a string")
-    sum = (if b 1 else 2) + 1
+    consume::<const Any>(if (b) 8 else "a string")
+    sum = (if (b) 1 else 2) + 1
     assert(sum > 1)
 }
 
@@ -163,18 +163,18 @@ private fn tryPick(b: Bool) {
     assert((asAny is S32) == b)
     nested: const Any = try {
         failIf(b)
-        if b 6 else "a string"
+        if (b) 6 else "a string"
     } catch e {
-        if b 7 else [1, 2]
+        if (b) 7 else [1, 2]
     }
     assert((nested is S32) == b)
     nestedNullable: S32? = try {
         failIf(b)
-        if b null else 8
+        if (b) null else 8
     } catch e {
         maybe(9)
     }
-    assert((nestedNullable ?: 0) == (if b 9 else 8))
+    assert((nestedNullable ?: 0) == (if (b) 9 else 8))
 }
 
 private fn coalescing() {

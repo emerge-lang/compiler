@@ -40,17 +40,17 @@ class OwnedConversionIrTests : FreeSpec({
                 mixin ThrowableTrait("expected")
             }
         }
-        fn mixedIf(b: Bool, n: S32) -> const Any = if b n else "a string"
+        fn mixedIf(b: Bool, n: S32) -> const Any = if (b) n else "a string"
         fn sameTypeIf(b: Bool, x: const Obj, y: const Obj) -> const Obj {
-            z: const Obj = if b x else y
+            z: const Obj = if (b) x else y
             return z
         }
         fn nullableTarget(b: Bool) {
-            x: S32? = if b 6 else 7
+            x: S32? = if (b) 6 else 7
         }
-        fn nullBranch(b: Bool) -> S32? = if b 6 else null
+        fn nullBranch(b: Bool) -> S32? = if (b) 6 else null
         fn returningBranch(b: Bool) -> S32? {
-            x: S32? = if b 6 else return null
+            x: S32? = if (b) 6 else return null
             return x
         }
         fn mixedTry() -> const Any = try {
@@ -59,7 +59,7 @@ class OwnedConversionIrTests : FreeSpec({
             "a string"
         }
         fn nested(b: Bool) -> const Any = try {
-            if b risky() else "a string"
+            if (b) risky() else "a string"
         } catch e {
             5
         }

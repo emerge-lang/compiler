@@ -678,6 +678,40 @@ overloads the operator. Dispatch is the same as if the function was invoked dire
 |`a[i]`        |`getAtIndex`      |`a.getAtIndex(i)`                |
 |`set a[i] = b`|`setAtIndex`      |`a.setAtIndex(i, b)`             |
 
+Modifying assignments use the same functions, or ones that change the target in place:
+
+|source        |in-place function   |is otherwise the same as|
+|--------------|--------------------|------------------------|
+|`set t += v`  |`addToSelf`         |`set t = t + v`         |
+|`set t -= v`  |`subtractFromSelf`  |`set t = t - v`         |
+|`set t *= v`  |`multiplySelfBy`    |`set t = t * v`         |
+|`set t /= v`  |`divideSelfBy`      |`set t = t / v`         |
+|`set t &= v`  |`bitwiseAndSelfWith`|`set t = t & v`         |
+|`set t \|= v` |`bitwiseOrSelfWith` |`set t = t \| v`        |
+
+* All of `v` is the operand: `set x *= a + b` is `set x = x * (a + b)`.
+* The expressions in the target are evaluated only once: in `set a[f()] += 3`, that goes for both `a` and `f()`. They
+  are evaluated first, then the current value of the target, then the operand.
+* `set o?.m += v` does nothing if `o` is null, `v` isn't evaluated either.
+* If there is an in-place function that takes the operand, it is always the one to be invoked, even if there is e.g. a
+  `plus`, too. Nothing is assigned then, so the target needn't be a `var`, and neither `setAtIndex` nor a setter is
+  invoked:
+
+      class Counter {
+          var n: S32 = 0
+          operator fn addToSelf(self: mut _, operand: S32) {
+              set self.n += operand
+          }
+      }
+
+      c: mut _ = Counter()
+      set c += 2 // c.addToSelf(2)
+
+* The mutability of the target has no influence on that choice. If there is an `addToSelf` and the target is `read` or
+  `const`, `+=` is an error. `set t = t + v` still works.
+* There is one exception: if the current value is given by a getter or `getAtIndex` with a return type that is `own`, it
+  is a new object, and changes to it would be lost. Then, the result of `plus` is assigned.
+
 Declaring `compareTo` for `Comparable<T>` makes a type usable with everything that works on ordered values, e.g.
 `a.coerceAtLeast(b)` and `a.coerceIn(b..=c)`.
 

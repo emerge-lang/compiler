@@ -160,7 +160,7 @@ class TokenErrors : FreeSpec({
                 class Box<E> {}
                 token interface Clock {}
                 fn test(c: Bool, s: read Shape, b: read Box<Clock>) -> read NonToken {
-                    return if c s else b
+                    return if (c) s else b
                 }
             """.trimIndent())
                 .shouldFind<ReturnTypeMismatchDiagnostic>()
@@ -173,7 +173,7 @@ class TokenErrors : FreeSpec({
                     return make()
                 }
                 fn test(c: Bool, n: const Named) {
-                    x = if c make() else n
+                    x = if (c) make() else n
                     y: const Named = x
                 }
             """.trimIndent())
@@ -714,7 +714,7 @@ class TokenErrors : FreeSpec({
                 token class Clock {}
                 class Plain {}
                 fn test(c: read Clock, p: read Plain, cond: Bool) {
-                    x = if cond c else p
+                    x = if (cond) c else p
                     a: read Any = x
                     n: read NonToken = x
                 }
@@ -729,7 +729,7 @@ class TokenErrors : FreeSpec({
                 class Plain {}
                 class Other {}
                 fn test(o: read Other, p: read Plain, cond: Bool) {
-                    x = if cond o else p
+                    x = if (cond) o else p
                     n: read NonToken = x
                 }
             """.trimIndent()) should haveNoDiagnostics()

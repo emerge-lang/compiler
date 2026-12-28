@@ -255,9 +255,12 @@ object VariableTypeRefinement : EphemeralStateClass<BoundVariable, VariableTypeR
             return origin == other.origin && path == other.path && intersectWith == other.intersectWith
         }
 
-        override fun hashCode(): Int {
-            return (origin.hashCode() * 31 + path.hashCode()) * 31 + intersectWith.hashCode()
-        }
+        /**
+         * Computed only once: the [origin] of a joined refinement contains the refinements it was joined from, which can
+         * be joined ones, too, and so on for all the branches before.
+         */
+        private val hashCode = origin.hashCode() * 31 + path.hashCode()
+        override fun hashCode(): Int = hashCode
 
         sealed interface Origin {
             /** established by a [Effect.Refine] in [context], where it starts to be valid */

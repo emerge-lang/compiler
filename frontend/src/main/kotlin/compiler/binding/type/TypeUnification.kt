@@ -226,6 +226,14 @@ class TypeUnification private constructor(
     fun binds(parameter: BoundTypeParameter): Boolean = parameter in variableStates
 
     /**
+     * @return whether [parameter] can only stand for a single type, regardless of any further constraints
+     */
+    fun isBoundToExactlyOneType(parameter: BoundTypeParameter): Boolean {
+        val state = variableStates[parameter] ?: return false
+        return state.isExact || state.lowerBound == state.upperBound
+    }
+
+    /**
      * @return `this`, with [parameters] taking an [ErroneousType] as their final value: a constraint on them failed
      * and was reported, so whatever else they would be inferred to, e.g. their bound, would only lead to more
      * errors about the same mistake
@@ -245,6 +253,9 @@ class TypeUnification private constructor(
         if (state.isErroneous) {
             return ErroneousType(parameter.context, NamedTypeReference(parameter.astNode.name), null, emptyList())
         }
+        if (state.isSubstitution) {
+            return state.lowerBound
+        }
 
         val raw = state.lowerBound.takeUnless { it.isNonNullableNothing }
             ?.let { lowerBound -> if (state.lowerBoundIsOnlyOwnValues) lowerBound.withMutability(state.mutabilityForOwnValues) else lowerBound }
@@ -259,19 +270,19 @@ class TypeUnification private constructor(
     }
 
     /**
-     * A type parameter is never bound to an `own` type, see [VariableState.lowerBoundIsOnlyOwnValues]. For
-     * the variables where that matters, the type the call is expected to return can tell the mutability to pick instead:
-     * `b: Box<const Foo> = Box(Foo())`.
+     * What the type that the result of a call is expected to have tells about the type arguments of that call. E.g. for
+     * `x: Box<String> = Box()`, that `T` is `String`. As a type parameter is never bound to an `own` type (see
+     * [VariableState.lowerBoundIsOnlyOwnValues]), it also tells the mutability to pick instead: `b: Box<const Foo> = Box(Foo())`.
      * @param returnType the return type of the function being called, with the [TypeVariable]s of this unification
-     * @return `this`, plus the constraint that [returnType] is assignable to [expectedType]; or `this` if no variable
-     * needs a mutability picked, or if [expectedType] cannot be met. The latter is for the code using the return value to complain about.
+     * @return `this`, plus the constraint that [returnType] is assignable to [expectedType]; except for the parts of that
+     * constraint that cannot be met. These are for the code using the return value to complain about.
      */
-    fun plusExpectedTypeForOwnValues(
+    fun plusExpectedType(
         returnType: BoundTypeReference,
         expectedType: BoundTypeReference,
         assignmentLocation: Span,
     ): TypeUnification {
-        if (variableStates.values.none { it.lowerBoundIsOnlyOwnValues }) {
+        if (!returnType.mentionsTypeVariables) {
             return this
         }
 
@@ -284,7 +295,27 @@ class TypeUnification private constructor(
             return this
         }
 
-        return withExpectedType
+        val hasOwnValues = variableStates.values.any { it.lowerBoundIsOnlyOwnValues }
+        val unjustifiedlyNarrowed = withExpectedType.variableStates.filter { (parameter, state) ->
+            val stateBefore = variableStates.getValue(parameter)
+            if (state.isExact || !state.lowerBound.isNonNullableNothing || state.upperBound == stateBefore.upperBound) {
+                return@filter false
+            }
+            if (parameter.isMutabilityParameter) {
+                // e.g. ties a decorator to the mutability of the value it decorates. Only `own` values can take any mutability
+                return@filter !hasOwnValues
+            }
+            // a lower bound is checked against the static bound when it is added
+            plusStaticCheck(parameter, stateBefore, state.upperBound, assignmentLocation).getErrorsNotIn(this).any()
+        }
+        if (unjustifiedlyNarrowed.isEmpty()) {
+            return withExpectedType
+        }
+
+        return TypeUnification(
+            withExpectedType.variableStates + unjustifiedlyNarrowed.mapValues { (parameter, _) -> variableStates.getValue(parameter) },
+            withExpectedType.diagnostics,
+        )
     }
 
     /**
@@ -399,7 +430,7 @@ class TypeUnification private constructor(
         fun forSubstitution(parameters: List<BoundTypeParameter>, arguments: List<BoundTypeArgument>): TypeUnification {
             return TypeUnification(
                 parameters.zip(arguments).associate { (parameter, argument) ->
-                    parameter to VariableState(argument, argument, argument, true)
+                    parameter to VariableState(argument, argument, argument, true, isSubstitution = true)
                 },
                 emptySet(),
             )
@@ -481,6 +512,13 @@ class TypeUnification private constructor(
         val isCapturable: Boolean = false,
         /** see [plusErroneous] */
         val isErroneous: Boolean = false,
+        /**
+         * Whether the variable is replaced with exactly the type it is bound to, see [forSubstitution]. [TypeVariable]s in
+         * that type belong to another inference, even where they are for the same type parameters: when
+         * inferring the `T` for a call to the constructor of `class Foo<T> : Bar<T>`, `T` is substituted with the
+         * variable for `T` to get to the `Bar<T>`.
+         */
+        val isSubstitution: Boolean = false,
     ) {
         /**
          * Whether only `own` values were given for this variable. `own` is a promise about a single reference,

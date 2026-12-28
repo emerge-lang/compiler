@@ -26,6 +26,8 @@ import compiler.ast.AstDoWhileLoop
 import compiler.ast.AstForEachLoop
 import compiler.ast.AstMixinStatement
 import compiler.ast.AstWhileLoop
+import compiler.ast.MODIFYING_ASSIGNMENT_OPERATORS
+import compiler.ast.ModifyingAssignmentStatement
 import compiler.ast.Statement
 import compiler.lexer.DelimitedIdentifierContentToken
 import compiler.lexer.IdentifierToken
@@ -63,7 +65,10 @@ val Identifier = eitherOf("identifier") {
 val AssignmentStatement = sequence("assignment statement") {
     keyword(Keyword.SET)
     ref(Expression)
-    operator(Operator.ASSIGNMENT)
+    eitherOf {
+        operator(Operator.ASSIGNMENT)
+        MODIFYING_ASSIGNMENT_OPERATORS.keys.forEach(::operator)
+    }
     ref(Expression)
 }
     .astTransformation { tokens ->
@@ -72,7 +77,11 @@ val AssignmentStatement = sequence("assignment statement") {
         val assignmentOperator = tokens.next()!! as OperatorToken
         val value = tokens.next()!! as AstExpression
 
-        AssignmentStatement(setKeyword, target, assignmentOperator, value)
+        if (assignmentOperator.operator == Operator.ASSIGNMENT) {
+            AssignmentStatement(setKeyword, target, assignmentOperator, value)
+        } else {
+            ModifyingAssignmentStatement(setKeyword, target, assignmentOperator, value)
+        }
     }
 
 val WhileLoop = sequence("while loop") {

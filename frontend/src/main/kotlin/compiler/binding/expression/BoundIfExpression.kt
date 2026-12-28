@@ -42,6 +42,7 @@ import compiler.binding.type.RootResolvedTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.MissingElseBranchDiagnostic
 import compiler.diagnostic.NothrowViolationDiagnostic
+import compiler.diagnostic.UnparenthesizedConditionDiagnostic
 import io.github.tmarsteel.emerge.backend.api.ir.IrConditionalBranch
 import io.github.tmarsteel.emerge.backend.api.ir.IrExecutable
 import io.github.tmarsteel.emerge.backend.api.ir.IrExpression
@@ -64,6 +65,10 @@ class BoundIfExpression(
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
         type = context.swCtx.unit.getBoundReferenceAssertNoTypeParameters(declaration.ifKeyword.span)
+
+        if (declaration.isHardToReadWithoutParentheses) {
+            diagnosis.add(UnparenthesizedConditionDiagnostic(declaration.condition))
+        }
 
         condition.semanticAnalysisPhase1(diagnosis)
         thenCode.semanticAnalysisPhase1(diagnosis)

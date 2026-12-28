@@ -14,7 +14,6 @@ import compiler.binding.context.effect.EphemeralStateClass
 import compiler.binding.context.effect.LoopJump
 import compiler.binding.context.effect.SideEffect
 import compiler.binding.context.effect.SingletonEphemeralStateClass
-import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.mixinNotAllowed
@@ -154,6 +153,17 @@ interface ExecutionScopedCTContext : CTContext {
     fun addDeferredCode(code: DeferrableExecutable)
 
     /**
+     * Only during IR generation: until [removeTemporaryDeferredCode] is called, [code] is part of the deferred code of
+     * this context, added after all other. See [holdingTemporaries].
+     */
+    fun addTemporaryDeferredCode(code: DeferrableExecutable)
+
+    /**
+     * @param code has been given to [addTemporaryDeferredCode], and not been removed yet
+     */
+    fun removeTemporaryDeferredCode(code: DeferrableExecutable)
+
+    /**
      * The IR object resembling this scope; throws an exception unless [isScopeBoundary].
      * This object is included into IR by [compiler.binding.BoundCodeChunk].
      */
@@ -193,20 +203,38 @@ open class MutableExecutionScopedCTContext protected constructor(
     final override val isScopeBoundary: Boolean,
     final override val isFunctionRoot: Boolean,
     override val repetitionRelativeToParent: ExecutionScopedCTContext.Repetition,
-) : MutableCTContext(parentContext), ExecutionScopedCTContext {
+) : MutableCTContext(parentContext), ExecutionScopedCTContext, EphemeralStateStep {
     init {
         if (isFunctionRoot) {
             require(isScopeBoundary) { "Invariant violated" }
         }
     }
 
+    /**
+     * The context of the code that is executed before the code in this one, if this one is for code inside a function
+     * or initializer; `null` for the outermost context of these, and for that of a file.
+     *
+     * There is one such context for almost every statement and expression, each derived from the one before it. So code
+     * that looks for something in the parents has to do that in a loop: recursion would take an amount of stack that
+     * depends on the length of the function.
+     */
+    private val previousCodeContext: MutableExecutionScopedCTContext? = if (isFunctionRoot) null else {
+        (parentContext as? ExecutionScopedCTContext)?.withoutJoins as? MutableExecutionScopedCTContext
+    }
+
+    /** `this` and its [previousCodeContext]s, starting with `this`. */
+    private val codeContexts: Sequence<MutableExecutionScopedCTContext> get() = generateSequence(this) { it.previousCodeContext }
+
+    /** The last one of [codeContexts]. */
+    private val outermostCodeContext: MutableExecutionScopedCTContext = previousCodeContext?.outermostCodeContext ?: this
+
+    /** code inside a function cannot declare types, functions, type parameters, imports, ... */
+    override val declarationsParentContext: CTContext get() = if (outermostCodeContext === this) parentContext else outermostCodeContext
+
     private val hierarchy: Sequence<CTContext> = generateSequence(this as CTContext) {
         when (it) {
             is MutableCTContext -> it.parentContext
-            is SingleBranchJoinExecutionScopedCTContext -> it.beforeBranch
-            is MultiBranchJoinExecutionScopedCTContext -> it.beforeBranch
-            is LoopExitJoinExecutionScopedCTContext -> it.beforeLoop
-            is InvocationJoinExecutionScopedCTContext -> it.afterArguments
+            is JoinExecutionScopedCTContext -> it.delegate
             else -> null
         }
     }
@@ -218,12 +246,7 @@ open class MutableExecutionScopedCTContext protected constructor(
      */
     private val executionScopedHierarchyWithoutJoins: Sequence<ExecutionScopedCTContext> = hierarchy
         .filterIsInstance<ExecutionScopedCTContext>()
-        .filter {
-            it !is SingleBranchJoinExecutionScopedCTContext
-                && it !is MultiBranchJoinExecutionScopedCTContext
-                && it !is LoopExitJoinExecutionScopedCTContext
-                && it !is InvocationJoinExecutionScopedCTContext
-        }
+        .filter { it !is JoinExecutionScopedCTContext }
 
     override val indexedValue: AstSharedValueExpression?
         get() {
@@ -289,6 +312,19 @@ open class MutableExecutionScopedCTContext protected constructor(
             localDeferredCode = ArrayList()
         }
         localDeferredCode!!.add(code)
+    }
+
+    // not addDeferredCode: the context of a file doesn't support that, but there are temporaries in global initializers, too
+    override fun addTemporaryDeferredCode(code: DeferrableExecutable) {
+        val deferredCode = localDeferredCode ?: ArrayList<DeferrableExecutable>().also { localDeferredCode = it }
+        deferredCode.add(code)
+    }
+
+    override fun removeTemporaryDeferredCode(code: DeferrableExecutable) {
+        // mostly the last one, but not always: a statement can start to hold a temporary while an invocation in it holds its arguments
+        val index = localDeferredCode?.indexOfLast { it === code } ?: -1
+        check(index >= 0) { "this code is not deferred in this context" }
+        localDeferredCode!!.removeAt(index)
     }
 
     private fun getDeferredCodeUpToIncluding(boundary: CTContext): Sequence<DeferrableExecutable> {
@@ -364,16 +400,27 @@ open class MutableExecutionScopedCTContext protected constructor(
         _variables[boundVariable.name] = boundVariable
     }
 
-    private val sideEffectsBySubjectAndClass: MutableMap<Any, MutableMap<EphemeralStateClass<*, *, *>, SequencedSet<SideEffect<*>>>> by lazy { IdentityHashMap() }
+    /** `null` until the first side effect is tracked, as for most contexts there is none */
+    private var sideEffectsBySubjectAndClass: MutableMap<Any, MutableMap<EphemeralStateClass<*, *, *>, SequencedSet<SideEffect<*>>>>? = null
     fun trackSideEffect(effect: SideEffect<*>) {
-        val byEffectClass = sideEffectsBySubjectAndClass.computeIfAbsent(effect.subject) { HashMap() }
+        val bySubject = sideEffectsBySubjectAndClass
+            ?: IdentityHashMap<Any, MutableMap<EphemeralStateClass<*, *, *>, SequencedSet<SideEffect<*>>>>().also { sideEffectsBySubjectAndClass = it }
+        val byEffectClass = bySubject.computeIfAbsent(effect.subject) { HashMap() }
         val effectList = byEffectClass.computeIfAbsent(effect.stateClass) { LinkedHashSet() }
         effectList.add(effect)
     }
 
+    override val ephemeralStatePredecessor: CTContext get() = parentContext
+    override val mayAffectEphemeralState: Boolean get() = sideEffectsBySubjectAndClass != null
+
+    override fun <Subject : Any, State> advanceEphemeralState(
+        stateOfPredecessor: State,
+        stateClass: EphemeralStateClass<Subject, State, *>,
+        subject: Subject,
+    ): State = applySelfEffects(stateOnEntry(stateOfPredecessor, stateClass, subject), stateClass, subject)
+
     override fun <Subject : Any, State> getEphemeralState(stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
-        val stateOnEntry = stateOnEntry(parentContext.getEphemeralState(stateClass, subject), stateClass, subject)
-        return applySelfEffects(stateOnEntry, stateClass, subject)
+        return computeEphemeralState(stateClass, subject)
     }
 
     /**
@@ -392,16 +439,11 @@ open class MutableExecutionScopedCTContext protected constructor(
         stateClass: EphemeralStateClass<Subject, State, *>,
         subject: Subject,
     ): State {
-        if (this === ancestor) {
-            return stateInAncestor
-        }
-
-        val parentState = parentContext.getEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject)
-        return applySelfEffects(stateOnEntry(parentState, stateClass, subject), stateClass, subject)
+        return computeEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject)
     }
 
     private fun <Subject : Any, State> applySelfEffects(parentState: State, stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
-        val selfEffects = sideEffectsBySubjectAndClass[subject]?.get(stateClass) ?: return parentState
+        val selfEffects = sideEffectsBySubjectAndClass?.get(subject)?.get(stateClass) ?: return parentState
 
         // trackSideEffect is responsible for the type safety!
         @Suppress("UNCHECKED_CAST")
@@ -413,26 +455,25 @@ open class MutableExecutionScopedCTContext protected constructor(
     }
 
     override fun resolveVariable(name: String, fromOwnFileOnly: Boolean): BoundVariable? {
-        _variables[name]?.let { return it }
+        codeContexts.firstNotNullOfOrNull { it._variables[name] }?.let { return it }
 
         val fromImport = if (fromOwnFileOnly) null else {
-            imports
+            outermostCodeContext.imports
                 .asSequence()
                 .mapNotNull { it.getVariableOfName(name) }
                 .firstOrNull()
         }
 
-        return fromImport ?: parentContext.resolveVariable(name, fromOwnFileOnly)
+        return fromImport ?: outermostCodeContext.parentContext.resolveVariable(name, fromOwnFileOnly)
     }
 
     override fun containsWithinBoundary(variable: BoundVariable, boundary: CTContext): Boolean {
-        if (_variables.containsValue(variable)) return true
-
-        if (this === boundary) {
-            return false
+        for (context in codeContexts) {
+            if (context._variables.containsValue(variable)) return true
+            if (context === boundary) return false
         }
 
-        return (parentContext as? ExecutionScopedCTContext)?.containsWithinBoundary(variable, boundary) ?: false
+        return (outermostCodeContext.parentContext as? ExecutionScopedCTContext)?.containsWithinBoundary(variable, boundary) ?: false
     }
 
     override fun getRepetitionBehaviorRelativeTo(indirectParent: CTContext): ExecutionScopedCTContext.Repetition {
@@ -466,12 +507,13 @@ open class MutableExecutionScopedCTContext protected constructor(
     }
 
     override fun registerMixin(mixinStatement: BoundMixinStatement, type: BoundTypeReference, diagnosis: Diagnosis): ExecutionScopedCTContext.MixinRegistration? {
-        if (parentContext !is ExecutionScopedCTContext) {
+        val nextContext = declarationsParentContext
+        if (nextContext !is ExecutionScopedCTContext) {
             diagnosis.mixinNotAllowed(mixinStatement)
             return null
         }
 
-        return parentContext.registerMixin(mixinStatement, type, diagnosis)
+        return nextContext.registerMixin(mixinStatement, type, diagnosis)
     }
 
     override fun toString(): String {
@@ -528,24 +570,115 @@ open class MutableExecutionScopedCTContext protected constructor(
 }
 
 /**
+ * A context whose ephemeral state derives from that of another one, its [ephemeralStatePredecessor]. As there is a
+ * context for almost every statement and expression, the predecessors have to be visited in a loop, not recursively;
+ * that is what [computeEphemeralState] and [computeEphemeralStateRelativeTo] do.
+ */
+private interface EphemeralStateStep : CTContext {
+    val ephemeralStatePredecessor: CTContext
+
+    /** if `false`, [advanceEphemeralState] currently returns the state it is given, for all state classes and subjects */
+    val mayAffectEphemeralState: Boolean get() = true
+
+    /** @return the state in this context, given the state in [ephemeralStatePredecessor] */
+    fun <Subject : Any, State> advanceEphemeralState(
+        stateOfPredecessor: State,
+        stateClass: EphemeralStateClass<Subject, State, *>,
+        subject: Subject,
+    ): State
+}
+
+/** implements [CTContext.getEphemeralState] */
+private fun <Subject : Any, State> EphemeralStateStep.computeEphemeralState(
+    stateClass: EphemeralStateClass<Subject, State, *>,
+    subject: Subject,
+): State {
+    val steps = ArrayList<EphemeralStateStep>()
+    var context: CTContext = this
+    while (context is EphemeralStateStep) {
+        if (context.mayAffectEphemeralState) {
+            steps.add(context)
+        }
+        context = context.ephemeralStatePredecessor
+    }
+
+    return steps.advanceAll(context.getEphemeralState(stateClass, subject), stateClass, subject)
+}
+
+/** implements [CTContext.getEphemeralStateRelativeTo] */
+private fun <Subject : Any, State> EphemeralStateStep.computeEphemeralStateRelativeTo(
+    ancestor: CTContext,
+    stateInAncestor: State,
+    stateClass: EphemeralStateClass<Subject, State, *>,
+    subject: Subject,
+): State {
+    if (this !== ancestor && ephemeralStatePredecessor === ancestor) {
+        return advanceEphemeralState(stateInAncestor, stateClass, subject)
+    }
+
+    val steps = ArrayList<EphemeralStateStep>()
+    var context: CTContext = this
+    while (context !== ancestor && context is EphemeralStateStep) {
+        if (context.mayAffectEphemeralState) {
+            steps.add(context)
+        }
+        context = context.ephemeralStatePredecessor
+    }
+
+    val initialState = if (context === ancestor) stateInAncestor else context.getEphemeralState(stateClass, subject)
+    return steps.advanceAll(initialState, stateClass, subject)
+}
+
+/** @receiver the steps to take after [initialState], the last one first */
+private fun <Subject : Any, State> List<EphemeralStateStep>.advanceAll(
+    initialState: State,
+    stateClass: EphemeralStateClass<Subject, State, *>,
+    subject: Subject,
+): State {
+    var state = initialState
+    for (index in lastIndex downTo 0) {
+        state = this[index].advanceEphemeralState(state, stateClass, subject)
+    }
+    return state
+}
+
+/**
+ * A context that joins the effects of branches, loops or invocations. Except for the ephemeral state, it is the same as
+ * [delegate].
+ *
+ * Joins can directly follow each other, e.g. for consecutive invocations without arguments. So that calls don't have to
+ * pass through all of them, implementations must delegate to [withoutJoins] of [delegate].
+ */
+private interface JoinExecutionScopedCTContext : ExecutionScopedCTContext, EphemeralStateStep {
+    val delegate: ExecutionScopedCTContext
+
+    /** the closest [delegate] that isn't a join itself */
+    val delegateWithoutJoins: ExecutionScopedCTContext
+}
+
+private val ExecutionScopedCTContext.withoutJoins: ExecutionScopedCTContext
+    get() = if (this is JoinExecutionScopedCTContext) delegateWithoutJoins else this
+
+/**
  * Models the context after a conditional branch, where the branch may or may not be taken at runtime.
  * Information from [whenNotTaken] is definitely available and [SideEffect]s from [atEndOfBranch] are considered
  * using [EphemeralStateClass.combineMaybe].
  */
 class SingleBranchJoinExecutionScopedCTContext(
-    internal val beforeBranch: ExecutionScopedCTContext,
+    private val beforeBranch: ExecutionScopedCTContext,
     private val atEndOfBranch: ExecutionScopedCTContext,
     /**
      * The context of the path where the branch is not taken, e.g. after the condition of an `if` without `else` was
      * false. Must be [beforeBranch] or derived from it.
      */
     private val whenNotTaken: ExecutionScopedCTContext = beforeBranch,
-) : ExecutionScopedCTContext by beforeBranch {
-    override fun <Subject : Any, State> getEphemeralState(
-        stateClass: EphemeralStateClass<Subject, State, *>,
-        subject: Subject,
-    ): State {
-        return join(beforeBranch.getEphemeralState(stateClass, subject), stateClass, subject)
+) : ExecutionScopedCTContext by beforeBranch.withoutJoins, JoinExecutionScopedCTContext {
+    override val delegate get() = beforeBranch
+    override val delegateWithoutJoins = beforeBranch.withoutJoins
+    override val ephemeralStatePredecessor get() = beforeBranch
+
+    override fun <Subject : Any, State> getEphemeralState(stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
+        return computeEphemeralState(stateClass, subject)
     }
 
     override fun <Subject : Any, State> getEphemeralStateRelativeTo(
@@ -554,20 +687,20 @@ class SingleBranchJoinExecutionScopedCTContext(
         stateClass: EphemeralStateClass<Subject, State, *>,
         subject: Subject,
     ): State {
-        if (this === ancestor) {
-            return stateInAncestor
-        }
-
-        return join(beforeBranch.getEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject), stateClass, subject)
+        return computeEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject)
     }
 
-    private fun <Subject : Any, State> join(stateBeforeBranch: State, stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
-        val stateWhenNotTaken = whenNotTaken.getEphemeralStateRelativeTo(beforeBranch, stateBeforeBranch, stateClass, subject)
+    override fun <Subject : Any, State> advanceEphemeralState(
+        stateOfPredecessor: State,
+        stateClass: EphemeralStateClass<Subject, State, *>,
+        subject: Subject,
+    ): State {
+        val stateWhenNotTaken = whenNotTaken.getEphemeralStateRelativeTo(beforeBranch, stateOfPredecessor, stateClass, subject)
         if (stateClass.joinsOnlyBranchesThatCompleteNormally && !atEndOfBranch.canCompleteNormally(beforeBranch)) {
             return stateWhenNotTaken
         }
 
-        val stateAfterBranch = atEndOfBranch.getEphemeralStateRelativeTo(beforeBranch, stateBeforeBranch, stateClass, subject)
+        val stateAfterBranch = atEndOfBranch.getEphemeralStateRelativeTo(beforeBranch, stateOfPredecessor, stateClass, subject)
         return stateClass.combineMaybe(stateWhenNotTaken, stateAfterBranch)
     }
 }
@@ -579,14 +712,15 @@ class SingleBranchJoinExecutionScopedCTContext(
  * using [EphemeralStateClass.combineExclusiveBranches]
  */
 class MultiBranchJoinExecutionScopedCTContext(
-    internal val beforeBranch: ExecutionScopedCTContext,
+    private val beforeBranch: ExecutionScopedCTContext,
     private val atEndOfBranches: Iterable<ExecutionScopedCTContext>,
-) : ExecutionScopedCTContext by beforeBranch {
-    override fun <Subject : Any, State> getEphemeralState(
-        stateClass: EphemeralStateClass<Subject, State, *>,
-        subject: Subject,
-    ): State {
-        return join(beforeBranch.getEphemeralState(stateClass, subject), stateClass, subject)
+) : ExecutionScopedCTContext by beforeBranch.withoutJoins, JoinExecutionScopedCTContext {
+    override val delegate get() = beforeBranch
+    override val delegateWithoutJoins = beforeBranch.withoutJoins
+    override val ephemeralStatePredecessor get() = beforeBranch
+
+    override fun <Subject : Any, State> getEphemeralState(stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
+        return computeEphemeralState(stateClass, subject)
     }
 
     override fun <Subject : Any, State> getEphemeralStateRelativeTo(
@@ -595,25 +729,25 @@ class MultiBranchJoinExecutionScopedCTContext(
         stateClass: EphemeralStateClass<Subject, State, *>,
         subject: Subject,
     ): State {
-        if (this === ancestor) {
-            return stateInAncestor
-        }
-
-        return join(beforeBranch.getEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject), stateClass, subject)
+        return computeEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject)
     }
 
-    private fun <Subject : Any, State> join(stateBeforeBranch: State, stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
+    override fun <Subject : Any, State> advanceEphemeralState(
+        stateOfPredecessor: State,
+        stateClass: EphemeralStateClass<Subject, State, *>,
+        subject: Subject,
+    ): State {
         var branches = atEndOfBranches.asSequence()
         if (stateClass.joinsOnlyBranchesThatCompleteNormally) {
             branches = branches.filter { it.canCompleteNormally(beforeBranch) }
             if (branches.none()) {
                 // the code after is unreachable
-                return stateBeforeBranch
+                return stateOfPredecessor
             }
         }
 
         return branches
-            .map { it.getEphemeralStateRelativeTo(beforeBranch, stateBeforeBranch, stateClass, subject) }
+            .map { it.getEphemeralStateRelativeTo(beforeBranch, stateOfPredecessor, stateClass, subject) }
             .reduce(stateClass::combineExclusiveBranches)
     }
 }
@@ -625,7 +759,8 @@ class MultiBranchJoinExecutionScopedCTContext(
  * loop through [LoopExitJoinExecutionScopedCTContext] instead.
  */
 private fun ExecutionScopedCTContext.canCompleteNormally(beforeBranch: ExecutionScopedCTContext): Boolean {
-    if (getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
+    // relative to beforeBranch: computing the state from the start of the function at every join of branches is very slow
+    if (getEphemeralStateRelativeTo(beforeBranch, CallFrameExit.initialState, CallFrameExit, SingletonEphemeralStateClass.Subject).isGuaranteedToReturnThrowOrTerminate) {
         return false
     }
 
@@ -641,15 +776,16 @@ private fun ExecutionScopedCTContext.canCompleteNormally(beforeBranch: Execution
  * not part of the state at [atEndOfBody], so they are joined in here. For all other state classes they are.
  */
 class LoopExitJoinExecutionScopedCTContext(
-    internal val beforeLoop: ExecutionScopedCTContext,
+    private val beforeLoop: ExecutionScopedCTContext,
     private val atEndOfBody: ExecutionScopedCTContext,
     private val loopContext: LoopExecutionScopedCTContext<*>,
-) : ExecutionScopedCTContext by beforeLoop {
-    override fun <Subject : Any, State> getEphemeralState(
-        stateClass: EphemeralStateClass<Subject, State, *>,
-        subject: Subject,
-    ): State {
-        return join(beforeLoop.getEphemeralState(stateClass, subject), stateClass, subject)
+) : ExecutionScopedCTContext by beforeLoop.withoutJoins, JoinExecutionScopedCTContext {
+    override val delegate get() = beforeLoop
+    override val delegateWithoutJoins = beforeLoop.withoutJoins
+    override val ephemeralStatePredecessor get() = beforeLoop
+
+    override fun <Subject : Any, State> getEphemeralState(stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
+        return computeEphemeralState(stateClass, subject)
     }
 
     override fun <Subject : Any, State> getEphemeralStateRelativeTo(
@@ -658,14 +794,14 @@ class LoopExitJoinExecutionScopedCTContext(
         stateClass: EphemeralStateClass<Subject, State, *>,
         subject: Subject,
     ): State {
-        if (this === ancestor) {
-            return stateInAncestor
-        }
-
-        return join(beforeLoop.getEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject), stateClass, subject)
+        return computeEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject)
     }
 
-    private fun <Subject : Any, State> join(stateBeforeLoop: State, stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
+    override fun <Subject : Any, State> advanceEphemeralState(
+        stateOfPredecessor: State,
+        stateClass: EphemeralStateClass<Subject, State, *>,
+        subject: Subject,
+    ): State {
         val exits = if (stateClass.joinsOnlyBranchesThatCompleteNormally) {
             listOf(atEndOfBody).filter { it.canCompleteNormally(beforeLoop) } + loopContext.jumpOrigins
         } else {
@@ -673,12 +809,12 @@ class LoopExitJoinExecutionScopedCTContext(
         }
 
         val stateAtExit = exits
-            .map { it.getEphemeralStateRelativeTo(beforeLoop, stateBeforeLoop, stateClass, subject) }
+            .map { it.getEphemeralStateRelativeTo(beforeLoop, stateOfPredecessor, stateClass, subject) }
             .reduceOrNull(stateClass::combineExclusiveBranches)
-            ?.let { stateClass.combineMaybe(stateBeforeLoop, it) }
-            ?: stateBeforeLoop
+            ?.let { stateClass.combineMaybe(stateOfPredecessor, it) }
+            ?: stateOfPredecessor
 
-        return stateClass.exitLoop(stateBeforeLoop, stateAtExit)
+        return stateClass.exitLoop(stateOfPredecessor, stateAtExit)
     }
 }
 
@@ -689,13 +825,14 @@ class LoopExitJoinExecutionScopedCTContext(
  */
 class InvocationJoinExecutionScopedCTContext(
     private val beforeInvocation: ExecutionScopedCTContext,
-    internal val afterArguments: ExecutionScopedCTContext,
-) : ExecutionScopedCTContext by afterArguments {
-    override fun <Subject : Any, State> getEphemeralState(
-        stateClass: EphemeralStateClass<Subject, State, *>,
-        subject: Subject,
-    ): State {
-        return join(beforeInvocation.getEphemeralState(stateClass, subject), stateClass, subject)
+    private val afterArguments: ExecutionScopedCTContext,
+) : ExecutionScopedCTContext by afterArguments.withoutJoins, JoinExecutionScopedCTContext {
+    override val delegate get() = afterArguments
+    override val delegateWithoutJoins = afterArguments.withoutJoins
+    override val ephemeralStatePredecessor get() = beforeInvocation
+
+    override fun <Subject : Any, State> getEphemeralState(stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
+        return computeEphemeralState(stateClass, subject)
     }
 
     override fun <Subject : Any, State> getEphemeralStateRelativeTo(
@@ -704,16 +841,16 @@ class InvocationJoinExecutionScopedCTContext(
         stateClass: EphemeralStateClass<Subject, State, *>,
         subject: Subject,
     ): State {
-        if (this === ancestor) {
-            return stateInAncestor
-        }
-
-        return join(beforeInvocation.getEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject), stateClass, subject)
+        return computeEphemeralStateRelativeTo(ancestor, stateInAncestor, stateClass, subject)
     }
 
-    private fun <Subject : Any, State> join(stateBeforeInvocation: State, stateClass: EphemeralStateClass<Subject, State, *>, subject: Subject): State {
-        val stateAfterArguments = afterArguments.getEphemeralStateRelativeTo(beforeInvocation, stateBeforeInvocation, stateClass, subject)
-        return stateClass.endInvocation(stateBeforeInvocation, stateAfterArguments)
+    override fun <Subject : Any, State> advanceEphemeralState(
+        stateOfPredecessor: State,
+        stateClass: EphemeralStateClass<Subject, State, *>,
+        subject: Subject,
+    ): State {
+        val stateAfterArguments = afterArguments.getEphemeralStateRelativeTo(beforeInvocation, stateOfPredecessor, stateClass, subject)
+        return stateClass.endInvocation(stateOfPredecessor, stateAfterArguments)
     }
 }
 
@@ -761,6 +898,9 @@ class LoopExecutionScopedCTContext<LoopNode : BoundLoop<*>>(
         }
         _jumpOrigins.add(from)
     }
+
+    // because of stateOnEntry
+    override val mayAffectEphemeralState: Boolean get() = true
 
     /** the closest loop that encloses this one, if any */
     val outerLoopContext: LoopExecutionScopedCTContext<*>? get() = parentLoopContext

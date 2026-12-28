@@ -1,8 +1,5 @@
 package emerge.core.utf8
 
-import emerge.std.collections.ArrayList
-import emerge.core.range.{Iterable, FiniteRange, EmptyRangeException}
-
 // decodes the codepoint in [data] at [index].
 // @return first: the codepoint, second: the index of the next codepoint, or null if the end of data has been reached
 // @throws InvalidUtf8Exception
@@ -11,7 +8,7 @@ export fn getNextCodepointAt(borrow data: Array<S8>, index: UWord) -> Pair<out U
     if byte1 >= 0 {
         nextIndex = index + 1
         hasNext = data.size > nextIndex
-        return Pair(byte1.asU8().toU32(), if hasNext nextIndex else null)
+        return Pair(byte1.asU8().toU32(), if (hasNext) nextIndex else null)
     }
     
     // 11000000 = -64
@@ -41,7 +38,7 @@ export fn getNextCodepointAt(borrow data: Array<S8>, index: UWord) -> Pair<out U
         null
     }
     
-    leadBitsMask: S8 = if nBytesInCodepoint == 2 0b00011111 else if nBytesInCodepoint == 3 0b00001111 else 0b00000111
+    leadBitsMask: S8 = if (nBytesInCodepoint == 2) 0b00011111 else if (nBytesInCodepoint == 3) 0b00001111 else 0b00000111
     var codepoint = (byte1 & leadBitsMask).asU8().toU32()
     var offset: UWord = 1
     while offset < nBytesInCodepoint {
@@ -50,7 +47,7 @@ export fn getNextCodepointAt(borrow data: Array<S8>, index: UWord) -> Pair<out U
     }
 
     // UTF-8 must encode each codepoint in the shortest possible form, so that the encoding is unambiguous
-    minCodepoint: U32 = if nBytesInCodepoint == 2 0x80 else if nBytesInCodepoint == 3 0x800 else 0x10000
+    minCodepoint: U32 = if (nBytesInCodepoint == 2) 0x80 else if (nBytesInCodepoint == 3) 0x800 else 0x10000
     if codepoint < minCodepoint {
         throw InvalidUtf8Exception("Overlong encoding of codepoint " + codepoint.toString() + " at index " + index.toString())
     }
@@ -93,42 +90,5 @@ export class InvalidUtf8Exception : Throwable {
     private _message: String = init
     nothrow constructor {
         mixin ThrowableTrait(self._message)
-    }
-}
-
-export class StringCodepoints : Iterable<U32> {
-    private utf8Data: const Array<S8> = init
-
-    export override fn asRange(self) -> own StringCodepointsRange = StringCodepointsRange(self.utf8Data)
-}
-
-export fn codepoints(self: String) = StringCodepoints(self.utf8Data)
-
-export class StringCodepointsRange : FiniteRange<U32> {
-    private utf8Data: const Array<S8> = init
-    private var cachedFront: U32 = 0
-    private var frontCached: Bool = false
-    private var atIndex: UWord = 0
-
-    export override get fn front(self) -> U32 {
-        if self.atIndex >= self.utf8Data.size {
-            throw EmptyRangeException()
-        }
-
-        if self.frontCached {
-            return self.cachedFront
-        }
-
-        return getNextCodepointAt(self.utf8Data, self.atIndex).first
-    }
-
-    export override fn popFront(self: mut _) {
-        set self.atIndex = getNextCodepointAt(self.utf8Data, self.atIndex).second ?: self.utf8Data.size
-        if self.atIndex < self.utf8Data.size {
-            set self.cachedFront = getNextCodepointAt(self.utf8Data, self.atIndex).first
-            set self.frontCached = true
-        } else {
-            set self.frontCached = false
-        }
     }
 }

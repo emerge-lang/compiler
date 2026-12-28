@@ -186,7 +186,7 @@ class AtomErrors : FreeSpec({
                 atom Green : Named {
                     override fn name(self) -> String = "green"
                 }
-                fn test(c: Red | Green) -> String = if c == Red c.name() else "not red"
+                fn test(c: Red | Green) -> String = if (c == Red) c.name() else "not red"
             """.trimIndent()) should haveNoDiagnostics()
         }
 

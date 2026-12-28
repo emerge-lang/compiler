@@ -125,6 +125,9 @@ class BoundMemberVariableReadExpression(
         return holderPath + member
     }
 
+    /** whether a getter creates the value anew for every read. Available after [semanticAnalysisPhase2] */
+    val isFreshObject: Boolean get() = physicalMember == null && getterInvocation.returnsFreshObject
+
     override val implications: List<BoundExpression.ResultImplication> get() = VariableTypeRefinement.nonNullImplications(this)
 
     /** whether the member is of a type parameter that is bound to a `ref` type argument, see [compiler.ast.type.SlotOwnership] */

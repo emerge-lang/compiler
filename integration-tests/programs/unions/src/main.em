@@ -47,7 +47,7 @@ fn maybe(n: S32) -> Circle | Label? = when {
 }
 
 fn show(stdout: mut PrintStream, what: String, result: Bool) {
-    stdout.println(what + ": " + (if result "yes" else "no"))
+    stdout.println(what + ": " + (if (result) "yes" else "no"))
 }
 
 // the type arguments are known only at runtime

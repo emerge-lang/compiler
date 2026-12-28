@@ -25,6 +25,7 @@ import compiler.util.CircularDependencyException
 import compiler.util.sortedTopologically
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.EmergeBackend
+import io.github.tmarsteel.emerge.backend.api.IntrinsicsNotImplementedException
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
 import io.github.tmarsteel.emerge.toolchain.config.ProjectConfig
@@ -138,6 +139,9 @@ object CompileCommand : CliktCommand() {
         val backendStartedAt = measureClock.instant()
         try {
             typeunsafeTarget.emit(toolchainConfigForBackend, projectConfigForBackend, irSwCtx)
+        } catch (ex: IntrinsicsNotImplementedException) {
+            // not a bug in the compiler, so the stack trace is of no use
+            throw PrintMessage(ex.message!!, statusCode = 1, printError = true)
         } catch (ex: CodeGenerationException) {
             echo("The backend failed to generate code.")
             throw ex

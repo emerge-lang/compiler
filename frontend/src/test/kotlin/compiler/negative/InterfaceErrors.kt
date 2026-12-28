@@ -8,6 +8,7 @@ import compiler.diagnostic.CyclicInheritanceDiagnostic
 import compiler.diagnostic.EntryNotAllowedInBaseTypeDiagnostic
 import compiler.diagnostic.ExpansiveInheritanceDiagnostic
 import compiler.diagnostic.MemberFunctionImplOnInterfaceDiagnostic
+import compiler.diagnostic.MissingFunctionBodyDiagnostic
 import compiler.diagnostic.SuperFunctionForOverrideNotFoundDiagnostic
 import compiler.diagnostic.UnsupportedDeclarationSiteVarianceDiagnostic
 import io.kotest.core.spec.style.FreeSpec
@@ -111,6 +112,35 @@ class InterfaceErrors : FreeSpec({
             validateModule("""
                 interface Foo {
                     fn bar(bla: Any) -> S32 = 42
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+    }
+
+    "static functions must have a body" - {
+        "without a body" {
+            validateModule("""
+                interface Foo {
+                    fn bar(bla: Any) -> S32
+                }
+            """.trimIndent())
+                .shouldFind<MissingFunctionBodyDiagnostic>()
+        }
+
+        "virtual functions don't need one" {
+            validateModule("""
+                interface Foo {
+                    fn bar(self: _) -> S32
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "intrinsic functions don't need one" {
+            validateModule("""
+                interface Foo {
+                    intrinsic fn bar(bla: Any) -> S32
                 }
             """.trimIndent())
                 .shouldHaveNoDiagnostics()

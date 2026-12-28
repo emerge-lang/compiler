@@ -89,8 +89,8 @@ class BoundVariable(
 
     val isReAssignable: Boolean = declaration.isReAssignable
 
-    var typeInferenceStage2: TypeInferenceStrategy.Sean2Stage by seanHelper.resultOfPhase1(allowReassignment = false)
-    var typeInferenceStage3: TypeInferenceStrategy.Sean3Stage by seanHelper.resultOfPhase2(allowReassignment = false)
+    var typeInferenceStage2: TypeInferenceStrategy.Sean2Stage by seanHelper.resultOfPhase1()
+    var typeInferenceStage3: TypeInferenceStrategy.Sean3Stage by seanHelper.resultOfPhase2()
 
     /**
      * The type as _declared_ or inferred _from the declaration only_; there is some level of dependent typing
@@ -150,7 +150,7 @@ class BoundVariable(
         get() = declaration.ownership?.first?.takeIf { kind.allowsExplicitOwnership }
             ?: defaultOwnership
 
-    private var hasCircularInitialization: Boolean by seanHelper.resultOfPhase1(allowReassignment = false)
+    private var hasCircularInitialization: Boolean by seanHelper.resultOfPhase1()
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
         return seanHelper.phase1(diagnosis) {

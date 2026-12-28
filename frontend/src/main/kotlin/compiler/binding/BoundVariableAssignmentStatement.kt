@@ -46,7 +46,8 @@ class BoundVariableAssignmentStatement(
         }
 
         // the next iteration of a loop around this assignment may see the new value
-        targetVariable?.let { context.innermostLoopContext?.trackSideEffectInBody(VariableTypeRefinement.Effect.NewValueAssigned(it)) }
+        // (if it can be assigned again at all; if not, it is initialized here, or the assignment is an error)
+        targetVariable?.takeIf { it.isReAssignable }?.let { context.innermostLoopContext?.trackSideEffectInBody(VariableTypeRefinement.Effect.NewValueAssigned(it)) }
     }
 
     override fun assignmentTargetSemanticAnalysisPhase2(diagnosis: Diagnosis) {
