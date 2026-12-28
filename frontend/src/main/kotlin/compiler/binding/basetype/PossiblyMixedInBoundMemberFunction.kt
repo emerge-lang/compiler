@@ -100,8 +100,11 @@ class PossiblyMixedInBoundMemberFunction(
         )
     }
 
+    private val compiledBackendIr by lazy { IrCompiledDelegatingMemberFunctionImpl(inheritedFn.toBackendIr()) }
+
     override fun toBackendIr(): IrMemberFunction {
-        return backendIr
+        // if there was no mixin, compiling the module would have failed
+        return if (ownerBaseType.isCompiledElsewhere) compiledBackendIr else backendIr
     }
 
     override fun toString() = "$inheritedFn by mixin $mixinRegistration"
@@ -117,6 +120,18 @@ private class IrDelegatingMemberFunctionImpl(
     override val supportsDynamicDispatch = true
     override val implementation = IrFunction.Implementation.EMERGE
     override val overrides = setOf(inheritedFn)
+}
+
+/** in a class that is compiled already */
+private class IrCompiledDelegatingMemberFunctionImpl(
+    val inheritedFn: IrInheritedMemberFunction,
+) : IrDelegatingMemberFunction, IrMemberFunction by inheritedFn {
+    override val superFunction = inheritedFn.superFunction
+    override val supportsDynamicDispatch = true
+    override val implementation = IrFunction.Implementation.EMERGE
+    override val overrides = setOf(inheritedFn)
+    override val delegatesTo: IrClass.Field get() = throw InternalCompilerError("The mixins of $canonicalName are not known in other modules")
+    override val body: IrCodeChunk get() = throw InternalCompilerError("The code of $canonicalName is in another module")
 }
 
 private class IrDelegatedMethodParameter(

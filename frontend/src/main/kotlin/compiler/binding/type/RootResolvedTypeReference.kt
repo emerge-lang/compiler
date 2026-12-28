@@ -246,7 +246,7 @@ class RootResolvedTypeReference private constructor(
      * argument; a type parameter takes a type.
      */
     private fun validateMutabilityParameters(forUsage: TypeUseSite, diagnosis: Diagnosis) {
-        val writtenMutabilityParameter = (original as? NamedTypeReference)?.mutabilityParameter
+        val writtenMutabilityParameter = original?.mutabilityParameter
         if (writtenMutabilityParameter != null && mutabilityParameter == null && !baseType.isConst) {
             diagnosis.add(MutabilityParameterMisuseDiagnostic("There is no mutability parameter ^${writtenMutabilityParameter.value} here", writtenMutabilityParameter.span))
         }

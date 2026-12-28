@@ -18,6 +18,10 @@
 
 package compiler.binding.context
 
+import compiler.diagnostic.Diagnostic
+import compiler.diagnostic.UnknownTypeDiagnostic
+import compiler.moduleinterface.ModuleInterface
+import compiler.moduleinterface.InvalidModuleInterfaceException
 import compiler.InternalCompilerError
 import compiler.ast.type.TypeMutability
 import compiler.ast.type.TypeReference
@@ -47,12 +51,13 @@ class SoftwareContext {
     fun registerModule(
         name: CanonicalElementName.Package,
         dependsOnModules: Set<CanonicalElementName.Package>,
+        isCompiledElsewhere: Boolean = false,
     ): ModuleContext {
         modules.find { it.moduleName.containsOrEquals(name) }?.let { conflictingModule ->
             throw IllegalArgumentException("Cannot add module $name to this ${this::class.simpleName}, because it already contains a module with conflicting name: $conflictingModule")
         }
 
-        val moduleContext = ModuleContext(name, dependsOnModules, this)
+        val moduleContext = ModuleContext(name, dependsOnModules, this, isCompiledElsewhere)
         modules.add(moduleContext)
         return moduleContext
     }
@@ -88,7 +93,45 @@ class SoftwareContext {
         return getPackage(canonicalName.packageName)?.resolveBaseType(canonicalName.simpleName)
     }
 
+    private val moduleInterfaces = ArrayList<ModuleInterface>()
+
+    /** see [ModuleInterface.isHidden] */
+    fun isHiddenInCompiledModule(owner: CanonicalElementName, name: String) = moduleInterfaces.any { it.isHidden(owner, name) }
+
+    /**
+     * Registers the modules in the given [ModuleInterface] with all their declarations. To be used in place of [registerModule].
+     */
+    fun registerModules(moduleInterface: ModuleInterface) {
+        moduleInterfaces.add(moduleInterface)
+        val moduleContexts = moduleInterface.modules.map { registerModule(it.name, it.uses, isCompiledElsewhere = true) }
+        for (sourceFile in moduleInterface.sourceFiles) {
+            moduleContexts
+                .single { it.moduleName.containsOrEquals(sourceFile.expectedPackageName) }
+                .addSourceFile(sourceFile)
+        }
+    }
+
+    /**
+     * Has to be completed before the modules with source code are analysed.
+     * @throws InvalidModuleInterfaceException if the interfaces don't fit together
+     */
+    private fun analyzeCompiledModules() {
+        val compiledModules = modules.filter { it.isCompiledElsewhere }
+        val compiledPackages = packages.values.filter { it.moduleContext.isCompiledElsewhere }
+        val diagnosis = CompiledModulesDiagnosis()
+        compiledModules.forEach { it.semanticAnalysisPhase1(diagnosis) }
+        compiledPackages.forEach { it.semanticAnalysisPhase1(diagnosis) }
+        compiledModules.forEach { it.semanticAnalysisPhase2(diagnosis) }
+        compiledPackages.forEach { it.semanticAnalysisPhase2(diagnosis) }
+        compiledModules.flatMap { it.sourceFiles }.flatMap { it.context.types }.forEach { it.semanticAnalysisPhase3(diagnosis) }
+
+        diagnosis.unknownTypes.firstOrNull()?.let { finding ->
+            throw InvalidModuleInterfaceException("The compiled modules don't fit together, some have to be compiled again: ${finding.message}")
+        }
+    }
+
     fun doSemanticAnalysis(diagnosis: Diagnosis) {
+        analyzeCompiledModules()
         modules
             .asSequence()
             .flatMap { it.sourceFiles }
@@ -98,16 +141,18 @@ class SoftwareContext {
                 }
             }
 
-        modules.forEach { it.semanticAnalysisPhase1(diagnosis) }
-        packages.values.forEach() { it.semanticAnalysisPhase1(diagnosis) }
+        val modulesToAnalyze = modules.filterNot { it.isCompiledElsewhere }
+        val packagesToAnalyze = packages.values.filterNot { it.moduleContext.isCompiledElsewhere }
+        modulesToAnalyze.forEach { it.semanticAnalysisPhase1(diagnosis) }
+        packagesToAnalyze.forEach { it.semanticAnalysisPhase1(diagnosis) }
         val baseTypes = packages.values.flatMap { it.types }
         findExpansiveSupertypes(baseTypes).forEach { supertype ->
             diagnosis.expansiveInheritance(baseTypes.first { supertype in it.superTypes.clauses }, supertype)
         }
-        modules.forEach { it.semanticAnalysisPhase2(diagnosis) }
-        packages.values.forEach() { it.semanticAnalysisPhase2(diagnosis) }
-        modules.forEach { it.semanticAnalysisPhase3(diagnosis) }
-        packages.values.forEach() { it.semanticAnalysisPhase3(diagnosis) }
+        modulesToAnalyze.forEach { it.semanticAnalysisPhase2(diagnosis) }
+        packagesToAnalyze.forEach { it.semanticAnalysisPhase2(diagnosis) }
+        modulesToAnalyze.forEach { it.semanticAnalysisPhase3(diagnosis) }
+        packagesToAnalyze.forEach { it.semanticAnalysisPhase3(diagnosis) }
     }
 
     /**
@@ -202,4 +247,21 @@ class SoftwareContext {
         .getBoundReferenceAssertNoTypeParameters(span)
         .withMutability(TypeMutability.READONLY)
         .withCombinedNullability(TypeReference.Nullability.NULLABLE)
+}
+
+/**
+ * There is no point in reporting anything on modules that have been compiled already. What can happen is that they were
+ * compiled against different versions of each other.
+ */
+private class CompiledModulesDiagnosis : Diagnosis {
+    val unknownTypes = ArrayList<Diagnostic>()
+    override val nErrors get() = unknownTypes.size.toULong()
+    override fun add(finding: Diagnostic) {
+        if (finding is UnknownTypeDiagnostic) {
+            unknownTypes.add(finding)
+        }
+    }
+
+    // the declarations are also asked to do the analysis when code refers to them; they are done by then
+    override fun hasSameDrainAs(other: Diagnosis) = true
 }

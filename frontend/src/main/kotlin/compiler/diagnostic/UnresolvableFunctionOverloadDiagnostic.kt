@@ -32,12 +32,16 @@ class UnresolvableFunctionOverloadDiagnostic(
     val functionDeclaredAtAll: Boolean,
     val inapplicableCandidates: List<InvocationCandidateNotApplicableDiagnostic>,
     val hasUnresolvableImportForFunctionName: Boolean,
+    /** whether the type of the receiver has such a function, but it is not exported from a module that is compiled already */
+    val isHidden: Boolean = false,
 ) : Diagnostic(
     if (hasUnresolvableImportForFunctionName) Severity.CONSECUTIVE else Severity.ERROR,
     if (functionDeclaredAtAll) {
         "Function ${functionNameReference.value} is not declared for types ${parameterTypes.typeTupleToString()}"
     } else if (receiverType == null) {
         "Cannot resolve function or type ${functionNameReference.value}"
+    } else if (isHidden) {
+        "Function ${functionNameReference.value} of $receiverType is not exported, it cannot be accessed from other modules"
     } else {
         "Cannot resolve function ${functionNameReference.value} on receiver of type $receiverType"
     },

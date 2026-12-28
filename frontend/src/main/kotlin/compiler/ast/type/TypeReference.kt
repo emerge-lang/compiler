@@ -83,6 +83,9 @@ sealed interface TypeReference {
 sealed interface AstSimpleTypeReference : TypeReference {
     val simpleName: String
     val arguments: List<AstTypeArgument>?
+    /** `^m` written in the place of [mutability]; see [TypeParameter.isMutabilityParameter] */
+    val mutabilityParameter: IdentifierToken?
+    fun withMutabilityParameter(parameter: IdentifierToken): AstSimpleTypeReference
     override fun withMutability(mutability: TypeMutability): AstSimpleTypeReference
     override fun withNullability(nullability: TypeReference.Nullability): AstSimpleTypeReference
 }
@@ -97,9 +100,16 @@ data class NamedTypeReference(
     val declaringNameToken: IdentifierToken? = null,
     override val arguments: List<AstTypeArgument>? = null,
     override val span: Span? = declaringNameToken?.span,
-    /** `^m` written in the place of [mutability]; see [TypeParameter.isMutabilityParameter] */
-    val mutabilityParameter: IdentifierToken? = null,
+    override val mutabilityParameter: IdentifierToken? = null,
+    /**
+     * For a type parameter whose type arguments are read through a reference of this mutability, see
+     * [compiler.binding.type.GenericTypeReference.limitedAsTypeArgument]. There is no syntax for this, it only results
+     * from type inference.
+     */
+    val limitedToMutability: TypeMutability? = null,
 ) : AstSimpleTypeReference {
+    override fun withMutabilityParameter(parameter: IdentifierToken): NamedTypeReference = copy(mutabilityParameter = parameter)
+
     constructor(simpleName: IdentifierToken) : this(simpleName.value, declaringNameToken = simpleName)
 
     override fun withMutability(mutability: TypeMutability): NamedTypeReference {
@@ -360,15 +370,18 @@ data class AstAbsoluteTypeReference(
     override val nullability: TypeReference.Nullability = TypeReference.Nullability.UNSPECIFIED,
     override val mutability: TypeMutability? = null,
     override val span: Span,
+    override val mutabilityParameter: IdentifierToken? = null,
 ) : AstSimpleTypeReference {
     override val simpleName = canonicalTypeName.simpleName
+
+    override fun withMutabilityParameter(parameter: IdentifierToken): AstAbsoluteTypeReference = copy(mutabilityParameter = parameter)
 
     override fun withMutability(mutability: TypeMutability): AstAbsoluteTypeReference {
         if (mutability == this.mutability) {
             return this
         }
 
-        return copy(mutability = mutability)
+        return copy(mutability = mutability, mutabilityParameter = null)
     }
 
     override fun withNullability(nullability: TypeReference.Nullability): AstAbsoluteTypeReference {

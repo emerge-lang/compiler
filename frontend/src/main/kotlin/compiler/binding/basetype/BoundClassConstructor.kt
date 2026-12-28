@@ -1,5 +1,6 @@
 package compiler.binding.basetype
 
+import compiler.InternalCompilerError
 import compiler.binding.type.TypeUseSite
 import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
@@ -219,6 +220,10 @@ class BoundClassConstructor(
     }
 
     private val backendIr by lazy {
+        if (classDef.isCompiledElsewhere) {
+            return@lazy IrDefaultConstructorImpl(this, null)
+        }
+
         val initIr = ArrayList<IrExecutable>()
         initIr.add(IrUpdateSourceLocationStatementImpl(declaredAt))
         val selfTemporary = IrCreateTemporaryValueImpl(IrAllocateObjectExpressionImpl(classDef))
@@ -341,8 +346,10 @@ private class IrClassSimpleType(
 
 private class IrDefaultConstructorImpl(
     private val ctor: BoundClassConstructor,
-    override val body: IrCodeChunk,
+    /** null if compiled elsewhere */
+    private val code: IrCodeChunk?,
 ) : IrConstructor {
+    override val body: IrCodeChunk get() = code ?: throw InternalCompilerError("The code of $canonicalName is in another module")
     override val canonicalName = ctor.canonicalName
     override val parameters = ctor.parameters.parameters.map { it.backendIrDeclaration }
     override val typeParameters by lazy { ctor.declaredTypeParameters.map { it.toBackendIr() } }

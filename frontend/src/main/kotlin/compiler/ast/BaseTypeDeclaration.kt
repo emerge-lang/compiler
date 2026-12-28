@@ -1,5 +1,6 @@
 package compiler.ast
 
+import compiler.ast.type.AstSimpleTypeReference
 import compiler.InternalCompilerError
 import compiler.ast.expression.IdentifierExpression
 import compiler.ast.expression.MemberAccessExpression
@@ -56,7 +57,14 @@ class BaseTypeDeclaration(
     val supertype: TypeReference?,
     val entryDeclarations: List<BaseTypeEntryDeclaration>,
     val typeParameters: List<TypeParameter>?,
+    /** set if the type is in a module that is compiled already, so that its code is missing here */
+    val compiledElsewhere: CompiledElsewhere? = null,
 ) : AstFileLevelDeclaration {
+    class CompiledElsewhere(
+        /** see [BoundBaseType.annotationTargets] */
+        val annotationTargets: Set<CanonicalElementName.BaseType>?,
+    )
+
     override val declaredAt = name.span
 
     val isAtom: Boolean get() = declarationKeyword.keyword == Keyword.ATOM
@@ -66,7 +74,9 @@ class BaseTypeDeclaration(
     fun synthesizedCode(inPackage: CanonicalElementName.Package): List<SynthesizedBaseTypeCode> {
         cachedSynthesizedCode?.let { return it }
         val canonicalName = CanonicalElementName.BaseType(inPackage, name.value)
-        val code = SynthesizedBaseTypeCode.PROVIDERS.mapNotNull { it.synthesizeFor(this, canonicalName) }
+        // if compiled already, it is among the declarations
+        val providers = if (compiledElsewhere == null) SynthesizedBaseTypeCode.PROVIDERS else emptyList()
+        val code = providers.mapNotNull { it.synthesizeFor(this, canonicalName) }
         cachedSynthesizedCode = code
         return code
     }
@@ -258,8 +268,8 @@ class BaseTypeMemberVariableDeclaration(
                 initializerExpression = null,
                 visibility = null,
                 type = decoratorMutabilityParameter
-                    ?.takeIf { isDecorated && declaredType is NamedTypeReference }
-                    ?.let { (declaredType as NamedTypeReference).copy(mutabilityParameter = it) }
+                    ?.takeIf { isDecorated && declaredType is AstSimpleTypeReference }
+                    ?.let { (declaredType as AstSimpleTypeReference).withMutabilityParameter(it) }
                     ?: declaredType,
             )
             ctorParam = astNode.bindToAsConstructorParameter(contextInCtor) { getTypeDef().narrowMemberVariableType(it) }

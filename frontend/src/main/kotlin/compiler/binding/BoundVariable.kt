@@ -18,6 +18,10 @@
 
 package compiler.binding
 
+import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
+import io.github.tmarsteel.emerge.backend.api.ir.IrGlobalVariable
+import compiler.binding.context.IrGlobalVariableImpl
+import compiler.binding.context.IrCompiledGlobalVariableImpl
 import compiler.diagnostic.DiagnosticSuppression
 import compiler.binding.context.effect.VariableTypeRefinement
 import io.github.tmarsteel.emerge.common.CanonicalElementName
@@ -152,7 +156,7 @@ class BoundVariable(
             ?: defaultOwnership
 
     /** Whether the initial value is a compile-time constant, see [BoundExpression.isCompileTimeConstant]. Available after phase 2. */
-    val isInitializedToCompileTimeConstant: Boolean get() = initializerExpression?.isCompileTimeConstant == true
+    val isInitializedToCompileTimeConstant: Boolean get() = declaration.compiledInitializer?.isCompileTimeConstant ?: (initializerExpression?.isCompileTimeConstant == true)
 
     private var hasCircularInitialization: Boolean by seanHelper.resultOfPhase1()
 
@@ -174,7 +178,7 @@ class BoundVariable(
                     )
                 }
 
-            if (isGlobal && declaration.initializerExpression == null) {
+            if (isGlobal && declaration.initializerExpression == null && declaration.compiledInitializer == null) {
                 diagnosis.globalVariableNotInitialized(this)
             }
 
@@ -331,12 +335,22 @@ class BoundVariable(
         return visibility.validateAccessFrom(location, this, diagnosis)
     }
 
+    /** Only for [Kind.GLOBAL_VARIABLE]s */
+    internal fun toBackendIrGlobal(packageName: CanonicalElementName.Package): IrGlobalVariable {
+        val canonicalName = CanonicalElementName.Global(packageName, name)
+        declaration.compiledInitializer?.let {
+            return IrCompiledGlobalVariableImpl(canonicalName, backendIrDeclaration, it.needsCode)
+        }
+        val initializer = initializerExpression ?: throw CodeGenerationException("Missing initializer for global variable $canonicalName")
+        return IrGlobalVariableImpl(canonicalName, backendIrDeclaration, initializer)
+    }
+
     override fun toStringForErrorMessage() = "$kind ${name.quoteIdentifier()}"
 
     val backendIrDeclaration: IrVariableDeclaration by lazy {
         val isSSA = when  {
             isReAssignable -> false
-            initializerExpression != null -> true
+            initializerExpression != null || declaration.compiledInitializer != null -> true
             else -> {
                 // there are some special variables, e.g. self within constructors, that don't get an initializerExpression
                 // but are nonetheless immediately initialized by otherwise generated IR, e.g. IrAllocateObjectExpression

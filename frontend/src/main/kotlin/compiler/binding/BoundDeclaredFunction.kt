@@ -1,5 +1,6 @@
 package compiler.binding
 
+import compiler.InternalCompilerError
 import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.ast.Executable
 import compiler.ast.FunctionDeclaration
@@ -312,6 +313,13 @@ abstract class BoundDeclaredFunction(
                     context.getFunctionDeferredCode().mapToBackendIrWithDebugLocations() +
                     listOf(IrReturnStatementImpl(IrTemporaryValueReferenceImpl(resultTemporary)))
                 )
+            }
+        }
+
+        /** see [FunctionDeclaration.Body.CompiledElsewhere] */
+        class CompiledElsewhere(empty: BoundCodeChunk) : Body, BoundExecutable<Executable> by empty {
+            override fun toBackendIr(): IrCodeChunk {
+                throw InternalCompilerError("The code of functions in other modules is not available")
             }
         }
 

@@ -1,5 +1,6 @@
 package compiler.diagnostic.rendering
 
+import compiler.moduleinterface.InterfaceSourceFile
 import com.github.ajalt.mordant.rendering.TextStyle
 import compiler.diagnostic.SourceHint
 import compiler.util.groupRunsBy
@@ -24,8 +25,9 @@ interface CellBuilder : MonospaceCanvas {
     fun horizontalLayout(spacing: TextSpan = TextSpan.whitespace(1), columnsBuilder: ColumnsBuilder.() -> Unit)
 
     fun sourceHint(hint: SourceHint) {
-        val quoteWidget = SourceQuoteWidget(hint.span.sourceFile)
-        quoteWidget.addHint(hint)
+        val locatedHint = hint.locatedInSourceCode()
+        val quoteWidget = SourceQuoteWidget(locatedHint.span.sourceFile)
+        quoteWidget.addHint(locatedHint)
         widget(quoteWidget)
     }
 
@@ -38,7 +40,8 @@ interface CellBuilder : MonospaceCanvas {
         sourceHints(hints.asIterable())
     }
 
-    fun sourceHints(hints: Iterable<SourceHint>) {
+    fun sourceHints(givenHints: Iterable<SourceHint>) {
+        val hints = givenHints.map { it.locatedInSourceCode() }
         val hintGroups = hints
             .filter { it.relativeOrderMatters }
             .groupRunsBy { it.span.sourceFile }
@@ -64,6 +67,11 @@ interface CellBuilder : MonospaceCanvas {
             appendLineBreak()
         }
     }
+}
+
+private fun SourceHint.locatedInSourceCode(): SourceHint {
+    val file = span.sourceFile as? InterfaceSourceFile ?: return this
+    return copy(span = file.locate(span))
 }
 
 @WidgetDsl

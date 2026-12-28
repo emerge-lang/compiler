@@ -15,6 +15,8 @@ class ModuleContext(
     /** explicit dependencies of this module. Validating and supplying this is considered a task of the build tool, not the user. */
     val explicitlyDependsOnModules: Set<CanonicalElementName.Package>,
     val softwareContext: SoftwareContext,
+    /** whether the source files are not from source code, but from a [compiler.moduleinterface.ModuleInterface] */
+    val isCompiledElsewhere: Boolean = false,
 ) : SemanticallyAnalyzable {
     private val seanHelper = SeanHelper()
 

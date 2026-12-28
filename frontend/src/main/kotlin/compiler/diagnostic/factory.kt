@@ -1,5 +1,6 @@
 package compiler.diagnostic
 
+import compiler.binding.type.RootResolvedTypeReference
 import compiler.ast.*
 import compiler.ast.expression.MemberAccessExpression
 import compiler.ast.type.*
@@ -331,6 +332,8 @@ fun Diagnosis.noMatchingFunctionOverload(
         functionDeclaredAtAll,
         inapplicableCandidates,
         context.hasUnresolvableImportForSimpleName(functionNameReference.value),
+        isHidden = receiverType is RootResolvedTypeReference
+            && context.swCtx.isHiddenInCompiledModule(receiverType.baseType.canonicalName, functionNameReference.value),
     ))
 }
 

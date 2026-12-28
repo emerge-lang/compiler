@@ -1,5 +1,6 @@
 package compiler.binding.context
 
+import compiler.InternalCompilerError
 import compiler.binding.BoundVisibility
 import io.github.tmarsteel.emerge.backend.api.ir.IrIntegerLiteralExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrBooleanLiteralExpression
@@ -49,16 +50,7 @@ internal class IrPackageImpl(
         .flatMap { it.context.variables }
         // for the same reason as in BoundOverloadSet.toBackendIr
         .sortedByDescending { it.visibility is BoundVisibility.ExportedScope }
-        .map {
-            val initializer = it.initializerExpression
-                ?: throw CodeGenerationException("Missing initializer for global variable ${this.name.plus(it.name)}")
-
-            IrGlobalVariableImpl(
-                CanonicalElementName.Global(packageContext.packageName, it.name),
-                it.backendIrDeclaration,
-                initializer,
-            )
-        }
+        .map { it.toBackendIrGlobal(packageContext.packageName) }
         .toSet()
 
     override fun equals(other: Any?): Boolean {
@@ -111,4 +103,14 @@ internal class IrGlobalVariableImpl(
         }
     }
     override val declaredAt = boundInitialValue.declaration.span
+}
+
+/** A global variable in a module that is compiled already */
+internal class IrCompiledGlobalVariableImpl(
+    override val name: CanonicalElementName.Global,
+    override val declaration: IrVariableDeclaration,
+    override val needsCodeToInitialize: Boolean,
+) : IrGlobalVariable {
+    override val initializer: IrExpression get() = throw InternalCompilerError("The initializers of variables in other modules are not available")
+    override val declaredAt get() = declaration.declaredAt
 }
