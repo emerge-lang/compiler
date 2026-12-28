@@ -41,29 +41,54 @@ So an example invocation of the compiler would look like so:
 
 **!! Keep in mind that this is intended for computer consumption. Humans should always get a much nicer UX from a build tool.**
 
+The executable is called `runnable`. These optional arguments of `compile` change where the results go:
+* `--output-directory` takes precedence over the one in the project config, which can then omit it
+* `--executable-name`
+
 ### Compiling modules separately
 
-`compile` always compiles the entire program, including the standard library. To compile only what has changed, use these
-commands in place of it; the options before them are the same:
+`compile` always compiles the entire program, including the standard library. To compile only what has changed, use
+`compile-module` and `link` in place of it. They are made for build tools: they don't use a project config, so everything
+the result depends on is in the arguments. The program from above, with an additional module `com.acme.lib`, is built like
+this:
 
 ```bash
+TOOLCHAIN="/opt/emerge-toolchain/0.1.0/jre/bin/java -jar /opt/emerge-toolchain/0.1.0/bin/toolchain.jar --toolchain-config /opt/emerge-toolchain/0.1.0/toolchain-config.yml"
+
 # the standard library and the platform modules; they are always compiled together
-... compile-module --target x86_64-pc-linux-gnu --builtins
-# once for each module in the project config
-... compile-module --target x86_64-pc-linux-gnu --module compilertest
+$TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build --builtins
+
+# once for each module
+$TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build \
+   --module com.acme.lib --sources ./lib \
+   --dependency build/builtins.emi
+$TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build \
+   --module compilertest --sources ./src \
+   --uses com.acme.lib --uses emerge.ffi.c \
+   --dependency build/builtins.emi --dependency build/com.acme.lib.emi
+
 # builds the executable
-... link --target x86_64-pc-linux-gnu
+$TOOLCHAIN link --target x86_64-pc-linux-gnu --output-directory build --executable-name compilertest \
+   --module build/builtins.emi --module build/com.acme.lib.emi --module build/compilertest.emi
 ```
 
-`compile-module` puts the result into the directory `modules` in the output directory. For each module, and for the
-`builtins`, there are these files:
+* `--uses` names a module that the source code can access, like `uses` in the project config
+* `--dependency` is the `.emi` file of a module that is needed to compile this one: the builtins, all modules in `--uses`,
+  and all modules that these use in turn
+* `--module` of `link` is the `.emi` file of a module of the program. All of them are needed, including the builtins. The
+  `.o` file has to be in the same directory.
+* `--target-option` sets one of the [options of the target](#options-of-a-target), e.g.
+  `--target-option emit-debug-info=true`. Both commands have it, and it can be given multiple times.
 
-| File                   | Content                                                                                   |
-|------------------------|-------------------------------------------------------------------------------------------|
-| `<module>.o`           | the machine code, for `link`                                                              |
+`compile-module` puts these files into the output directory. For the builtins, they are called `builtins` instead of
+`<module>`:
+
+| File                   | Content                                                                                     |
+|------------------------|---------------------------------------------------------------------------------------------|
+| `<module>.o`           | the machine code, for `link`                                                                |
 | `<module>.emi`         | the interface: all that the compiler needs to know to compile the modules that use this one |
-| `<module>.emi-src`     | for error messages: where the declarations are, and which names are not exported; optional  |
-| `<module>.ll`, `.bc`   | intermediate results, not needed by any other command                                     |
+| `<module>.emi-src`     | for error messages: where the declarations are, and which names are not exported. It is optional, and is looked for next to the `.emi` file |
+| `<module>.ll`, `.bc`   | intermediate results, not needed by any other command                                       |
 
 A module can only be compiled after `--builtins` and all the modules it uses. Modules that don't use each other can be
 compiled at the same time. The sources of the used modules are not needed, only their interfaces.
@@ -73,7 +98,9 @@ The toolchain does not find out what has to be compiled again, that is up to the
 * after a change to a module: that module. If that changes the content of its `.emi` file, also all modules that use it, be
   it directly or through other modules. The `.emi` file stays the same e.g. when only the bodies of functions change, or
   declarations that are not exported; except for member variables, which it always contains.
-* after an update of the toolchain, or a change to the options of the target: everything, including `--builtins`
+* after an update of the toolchain, or a change to `emit-debug-info`: everything, including `--builtins`
+
+`link` has to be done again after any of that.
 
 The compiler rejects `.emi` files from a different version of the compiler, which is the git commit it was built from. If
 it was built with uncommitted changes, each build counts as a different version.
@@ -98,11 +125,14 @@ an update of `llvm`, please report it.
 
 ## Options of a target
 
-These go next to `output-directory` in the project config:
+These go next to `output-directory` in the project config, or into `--target-option` for `compile-module` and `link`:
 
+* `emit-debug-info`, defaults to `false`: whether the executable contains debugging symbols (variable names and types).
+  Line numbers and function names are always included. Only has an effect when compiling, not when linking.
 * `position-independent-executable`, defaults to `true`: whether to build a position independent executable (PIE). The
   OS loads these at a different address each time (address space layout randomization). Set it to `false` for an
-  executable that is always loaded at the same address. Android only runs PIEs, so that target rejects `false`.
+  executable that is always loaded at the same address. Android only runs PIEs, so that target rejects `false`. Only has
+  an effect when linking.
 
 ## Targets
 
