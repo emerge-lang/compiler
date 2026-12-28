@@ -15,7 +15,31 @@
     <build>
         <sourceDirectory>src/main/kotlin</sourceDirectory>
         <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
+            <plugin>
+                <!-- for emerge-toolchain-version.properties -->
+                <groupId>io.github.git-commit-id</groupId>
+                <artifactId>git-commit-id-maven-plugin</artifactId>
+                <version>10.1.1</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>revision</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <!-- building from a source archive has to work, too -->
+                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
+                    <commitIdGenerationMode>full</commitIdGenerationMode>
+                </configuration>
+            </plugin>
             <plugin>
                 <artifactId>kotlin-maven-plugin</artifactId>
                 <groupId>org.jetbrains.kotlin</groupId>
@@ -140,8 +164,6 @@
                     <archive>
                         <manifest>
                             <mainClass>io.github.tmarsteel.emerge.toolchain.ToolchainMainKt</mainClass>
-                            <!-- the version is written to module interface files -->
-                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
                         </manifest>
                     </archive>
                     <finalName>toolchain</finalName>
@@ -152,6 +174,8 @@
     </build>
 
     <properties>
+        <!-- git.build.time is not that, but project.build.outputTimestamp: a constant, unless configured -->
+        <actualBuildTime>${maven.build.timestamp}</actualBuildTime>
         <jackson.version>2.13.3</jackson.version>
     </properties>
 

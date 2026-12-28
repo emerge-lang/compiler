@@ -281,8 +281,6 @@ abstract class TargetCommand : CliktCommand() {
     }
 }
 
-private val COMPILER_VERSION: String = TargetCommand::class.java.`package`?.implementationVersion ?: "unknown"
-
 private fun Duration.format(): String {
     // there is no function that automatically chooses the right unit AND limits fractional digits
     // so we'll use toString() to pick the unit, and some regex magic to limit to 3 fractional digits, not rounding

@@ -75,6 +75,9 @@ The toolchain does not find out what has to be compiled again, that is up to the
   declarations that are not exported; except for member variables, which it always contains.
 * after an update of the toolchain, or a change to the options of the target: everything, including `--builtins`
 
+The compiler rejects `.emi` files from a different version of the compiler, which is the git commit it was built from. If
+it was built with uncommitted changes, each build counts as a different version.
+
 ### In Termux
 
 The archive for Termux has a script that takes care of 1. to 3.; only the project config is left to you:
