@@ -26,17 +26,19 @@ class NoopBackend : EmergeBackend<NoopBackend.Config, Unit> {
         ))
     }
 
-    override fun compile(toolchainConfig: Config, projectConfig: Unit, softwareContext: IrSoftwareContext, unit: CompilationUnit) {
+    override fun compile(toolchainConfig: Config, projectConfig: Unit, softwareContext: IrSoftwareContext, unit: CompilationUnit, objectFile: Path) {
 
     }
 
-    override fun getModuleInterfaceFile(projectConfig: Unit, unit: CompilationUnit): Path? = null
+    // not that there would be any results
+    override fun getOutputDirectory(projectConfig: Unit): Path = Path.of("")
 
     override fun link(
         toolchainConfig: Config,
         projectConfig: Unit,
-        units: List<CompilationUnit>,
+        objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
+        executableFile: Path,
     ) {
 
     }

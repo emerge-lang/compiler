@@ -14,7 +14,6 @@ import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.requireObject
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
-import com.github.ajalt.clikt.parameters.options.validate
 import com.github.ajalt.clikt.parameters.types.choice
 import compiler.binding.context.SoftwareContext
 import compiler.diagnostic.CompilerGeneratedInvalidCodeDiagnostic
@@ -35,9 +34,9 @@ import io.github.tmarsteel.emerge.backend.api.CompilationUnit
 import io.github.tmarsteel.emerge.backend.api.EmergeBackend
 import io.github.tmarsteel.emerge.backend.api.IntrinsicsNotImplementedException
 import io.github.tmarsteel.emerge.backend.api.LinkingException
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
-import io.github.tmarsteel.emerge.toolchain.config.ProjectConfig
 import io.github.tmarsteel.emerge.toolchain.config.ToolchainConfig
 import java.io.Closeable
 import java.time.Clock
@@ -45,20 +44,19 @@ import java.time.Duration
 import kotlin.time.toKotlinDuration
 
 /**
- * Base for the commands that build a project, or parts of it, for one of its targets.
+ * Base for the commands that build a program, or parts of it, for one target.
+ *
+ * An instance is good for one run only.
  */
-abstract class TargetCommand : CliktCommand() {
+abstract class TargetCommand(name: String) : CliktCommand(name = name) {
     private val toolchainConfig by requireObject<ToolchainConfig>()
-    private val projectConfig by requireObject<ProjectConfig>()
 
-    private val target by option("--target")
+    protected val target by option("--target", help = "The platform to compile for, as in the toolchain configuration")
         .choice(backends)
         .required()
-        .validate {
-            require(it in projectConfig.targets) {
-                "Target ${it.targetName} is not configured for the project"
-            }
-        }
+
+    /** an instance of [EmergeBackend.projectConfigKClass] */
+    protected abstract val targetOptions: Any
 
     private val clock = Clock.systemUTC()
     private val startedAt = clock.instant()
@@ -84,59 +82,63 @@ abstract class TargetCommand : CliktCommand() {
     private val typeunsafeTarget get() = target as EmergeBackend<in Any, in Any>
     private val toolchainConfigForBackend: Any get() = toolchainConfig.backendConfigs[target]
         ?: throw CliktError("Missing toolchain configuration for target ${target.targetName}")
-    private val projectConfigForBackend: Any get() = projectConfig.targets[target]
-        ?: throw CliktError("Missing project configuration for target ${target.targetName}")
-
-    protected val projectModules: List<ConfigModuleDefinition> get() = projectConfig.modules
 
     /** the modules that are part of every program, see [CompilationUnit.Builtins] */
     protected val builtinModules: List<ConfigModuleDefinition> by lazy {
         val coreModule = ConfigModuleDefinition(EmergeConstants.CoreModule.NAME, toolchainConfig.frontend.coreModuleSources)
         val stdModule = ConfigModuleDefinition(EmergeConstants.StdModule.NAME, toolchainConfig.frontend.stdModuleSources, uses = setOf(coreModule.name))
-        listOf(coreModule, stdModule) + typeunsafeTarget.getTargetSpecificModules(toolchainConfigForBackend, projectConfigForBackend)
-    }
-
-    /**
-     * @param projectModules the modules to use in addition to the [builtinModules]
-     * @return all of these modules, in the order in which their global variables get initialized
-     */
-    protected fun sortByDependency(projectModules: Collection<ConfigModuleDefinition>): List<ConfigModuleDefinition> {
-        return try {
-            (builtinModules + projectModules).sortedByDependency(projectModules)
-        }
-        catch (ex: CircularDependencyException) {
-            throw CliktError("There is a circular dependency between some modules; involved module: ${ex.involvedElement}")
-        }
+        listOf(coreModule, stdModule) + typeunsafeTarget.getTargetSpecificModules(toolchainConfigForBackend, targetOptions)
     }
 
     protected val builtinsUnit: CompilationUnit by lazy { CompilationUnit.Builtins(builtinModules.map { it.name }.toSet()) }
 
     /**
+     * @return the names of the [modules], in the order in which their global variables get initialized: after those of the
+     * modules that they depend on.
+     */
+    protected fun sortByInitializationOrder(modules: List<ModuleInterface.Module>): List<CanonicalElementName.Package> {
+        val sorted = try {
+            modules.sortedTopologically { module, dependency ->
+                dependency.name in module.uses
+                    || dependency.name in ConfigModuleDefinition.getImplicitlyUsedModules(module.name)
+                    // the builtin modules use the platform module, too; but it in turn depends on them, so there is no
+                    // such order for these
+                    || (dependency.name == EmergeConstants.PlatformModule.NAME && module.name !in builtinsUnit.modules)
+            }
+        }
+        catch (ex: CircularDependencyException) {
+            val name = (ex.involvedElement as ModuleInterface.Module).name
+            throw CliktError("There is a circular dependency between some modules; involved module: $name")
+        }
+        return sorted.map { it.name }
+    }
+
+    /**
      * Compiles [unit].
-     * @param modulesToLoad the modules to load the source code of: the ones in the [unit], and the ones that these depend
-     * on and that are not in [compiledDependencies].
-     * @param compiledDependencies units that are compiled already, only their interface is loaded
-     * @param writeInterface whether to write an interface for the [unit], so that it can be in [compiledDependencies]
+     * @param modulesToLoad the modules to load the source code of: the ones in the [unit]
+     * @param dependencies the interface files of all other modules that these depend on
+     * @param interfaceFile where to write the interface of the [unit]
      */
     protected fun compile(
         unit: CompilationUnit,
         modulesToLoad: List<ConfigModuleDefinition>,
-        compiledDependencies: List<CompilationUnit> = emptyList(),
-        writeInterface: Boolean = false,
+        objectFile: Path,
+        dependencies: List<Path> = emptyList(),
+        interfaceFile: Path? = null,
     ) {
-        val interfaceFile = if (writeInterface) getModuleInterfaceFile(unit) else null
+        objectFile.createParentDirectories()
         // should compiling fail, nothing must be compiled against the outdated one
         interfaceFile?.deleteIfExists()
 
         val swCtx = SoftwareContext()
-        if (compiledDependencies.isNotEmpty()) {
-            measurePhase("loading interfaces") { loadInterfaces(swCtx, compiledDependencies) }
+        if (dependencies.isNotEmpty()) {
+            measurePhase("loading interfaces") { loadInterfaces(swCtx, dependencies, modulesToLoad) }
         }
         measurePhase("lexical analysis") { loadSources(swCtx, modulesToLoad) }
         measurePhase("semantic analysis") { analyze(swCtx) }
         val irSwCtx = swCtx.toBackendIr()
         measurePhase("backend") {
-            runBackend { typeunsafeTarget.compile(toolchainConfigForBackend, projectConfigForBackend, irSwCtx, unit) }
+            runBackend { typeunsafeTarget.compile(toolchainConfigForBackend, targetOptions, irSwCtx, unit, objectFile) }
         }
         if (interfaceFile != null) {
             measurePhase("writing the interface") {
@@ -145,51 +147,66 @@ abstract class TargetCommand : CliktCommand() {
                     COMPILER_VERSION,
                     includeAll = unit is CompilationUnit.Builtins,
                 )
-                interfaceFile.createParentDirectories()
                 locationsFileOf(interfaceFile).writeBytes(written.locationsFile)
                 interfaceFile.writeBytes(written.interfaceFile)
             }
         }
     }
 
-    private fun getModuleInterfaceFile(unit: CompilationUnit): Path = typeunsafeTarget.getModuleInterfaceFile(projectConfigForBackend, unit)
-        ?: throw CliktError("Target ${target.targetName} doesn't support compiling modules separately")
-
     /** see [ModuleInterfaceWriter.Result.locationsFile] */
     private fun locationsFileOf(interfaceFile: Path) = interfaceFile.resolveSibling(interfaceFile.fileName.toString() + "-src")
 
-    private fun loadInterfaces(swCtx: SoftwareContext, units: List<CompilationUnit>) {
-        val missingUnits = units.filterNot { getModuleInterfaceFile(it).isRegularFile() }
-        if (missingUnits.isNotEmpty()) {
-            throw PrintMessage(
-                missingUnits.joinToString(
-                    prefix = "Some modules have to be compiled first:\n",
-                    transform = { "  ${it.modules.joinToString()} (${getModuleInterfaceFile(it)} is missing)" },
-                    separator = "\n",
-                ),
-                statusCode = 1,
-                printError = true,
-            )
+    private fun loadInterfaces(swCtx: SoftwareContext, interfaceFiles: List<Path>, modulesToCompile: List<ConfigModuleDefinition>) {
+        checkNoneMissing(interfaceFiles)
+        val interfaces = reportInvalidInterfaces {
+            interfaceFiles.map { ModuleInterface.read(it, locationsFileOf(it), COMPILER_VERSION) }
         }
+        checkIsComplete(interfaces.flatMap { it.modules } + modulesToCompile.map { ModuleInterface.Module(it.name, it.uses) })
+        interfaces.forEach(swCtx::registerModules)
+    }
 
-        for (unit in units) {
-            val interfaceFile = getModuleInterfaceFile(unit)
-            reportInvalidInterfaces {
-                swCtx.registerModules(ModuleInterface.read(interfaceFile, locationsFileOf(interfaceFile), COMPILER_VERSION))
+    /** @param files interface files, or object files next to them */
+    protected fun checkNoneMissing(files: List<Path>) {
+        val missing = files.filterNot { it.isRegularFile() }
+        if (missing.isNotEmpty()) {
+            abort(missing.joinToString(
+                prefix = "Some modules have to be compiled first:\n",
+                transform = { "  $it is missing" },
+                separator = "\n",
+            ))
+        }
+    }
+
+    /** @param modules all the ones known, be it from an interface file or from source code */
+    protected fun checkIsComplete(modules: List<ModuleInterface.Module>) {
+        val names = HashSet<CanonicalElementName.Package>()
+        modules.firstOrNull { !names.add(it.name) }?.let {
+            abort("The module ${it.name} is given more than once")
+        }
+        if (EmergeConstants.CoreModule.NAME !in names) {
+            abort("The interface of the builtin modules is missing; compile them with compile-module --builtins, and add the resulting $BUILTINS_FILE_NAME$INTERFACE_FILE_EXTENSION")
+        }
+        for (module in modules) {
+            val missing = module.uses.filter { it !in names }
+            if (missing.isNotEmpty()) {
+                abort("The module ${module.name} uses ${missing.joinToString()}, but there is no interface file for that")
             }
         }
     }
 
-    private fun <T> reportInvalidInterfaces(action: () -> T): T = try {
+    protected fun abort(message: String): Nothing = throw PrintMessage(message, statusCode = 1, printError = true)
+
+    protected fun <T> reportInvalidInterfaces(action: () -> T): T = try {
         action()
     } catch (ex: InvalidModuleInterfaceException) {
-        throw PrintMessage(ex.message!!, statusCode = 1, printError = true)
+        abort(ex.message!!)
     }
 
-    protected fun link(units: List<CompilationUnit>, modulesInInitializationOrder: List<ConfigModuleDefinition>) {
+    protected fun link(objectFiles: List<Path>, modulesInInitializationOrder: List<CanonicalElementName.Package>, executableFile: Path) {
+        executableFile.createParentDirectories()
         measurePhase("linking") {
             runBackend {
-                typeunsafeTarget.link(toolchainConfigForBackend, projectConfigForBackend, units, modulesInInitializationOrder.map { it.name })
+                typeunsafeTarget.link(toolchainConfigForBackend, targetOptions, objectFiles, modulesInInitializationOrder, executableFile)
             }
         }
     }
@@ -199,9 +216,9 @@ abstract class TargetCommand : CliktCommand() {
             action()
         } catch (ex: IntrinsicsNotImplementedException) {
             // not a bug in the compiler, so the stack trace is of no use
-            throw PrintMessage(ex.message!!, statusCode = 1, printError = true)
+            abort(ex.message!!)
         } catch (ex: LinkingException) {
-            throw PrintMessage(ex.message!!, statusCode = 1, printError = true)
+            abort(ex.message!!)
         } catch (ex: CodeGenerationException) {
             echo("The backend failed to generate code.")
             throw ex
@@ -279,6 +296,13 @@ abstract class TargetCommand : CliktCommand() {
         diagnosticEchoCanvas.clear()
         echo()
     }
+
+    companion object {
+        const val OBJECT_FILE_EXTENSION = ".o"
+        const val INTERFACE_FILE_EXTENSION = ".emi"
+        /** takes the place of the name of the module in the names of files */
+        const val BUILTINS_FILE_NAME = "builtins"
+    }
 }
 
 private fun Duration.format(): String {
@@ -287,23 +311,6 @@ private fun Duration.format(): String {
     return toKotlinDuration().toString()
         .replace(Regex("(?<=\\.\\d{3})\\d+"), "")
         .replace(".000", "")
-}
-
-/**
- * The order of the modules is the order in which their global variables get initialized, so that the global
- * variables of a module are initialized after those of the modules it depends on.
- *
- * @param projectModules these can use the platform module without declaring it, so they are sorted after it. The
- * core and std modules use it, too; but the platform module in turn depends on them, so there is no such order
- * for these.
- */
-private fun Iterable<ConfigModuleDefinition>.sortedByDependency(projectModules: Collection<ConfigModuleDefinition>): List<ConfigModuleDefinition> {
-    val projectModuleNames = projectModules.map { it.name }.toSet()
-    return sortedTopologically { m, dep ->
-        dep.name in m.uses
-            || dep.name in m.implicitlyUses
-            || (dep.name == EmergeConstants.PlatformModule.NAME && m.name in projectModuleNames)
-    }
 }
 
 private class ProcessOnTheGoDiagnosis(private val process: (Diagnostic) -> Unit) : Diagnosis, Closeable {

@@ -59,25 +59,42 @@ private object ConfigModule : SimpleModule("EmergeToolchainConfigs") {
             override fun deserialize(p: JsonParser, ctxt: DeserializationContext): CanonicalElementName.Package {
                 val location = p.currentTokenLocation()
                 val asString = StringDeserializer.instance.deserialize(p, ctxt)
-                val sourceFile = MemoryLexerSourceFile("json input", CanonicalElementName.Package(listOf("cli")), asString)
-                val lexDiagnosis = CollectingDiagnosis()
-                val tokens = lex(sourceFile, lexDiagnosis)
-                lexDiagnosis.findings.firstOrNull { it.severity >= Diagnostic.Severity.ERROR }?.let { lexError ->
-                    throw JsonParseException(p, lexError.message, location, ReportingException(lexError))
-                }
-                val parseResult = matchAgainst(tokens, ModuleOrPackageName)
-                when (parseResult) {
-                    is MatchingResult.Error -> throw JsonParseException(
-                        p,
-                        parseResult.diagnostic.message,
-                        location,
-                        ReportingException(parseResult.diagnostic),
-                    )
-                    is MatchingResult.Success -> return CanonicalElementName.Package(parseResult.item.names.map { it.value })
+                try {
+                    return parseModuleName(asString)
+                } catch (ex: ReportingException) {
+                    throw JsonParseException(p, ex.diagnostic.message, location, ex)
                 }
             }
         })
     }
+}
+
+/** @throws ReportingException if that is not a valid name */
+fun parseModuleName(name: String): CanonicalElementName.Package {
+    val sourceFile = MemoryLexerSourceFile("module name", CanonicalElementName.Package(listOf("cli")), name)
+    val lexDiagnosis = CollectingDiagnosis()
+    val tokens = lex(sourceFile, lexDiagnosis)
+    lexDiagnosis.findings.firstOrNull { it.severity >= Diagnostic.Severity.ERROR }?.let { throw ReportingException(it) }
+    when (val parseResult = matchAgainst(tokens, ModuleOrPackageName)) {
+        is MatchingResult.Error -> throw ReportingException(parseResult.diagnostic)
+        is MatchingResult.Success -> return CanonicalElementName.Package(parseResult.item.names.map { it.value })
+    }
+}
+
+/**
+ * @param options with the names and values that they have in a config file
+ * @throws JsonMappingException if [cclass] doesn't have one of the options, or the value isn't valid
+ */
+fun <C : Any> parseOptionsAsConfig(options: Map<String, String>, cclass: KClass<C>): C {
+    lateinit var config: C
+    try {
+        ScopedValue.where(ConfigModule.pathsRelativeTo, Path.of("").toAbsolutePath()).run {
+            config = configObjectMapper.convertValue(options, cclass.java)
+        }
+    } catch (ex: IllegalArgumentException) {
+        throw ex.cause as? JsonMappingException ?: ex
+    }
+    return config
 }
 
 fun <C : Any> Path.parseAsConfig(cclass: KClass<C>): C {

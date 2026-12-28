@@ -23,33 +23,35 @@ interface EmergeBackend<ToolchainConfig : Any, ProjectConfig : Any> {
     fun getTargetSpecificModules(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig): Iterable<ConfigModuleDefinition>
 
     /**
-     * Generates the code of all the modules in [unit], for [link] to pick up later. Where that is stored in between
-     * is up to the backend.
+     * Generates the code of all the modules in [unit], for [link] to pick up later.
      *
      * @param softwareContext in addition to the modules of the [unit], has to contain all modules that these depend on,
      * directly or transitively.
+     * @param objectFile where to put the code; its directory exists. Files with intermediate results go next to it.
      */
     @Throws(CodeGenerationException::class)
-    fun compile(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext, unit: CompilationUnit)
+    fun compile(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext, unit: CompilationUnit, objectFile: Path)
 
     /**
-     * @return where to store the interface of the [unit], for compiling the modules that use it; next to what [compile]
-     * produces. `null` if this backend doesn't support compiling modules separately.
+     * @return where to put the results, as given in the [projectConfig]; `null` if it isn't.
      */
-    fun getModuleInterfaceFile(projectConfig: ProjectConfig, unit: CompilationUnit): Path?
+    fun getOutputDirectory(projectConfig: ProjectConfig): Path?
 
     /**
-     * Builds the program from what [compile] produced for the [units], possibly in earlier runs of the toolchain.
+     * Builds the program from what [compile] produced, possibly in earlier runs of the toolchain.
      *
+     * @param objectFiles as given to [compile], for all the modules of the program
      * @param modulesInInitializationOrder all modules of the program. The global variables of a module are initialized
      * after those of the modules before it.
-     * @throws LinkingException if the [units] don't make up a complete program
+     * @param executableFile where to put the program; its directory exists. Files with intermediate results go next to it.
+     * @throws LinkingException if the [objectFiles] don't make up a complete program
      */
     @Throws(CodeGenerationException::class)
     fun link(
         toolchainConfig: ToolchainConfig,
         projectConfig: ProjectConfig,
-        units: List<CompilationUnit>,
+        objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
+        executableFile: Path,
     )
 }

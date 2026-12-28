@@ -35,9 +35,7 @@ import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
 import io.github.tmarsteel.emerge.common.config.DirectoryDeserializer
 import com.sun.jna.ptr.PointerByReference
 import java.nio.file.Path
-import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
-import kotlin.io.path.isRegularFile
 
 /**
  * Compiles to an ELF executable for the linux kernel. Everything that differs between the C libraries and the machine
@@ -90,21 +88,10 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         )
     }
 
-    private fun getObjectFile(projectConfig: ProjectConfig, unit: CompilationUnit): Path {
-        val modulesDirectory = projectConfig.outputDirectory.resolve("modules")
-        return when (unit) {
-            is CompilationUnit.WholeProgram -> projectConfig.outputDirectory.resolve("out.o")
-            is CompilationUnit.Builtins -> modulesDirectory.resolve("builtins.o")
-            is CompilationUnit.SingleModule -> modulesDirectory.resolve("${unit.module}.o")
-        }.toAbsolutePath()
-    }
-
-    override fun compile(toolchainConfig: TC, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext, unit: CompilationUnit) {
+    override fun compile(toolchainConfig: TC, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext, unit: CompilationUnit, objectFile: Path) {
         Llvm.loadNativeLibrary(toolchainConfig.llvmInstallationDirectory)
         initializeLlvmTarget()
 
-        val objectFile = getObjectFile(projectConfig, unit)
-        objectFile.parent.createDirectories()
         // should compiling fail, linking must not pick up the outdated one
         objectFile.deleteIfExists()
 
@@ -115,30 +102,19 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         }
     }
 
-    override fun getModuleInterfaceFile(projectConfig: ProjectConfig, unit: CompilationUnit): Path {
-        val objectFile = getObjectFile(projectConfig, unit)
-        return objectFile.resolveSibling(objectFile.fileName.toString().removeSuffix(".o") + ".emi")
-    }
+    override fun getOutputDirectory(projectConfig: ProjectConfig): Path? = projectConfig.outputDirectory
 
     override fun link(
         toolchainConfig: TC,
         projectConfig: ProjectConfig,
-        units: List<CompilationUnit>,
+        objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
+        executableFile: Path,
     ) {
-        val missingUnits = units.filterNot { getObjectFile(projectConfig, it).isRegularFile() }
-        if (missingUnits.isNotEmpty()) {
-            throw LinkingException(missingUnits.joinToString(
-                prefix = "Some modules have to be compiled before linking:\n",
-                transform = { "  ${it.modules.joinToString()} (${getObjectFile(projectConfig, it)} is missing)" },
-                separator = "\n",
-            ))
-        }
-
         Llvm.loadNativeLibrary(toolchainConfig.llvmInstallationDirectory)
         initializeLlvmTarget()
 
-        val initializerObjectFile = projectConfig.outputDirectory.resolve("module-initializers.o").toAbsolutePath()
+        val initializerObjectFile = executableFile.resolveSibling("${executableFile.fileName}.module-initializers.o")
         LlvmContext(LlvmTarget.fromTriple(targetTriple)).use { llvmContext ->
             defineInitializerOfAllModules(llvmContext, modulesInInitializationOrder)
             compileToObjectFile(toolchainConfig, llvmContext, initializerObjectFile)
@@ -149,8 +125,8 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
                 LinuxLinker.fromLlvmInstallationDirectory(toolchainConfig.llvmInstallationDirectory),
                 toolchainConfig,
                 projectConfig,
-                units.map { getObjectFile(projectConfig, it) } + listOf(initializerObjectFile),
-                projectConfig.outputDirectory.resolve("runnable").toAbsolutePath(),
+                objectFiles + listOf(initializerObjectFile),
+                executableFile,
             )
         } catch (ex: LinuxLinkerException) {
             // the wording of LLVMs and GNUs linker, respectively
@@ -370,9 +346,9 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
 
     data class ProjectConfig(
         @param:JsonDeserialize(using = DirectoryDeserializer::class)
-        val outputDirectory: Path,
+        val outputDirectory: Path? = null,
 
-        val emitDebugInfo: Boolean,
+        val emitDebugInfo: Boolean = false,
 
         /**
          * Whether the executable can be loaded at any address, which address space layout randomization needs.

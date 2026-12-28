@@ -1,5 +1,10 @@
 package io.github.tmarsteel.emerge.integrationtests
 
+import kotlin.io.path.name
+import kotlin.io.path.copyTo
+import kotlin.io.path.createDirectories
+import kotlin.io.path.readBytes
+import kotlin.io.path.writeBytes
 import io.kotest.assertions.fail
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FreeSpec
@@ -63,10 +68,11 @@ class ProgramTests : FreeSpec({
     val builtins by lazy {
         EmergeProgram.Build(environment!!, "separately-compiled-builtins", emptyList())
             .also { it.compileBuiltins().shouldBeSuccessful("compiling the builtins") }
+            .builtins
     }
     fun buildSeparately(program: EmergeProgram, workDirectoryName: String, modules: List<EmergeProgram.Module> = program.modules): EmergeProgram.Build {
         val build = EmergeProgram.Build(environment!!, workDirectoryName, modules)
-        build.useBuiltinsOf(builtins)
+        build.builtins = builtins
         for (module in build.modulesInDependencyOrder) {
             build.compileModule(module.name).shouldBeSuccessful("compiling ${module.name}")
         }
@@ -109,11 +115,10 @@ class ProgramTests : FreeSpec({
             val build = EmergeProgram.Build(environment, "multimodule-without-sources", program.modules.map {
                 if (it.name == "shapes") EmergeProgram.Module(it.name, movedSources, it.uses) else it
             })
-            build.useBuiltinsOf(builtins)
+            build.builtins = builtins
             build.compileModule("shapes").shouldBeSuccessful("compiling the dependency")
 
-            // the directory has to exist, as it is in the project config
-            movedSources.resolve("shapes.em").writeText("this is not emerge code")
+            movedSources.toFile().deleteRecursively()
             build.compileModule("sizes").shouldBeSuccessful("compiling a module that uses it")
             build.compileModule("multimodule").shouldBeSuccessful("compiling the main module")
             build.link().shouldBeSuccessful("linking")
@@ -122,7 +127,7 @@ class ProgramTests : FreeSpec({
 
         "a module can only be compiled after the ones it uses".config(enabled = environment != null) {
             val build = EmergeProgram.Build(environment!!, "missing-dependency", programs.single { it.name == "multimodule" }.modules)
-            build.useBuiltinsOf(builtins)
+            build.builtins = builtins
             val result = build.compileModule("sizes")
             result.exitCode shouldBe 1
             result.stderr shouldContain "shapes.emi is missing"
@@ -133,13 +138,41 @@ class ProgramTests : FreeSpec({
             "a module is not compiled".config(enabled = environment != null) {
                 val program = programs.single { it.name == "multimodule" }
                 val build = EmergeProgram.Build(environment!!, "missing-module", program.modules)
-                build.useBuiltinsOf(builtins)
+                build.builtins = builtins
                 val result = build.link()
                 result.exitCode shouldBe 1
                 for (module in program.modules) {
                     result.stderr shouldContain "${module.name}.o is missing"
+                    result.stderr shouldContain "${module.name}.emi is missing"
                 }
-                result.stderr shouldNotContain "builtins.o"
+                result.stderr shouldNotContain "builtins"
+            }
+
+            "a module that another one uses is not given".config(enabled = environment != null) {
+                val program = programs.single { it.name == "multimodule" }
+                val build = buildSeparately(program, "incomplete-link")
+                val incompleteBuild = EmergeProgram.Build(environment!!, "incomplete-link-without-shapes", program.modules.filter { it.name != "shapes" })
+                incompleteBuild.builtins = builtins
+                incompleteBuild.modules.forEach { module ->
+                    for (extension in listOf("emi", "o")) {
+                        val name = "${module.name}.$extension"
+                        incompleteBuild.modulesDirectory.createDirectories()
+                        build.modulesDirectory.resolve(name).copyTo(incompleteBuild.modulesDirectory.resolve(name))
+                    }
+                }
+                val result = incompleteBuild.link()
+                result.exitCode shouldBe 1
+                result.stderr shouldContain "uses shapes, but there is no interface file for that"
+            }
+
+            "a module is from another version of the compiler".config(enabled = environment != null) {
+                val build = buildSeparately(programs.single { it.name == "hello" }, "other-compiler-version")
+                val interfaceFile = build.interfaceFileOf(build.modules.single())
+                // the version comes after the magic number and its own length
+                interfaceFile.writeBytes(interfaceFile.readBytes().also { it[8] = '!'.code.toByte() })
+                val result = build.link()
+                result.exitCode shouldBe 1
+                result.stderr shouldContain "has to be compiled again"
             }
 
             val shapes = programs.single { it.name == "multimodule" }.modules.single { it.name == "shapes" }
@@ -157,19 +190,63 @@ class ProgramTests : FreeSpec({
             }
         }
 
-        "compile-module rejects invalid arguments".config(enabled = environment != null) {
+        "two programs in the same directory".config(enabled = environment != null) {
+            val program = programs.single { it.name == "hello" }
+            val build = buildSeparately(program, "two-programs")
+            build.link("first").shouldBeSuccessful("linking the first program")
+            build.link("second", "--target-option", "position-independent-executable=true").shouldBeSuccessful("linking the second program")
+            program.execute(environment!!, build.outputDirectory.resolve("first")).stdout shouldBe program.expectedStdout
+            program.execute(environment, build.outputDirectory.resolve("second")).stdout shouldBe program.expectedStdout
+        }
+
+        "at a fixed address".config(enabled = environment?.supportsFixedAddressExecutables == true) {
+            val build = buildSeparately(programs.single { it.name == "hello" }, "separately-fixed-address")
+            build.link(build.binary.name, "--target-option", "position-independent-executable=false").shouldBeSuccessful("linking")
+            elfFileType(build.binary) shouldBe ELF_TYPE_EXECUTABLE
+        }
+
+        "invalid arguments are rejected".config(enabled = environment != null) {
             val build = EmergeProgram.Build(environment!!, "invalid-arguments", programs.single { it.name == "hello" }.modules)
+            build.builtins = builtins
+            val sources = build.modules.single().sourceDirectory.toString()
+            val target = listOf("--target", environment.target)
+            val compile = listOf("compile-module") + target + listOf("--output-directory", build.modulesDirectory.toString())
+            val compileHello = compile + listOf("--module", "hello", "--sources", sources)
+            val withBuiltins = compileHello + listOf("--dependency", builtins.toString())
             for ((arguments, message) in listOf(
-                emptyList<String>() to "either --module or --builtins",
-                listOf("--builtins", "--module", "hello") to "either --module or --builtins",
-                listOf("--module", "emerge.core") to "comes with the toolchain",
-                listOf("--module", "unknown") to "no module unknown",
+                compile to "either --module or --builtins",
+                compile + listOf("--builtins", "--module", "hello") to "either --module or --builtins",
+                compile + listOf("--builtins", "--sources", sources) to "no meaning for --builtins",
+                compile + listOf("--module", "hello") to "--sources is missing",
+                compile + listOf("--module", "emerge.core", "--sources", sources) to "comes with the toolchain",
+                compile + listOf("--module", "a b", "--sources", sources) to "not a valid name for a module",
+                compileHello to "interface of the builtin modules is missing",
+                withBuiltins + listOf("--dependency", builtins.toString()) to "given more than once",
+                withBuiltins + listOf("--dependency", "nothing.emi") to "nothing.emi is missing",
+                withBuiltins + listOf("--dependency", "nothing.o") to "not a module interface file",
+                withBuiltins + listOf("--uses", "unknown") to "uses unknown, but there is no interface file for that",
+                withBuiltins + listOf("--target-option", "unknown=true") to "no --target-option unknown",
+                withBuiltins + listOf("--target-option", "emit-debug-info=maybe") to "Invalid value for --target-option",
+                withBuiltins + listOf("--target-option", "output-directory=.") to "Use --output-directory instead",
+                listOf("link") + target + listOf("--output-directory", ".", "--executable-name", "a/b", "--module", builtins.toString()) to "must be the name of a file",
             )) {
-                val result = build.runToolchain("compile-module", *arguments.toTypedArray())
-                result.exitCode shouldNotBe 0
-                result.stderr shouldContain message
+                withClue(arguments.joinToString(" ")) {
+                    val result = build.runToolchain(*arguments.toTypedArray())
+                    result.exitCode shouldNotBe 0
+                    // clikt wraps long lines
+                    result.stderr.replace(Regex("\\s+"), " ") shouldContain message
+                }
             }
         }
+    }
+
+    "compile takes the output directory and the name of the executable as arguments".config(enabled = environment != null) {
+        val program = programs.single { it.name == "hello" }
+        val build = EmergeProgram.Build(environment!!, "compile-with-arguments", program.modules)
+        val outputDirectory = build.outputDirectory.resolve("nested").resolve("directory")
+        build.compile("--output-directory", outputDirectory.toString(), "--executable-name", "greeter").shouldBeSuccessful("compiling")
+        build.binary.exists() shouldBe false
+        program.execute(environment, outputDirectory.resolve("greeter")).stdout shouldBe program.expectedStdout
     }
 
     // finding source locations depends on where the executable is loaded

@@ -3,7 +3,6 @@ package io.github.tmarsteel.emerge.integrationtests
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
-import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
@@ -64,6 +63,7 @@ class EmergeProgram(val directory: Path) {
 
         init {
             outputDirectory.toFile().deleteRecursively()
+            workDirectory.resolve("modules").toFile().deleteRecursively()
             outputDirectory.createDirectories()
 
             projectConfig.writeText(buildString {
@@ -93,34 +93,67 @@ class EmergeProgram(val directory: Path) {
             return inOrder.toList()
         }
 
-        fun compile(): ProcessResult = runToolchain("compile")
-        fun compileModule(name: String): ProcessResult = runToolchain("compile-module", "--module", name)
-        fun compileBuiltins(): ProcessResult = runToolchain("compile-module", "--builtins")
-        fun link(): ProcessResult = runToolchain("link")
+        /** where [compileModule] puts its results */
+        val modulesDirectory: Path = workDirectory.resolve("modules")
+        /** the interface file of the builtin modules; by default, the one that [compileBuiltins] writes */
+        var builtins: Path = modulesDirectory.resolve("builtins.emi")
 
-        fun runToolchain(command: String, vararg arguments: String): ProcessResult = run(
+        fun interfaceFileOf(module: Module): Path = modulesDirectory.resolve("${module.name}.emi")
+
+        /** all that this module uses, directly or indirectly */
+        private fun Module.dependencies(): Set<Module> {
+            val dependencies = LinkedHashSet<Module>()
+            fun addDependenciesOf(module: Module) {
+                modules.filter { it.name in module.uses }.filter(dependencies::add).forEach(::addDependenciesOf)
+            }
+            addDependenciesOf(this)
+            return dependencies
+        }
+
+        fun compile(vararg furtherArguments: String): ProcessResult = runToolchain(
+            "project", "--project-config", projectConfig.toString(),
+            "compile", "--target", environment.target, *furtherArguments,
+        )
+
+        fun compileModule(name: String, vararg furtherArguments: String): ProcessResult {
+            val module = modules.single { it.name == name }
+            return runToolchain(
+                "compile-module",
+                "--target", environment.target,
+                "--output-directory", modulesDirectory.toString(),
+                "--module", name,
+                "--sources", module.sourceDirectory.toString(),
+                *module.uses.flatMap { listOf("--uses", it) }.toTypedArray(),
+                *(listOf(builtins) + module.dependencies().map(::interfaceFileOf)).flatMap { listOf("--dependency", it.toString()) }.toTypedArray(),
+                *furtherArguments,
+            )
+        }
+
+        fun compileBuiltins(): ProcessResult = runToolchain(
+            "compile-module", "--builtins",
+            "--target", environment.target,
+            "--output-directory", modulesDirectory.toString(),
+        )
+
+        fun link(executableName: String = binary.name, vararg furtherArguments: String): ProcessResult = runToolchain(
+            "link",
+            "--target", environment.target,
+            "--output-directory", outputDirectory.toString(),
+            "--executable-name", executableName,
+            *(modules.map(::interfaceFileOf) + listOf(builtins)).flatMap { listOf("--module", it.toString()) }.toTypedArray(),
+            *furtherArguments,
+        )
+
+        fun runToolchain(vararg arguments: String): ProcessResult = run(
             listOf(
                 environment.javaExecutable.toString(),
                 "-jar", environment.toolchainJar.toString(),
                 "--toolchain-config", environment.toolchainConfig.toString(),
-                "project",
-                "--project-config", projectConfig.toString(),
-                command,
-                "--target", environment.target,
                 *arguments,
             ),
             workDirectory,
             COMPILE_TIMEOUT_SECONDS,
         )
-
-        /** in place of [compileBuiltins], as that gives the same result for all programs */
-        fun useBuiltinsOf(other: Build) {
-            for (extension in listOf("o", "emi", "emi-src")) {
-                val file = outputDirectory.resolve("modules").resolve("$BUILTINS.$extension")
-                file.parent.createDirectories()
-                other.outputDirectory.resolve("modules").resolve(file.name).copyTo(file, overwrite = true)
-            }
-        }
     }
 
     fun execute(environment: TestEnvironment, binary: Path): ProcessResult {
@@ -152,8 +185,6 @@ class EmergeProgram(val directory: Path) {
         private const val MODULES_DIRECTORY = "modules"
         /** names the modules that a module in [MODULES_DIRECTORY] uses, one per line */
         private const val USES_FILE = "uses.txt"
-        /** the name of the object file with the standard library and the platform modules */
-        const val BUILTINS = "builtins"
         /** its content is not relevant */
         const val VALGRIND_FILE = "valgrind.txt"
         const val VALGRIND_ERROR_EXIT_CODE = 99

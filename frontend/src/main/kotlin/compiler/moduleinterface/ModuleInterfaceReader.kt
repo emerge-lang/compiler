@@ -67,9 +67,20 @@ class ModuleInterface internal constructor(
          * @throws InvalidModuleInterfaceException if the file is not an interface file, or is from another version of
          * the compiler
          */
-        fun read(interfaceFile: Path, locationsFile: Path, compilerVersion: String): ModuleInterface {
+        fun read(interfaceFile: Path, locationsFile: Path, compilerVersion: String): ModuleInterface = read(interfaceFile) { data ->
+            ModuleInterfaceReader(data, SourceLocations(locationsFile, compilerVersion), compilerVersion).read()
+        }
+
+        /**
+         * Like [read], but only finds out which modules the interface is for.
+         */
+        fun readModules(interfaceFile: Path, compilerVersion: String): List<Module> = read(interfaceFile) { data ->
+            ModuleInterfaceReader(data, SourceLocations(interfaceFile, compilerVersion), compilerVersion).readModules()
+        }
+
+        private fun <T> read(interfaceFile: Path, action: (InputBuffer) -> T): T {
             try {
-                return ModuleInterfaceReader(InputBuffer(interfaceFile.readBytes()), SourceLocations(locationsFile, compilerVersion), compilerVersion).read()
+                return action(InputBuffer(interfaceFile.readBytes()))
             } catch (ex: InvalidModuleInterfaceException) {
                 throw InvalidModuleInterfaceException("$interfaceFile: ${ex.message}", ex)
             } catch (ex: IndexOutOfBoundsException) {
@@ -99,7 +110,8 @@ private class ModuleInterfaceReader(
 
     private fun keyword(keyword: Keyword, span: Span) = KeywordToken(keyword, span = span)
 
-    fun read(): ModuleInterface {
+    /** these come first, so that nothing else has to be read */
+    fun readModules(): List<ModuleInterface.Module> {
         if (u32() != INTERFACE_MAGIC) {
             throw InvalidModuleInterfaceException("this is not a module interface file")
         }
@@ -109,7 +121,11 @@ private class ModuleInterfaceReader(
         }
 
         strings = list(data::text)
-        val modules = list { ModuleInterface.Module(packageName(), list(::packageName).toSet()) }
+        return list { ModuleInterface.Module(packageName(), list(::packageName).toSet()) }
+    }
+
+    fun read(): ModuleInterface {
+        val modules = readModules()
         val spanOfTypes = InterfaceSourceFile(modules.first().name, locations).spanOfUnknownLocation
         repeat(u32()) { types.add(typeDefinition(spanOfTypes)) }
         return ModuleInterface(modules, list(::sourceFile), locations)

@@ -17,9 +17,12 @@ data class ConfigModuleDefinition(
     @param:JsonProperty("uses")
     val uses: Set<CanonicalElementName.Package> = emptySet()
 ) {
-    val implicitlyUses: Set<CanonicalElementName.Package> = when (this.name) {
-        EmergeConstants.CoreModule.NAME -> emptySet()
-        EmergeConstants.StdModule.NAME -> setOf(EmergeConstants.CoreModule.NAME)
-        else -> setOf(EmergeConstants.CoreModule.NAME, EmergeConstants.StdModule.NAME)
+    companion object {
+        /** @return what the module with the given name uses without declaring it */
+        fun getImplicitlyUsedModules(name: CanonicalElementName.Package): Set<CanonicalElementName.Package> = when (name) {
+            EmergeConstants.CoreModule.NAME -> emptySet()
+            EmergeConstants.StdModule.NAME -> setOf(EmergeConstants.CoreModule.NAME)
+            else -> setOf(EmergeConstants.CoreModule.NAME, EmergeConstants.StdModule.NAME)
+        }
     }
 }
