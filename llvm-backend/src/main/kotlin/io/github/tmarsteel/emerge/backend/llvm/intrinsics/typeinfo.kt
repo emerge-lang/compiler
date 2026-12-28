@@ -314,7 +314,7 @@ internal class StaticAndDynamicTypeInfo private constructor(
 /**
  * The maximum number of entries in any vtable is `2^(this value)`.
  */
-private const val VTABLE_MAX_SIZE_LOG2 = 10
+private const val VTABLE_MAX_SIZE_LOG2 = 16
 
 /**
  * @param missingFunction the address to place in the spots in the vtable where none of the [functions] end up in.
