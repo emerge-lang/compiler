@@ -1,0 +1,28 @@
+Shape: a shape with area 9
+Named: square
+Shape: a shape with area 10
+Named: rectangle
+Sized: 7
+Shape: a point
+Sized: 0
+Rectangle is Rectangle: yes
+Square is Rectangle: no
+Box<S32> is Box<S32>: yes
+Box<String> is Box<S32>: no
+boxed
+Red == favoriteColor(): yes
+Green == favoriteColor(): no
+isRed(Red): yes
+isRed(Green): no
+3
+temporary array is gone: yes
+3
+11
+22
+122
+a shape with area 1
+caught a NegativeSizeException: yes
+shapes.NegativeSizeException: the size is negative
+  at shapes.createSquare(const S32) (shapes.em:45)
+  at sizes.squareOfSize(const S32) (sizes.em:30)
+  at multimodule.main(mut emerge.platform.World) (main.em:82)

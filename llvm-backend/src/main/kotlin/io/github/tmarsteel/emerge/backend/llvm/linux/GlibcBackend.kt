@@ -23,7 +23,7 @@ abstract class GlibcBackend : LinuxBackend<GlibcBackend.ToolchainConfig>() {
         linker: LinuxLinker,
         toolchainConfig: ToolchainConfig,
         projectConfig: ProjectConfig,
-        objectFile: Path,
+        objectFiles: List<Path>,
         executableFile: Path,
     ) {
         linker.linkObjectFilesToELF(
@@ -32,7 +32,7 @@ abstract class GlibcBackend : LinuxBackend<GlibcBackend.ToolchainConfig>() {
                 // https://dev.gentoo.org/~vapier/crt.txt
                 toolchainConfig.staticLibs.sCrt1ObjectFile,
                 toolchainConfig.staticLibs.crtBeginSharedObjectFile,
-                objectFile,
+                *objectFiles.toTypedArray(),
                 toolchainConfig.staticLibs.crtEndSharedObjectFile,
                 toolchainConfig.staticLibs.libUnwindObjectFile,
             ),

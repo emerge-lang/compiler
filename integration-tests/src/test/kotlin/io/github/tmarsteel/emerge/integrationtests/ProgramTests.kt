@@ -5,10 +5,15 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.io.path.exists
 import kotlin.io.path.inputStream
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 class ProgramTests : FreeSpec({
     val detection = TestEnvironment.detect()
@@ -16,6 +21,12 @@ class ProgramTests : FreeSpec({
     // written by tests of the frontend, see GENERATED_PROGRAMS; not checked in
     val generatedProgramsDirectory = Paths.get(System.getProperty("emerge.integration-tests.generated-programs"))
     val generatedPrograms = if (generatedProgramsDirectory.exists()) EmergeProgram.discover(generatedProgramsDirectory) else emptyList()
+    if (environment != null) {
+        // the tests mostly wait for other processes
+        dispatcherAffinity = false
+        concurrency = environment.parallelism
+    }
+
     val programs = EmergeProgram.discover(Paths.get(System.getProperty("emerge.integration-tests.programs"))) + generatedPrograms
 
     "generated programs" {
@@ -49,6 +60,90 @@ class ProgramTests : FreeSpec({
         }
     }
 
+    val builtins by lazy {
+        EmergeProgram.Build(environment!!, "separately-compiled-builtins", emptyList())
+            .also { it.compileBuiltins().shouldBeSuccessful("compiling the builtins") }
+    }
+    fun buildSeparately(program: EmergeProgram, workDirectoryName: String, modules: List<EmergeProgram.Module> = program.modules): EmergeProgram.Build {
+        val build = EmergeProgram.Build(environment!!, workDirectoryName, modules)
+        build.useBuiltinsOf(builtins)
+        for (module in modules) {
+            build.compileModule(module.name).shouldBeSuccessful("compiling ${module.name}")
+        }
+        return build
+    }
+
+    for (program in programs) {
+        "${program.name}, modules compiled separately".config(enabled = environment != null) {
+            val build = buildSeparately(program, "${program.name}-separately")
+            build.link().shouldBeSuccessful("linking ${program.name}")
+            runAndCheck(program, environment!!, build.binary)
+        }
+    }
+
+    "separate compilation" - {
+        "after a change, only the changed module has to be compiled again".config(enabled = environment != null) {
+            val program = programs.single { it.name == "multimodule" }
+            val changedSources = environment!!.workDirectory.resolve("multimodule-changed-sources")
+            changedSources.toFile().deleteRecursively()
+            program.modules.single { it.name == "shapes" }.sourceDirectory.toFile().copyRecursively(changedSources.toFile())
+            val build = buildSeparately(program, "multimodule-changed", program.modules.map {
+                if (it.name == "shapes") EmergeProgram.Module(it.name, changedSources, it.uses) else it
+            })
+            build.link().shouldBeSuccessful("linking")
+            program.execute(environment, build.binary).stdout shouldBe program.expectedStdout
+
+            val changedFile = changedSources.resolve("shapes.em")
+            changedFile.readText() shouldContain "a shape with area"
+            changedFile.writeText(changedFile.readText().replace("a shape with area", "a changed shape with area"))
+            build.compileModule("shapes").shouldBeSuccessful("compiling the changed module")
+            build.link().shouldBeSuccessful("linking again")
+            program.execute(environment, build.binary).stdout shouldBe program.expectedStdout.replace("a shape with area", "a changed shape with area")
+        }
+
+        "linking fails if" - {
+            "a module is not compiled".config(enabled = environment != null) {
+                val program = programs.single { it.name == "multimodule" }
+                val build = EmergeProgram.Build(environment!!, "missing-module", program.modules)
+                build.useBuiltinsOf(builtins)
+                val result = build.link()
+                result.exitCode shouldBe 1
+                for (module in program.modules) {
+                    result.stderr shouldContain "${module.name}.o is missing"
+                }
+                result.stderr shouldNotContain "builtins.o"
+            }
+
+            val shapes = programs.single { it.name == "multimodule" }.modules.single { it.name == "shapes" }
+            "there is no main function".config(enabled = environment != null) {
+                val result = buildSeparately(programs.first(), "no-main", listOf(shapes)).link()
+                result.exitCode shouldBe 1
+                result.stderr shouldContain "None of the modules has a main function"
+            }
+
+            "there are multiple main functions".config(enabled = environment != null) {
+                val modules = listOf("hello", "atoms").map { name -> programs.single { it.name == name }.modules.single() }
+                val result = buildSeparately(programs.first(), "multiple-mains", modules).link()
+                result.exitCode shouldBe 1
+                result.stderr shouldContain "Found multiple main functions"
+            }
+        }
+
+        "compile-module rejects invalid arguments".config(enabled = environment != null) {
+            val build = EmergeProgram.Build(environment!!, "invalid-arguments", programs.single { it.name == "hello" }.modules)
+            for ((arguments, message) in listOf(
+                emptyList<String>() to "either --module or --builtins",
+                listOf("--builtins", "--module", "hello") to "either --module or --builtins",
+                listOf("--module", "emerge.core") to "comes with the toolchain",
+                listOf("--module", "unknown") to "no module unknown",
+            )) {
+                val result = build.runToolchain("compile-module", *arguments.toTypedArray())
+                result.exitCode shouldNotBe 0
+                result.stderr shouldContain message
+            }
+        }
+    }
+
     // finding source locations depends on where the executable is loaded
     "stacktraces at a fixed address".config(enabled = environment?.supportsFixedAddressExecutables == true) {
         compileAndRun(programs.single { it.name == "stacktraces" }, environment!!, positionIndependentExecutable = false)
@@ -60,16 +155,26 @@ private fun compileAndRun(program: EmergeProgram, environment: TestEnvironment, 
         program.directory.resolve(EmergeProgram.EXPECTED_STDOUT_FILE).exists() shouldBe true
     }
 
-    val (compilation, binary) = program.compile(environment, positionIndependentExecutable)
-    if (compilation.exitCode != 0 || !binary.exists()) {
-        fail("${program.name} did not compile (exit code ${compilation.exitCode}):\n${compilation.stdout}\n${compilation.stderr}")
-    }
+    val workDirectoryName = if (positionIndependentExecutable == null) program.name else "${program.name}-pie-$positionIndependentExecutable"
+    val build = EmergeProgram.Build(environment, workDirectoryName, program.modules, positionIndependentExecutable)
+    build.compile().shouldBeSuccessful("compiling ${program.name}")
+    val binary = build.binary
 
     withClue("ELF file type of ${program.name}") {
         // position independent is the default
         elfFileType(binary) shouldBe if (positionIndependentExecutable == false) ELF_TYPE_EXECUTABLE else ELF_TYPE_SHARED_OBJECT
     }
 
+    runAndCheck(program, environment, binary)
+}
+
+private fun EmergeProgram.ProcessResult.shouldBeSuccessful(activity: String) {
+    if (exitCode != 0) {
+        fail("$activity failed (exit code $exitCode):\n$stdout\n$stderr")
+    }
+}
+
+private fun runAndCheck(program: EmergeProgram, environment: TestEnvironment, binary: Path) {
     val execution = program.execute(environment, binary)
     withClue("stderr of ${program.name}:\n${execution.stderr}") {
         execution.stdout shouldBe program.expectedStdout

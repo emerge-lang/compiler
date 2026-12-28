@@ -41,6 +41,31 @@ So an example invocation of the compiler would look like so:
 
 **!! Keep in mind that this is intended for computer consumption. Humans should always get a much nicer UX from a build tool.**
 
+### Compiling modules separately
+
+`compile` always compiles the entire program, including the standard library. To compile only what has changed, use these
+commands in place of it; the options before them are the same:
+
+```bash
+# the standard library and the platform modules; they are always compiled together
+... compile-module --target x86_64-pc-linux-gnu --builtins
+# once for each module in the project config
+... compile-module --target x86_64-pc-linux-gnu --module compilertest
+# builds the executable
+... link --target x86_64-pc-linux-gnu
+```
+
+`compile-module` puts the result into the directory `modules` in the output directory, as `builtins.o` or
+`<name of the module>.o`. The modules can be compiled in any order, and at the same time.
+
+The toolchain does not find out what has to be compiled again, that is up to the caller:
+
+* after a change to a module: that module, and all modules that use it, be it directly or through other modules. Only if
+  nothing but the bodies of functions with an explicit return type changed, the module alone is enough.
+* after an update of the toolchain, or a change to the options of the target: everything, including `--builtins`
+
+Compiling a module still needs the sources of all the modules it uses, but it generates code only for the module itself.
+
 ### In Termux
 
 The archive for Termux has a script that takes care of 1. to 3.; only the project config is left to you:

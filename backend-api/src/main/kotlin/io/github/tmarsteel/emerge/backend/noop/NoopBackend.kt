@@ -1,8 +1,10 @@
 package io.github.tmarsteel.emerge.backend.noop
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
+import io.github.tmarsteel.emerge.backend.api.CompilationUnit
 import io.github.tmarsteel.emerge.backend.api.EmergeBackend
 import io.github.tmarsteel.emerge.backend.api.ir.IrSoftwareContext
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
 import io.github.tmarsteel.emerge.common.config.DirectoryDeserializer
@@ -24,7 +26,16 @@ class NoopBackend : EmergeBackend<NoopBackend.Config, Unit> {
         ))
     }
 
-    override fun emit(toolchainConfig: Config, projectConfig: Unit, softwareContext: IrSoftwareContext) {
+    override fun compile(toolchainConfig: Config, projectConfig: Unit, softwareContext: IrSoftwareContext, unit: CompilationUnit) {
+
+    }
+
+    override fun link(
+        toolchainConfig: Config,
+        projectConfig: Unit,
+        units: List<CompilationUnit>,
+        modulesInInitializationOrder: List<CanonicalElementName.Package>,
+    ) {
 
     }
 

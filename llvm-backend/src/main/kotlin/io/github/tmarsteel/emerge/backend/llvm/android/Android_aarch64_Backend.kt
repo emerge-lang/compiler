@@ -56,7 +56,7 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
         linker: LinuxLinker,
         toolchainConfig: ToolchainConfig,
         projectConfig: ProjectConfig,
-        objectFile: Path,
+        objectFiles: List<Path>,
         executableFile: Path,
     ) {
         if (!projectConfig.positionIndependentExecutable) {
@@ -67,7 +67,7 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
         linker.linkObjectFilesToELF(
             listOf(
                 runtimeFiles.crtbeginDynamic,
-                objectFile,
+                *objectFiles.toTypedArray(),
                 runtimeFiles.libunwind,
                 runtimeFiles.crtendAndroid,
             ),

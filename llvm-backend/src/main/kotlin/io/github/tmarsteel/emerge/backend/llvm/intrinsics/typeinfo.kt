@@ -33,6 +33,7 @@ import io.github.tmarsteel.emerge.backend.llvm.dsl.buildConstantIn
 import io.github.tmarsteel.emerge.backend.llvm.dsl.i1
 import io.github.tmarsteel.emerge.backend.llvm.dsl.u32
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmLinkage
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmThreadLocalMode
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmTypeRef
 import io.github.tmarsteel.emerge.backend.llvm.jna.NativeI32FlagGroup
@@ -167,7 +168,8 @@ internal class StaticAndDynamicTypeInfo private constructor(
     private class ProviderImpl(
         val canonicalNameGetter: (EmergeLlvmContext) -> String,
         val supertypes: Collection<(EmergeLlvmContext) -> LlvmGlobal<TypeinfoType>>,
-        val supertypeTemplatesOf: IrBaseType?,
+        /** null for typeinfo that belongs to the runtime rather than to a type declared in emerge */
+        val describedType: IrBaseType?,
         val isConst: Boolean,
         val isNonToken: Boolean,
         val finalizerFunction: (EmergeLlvmContext) -> LlvmFunction<*>,
@@ -180,11 +182,23 @@ internal class StaticAndDynamicTypeInfo private constructor(
             byContext[context]?.let { return it }
 
             val canonicalName = canonicalNameGetter(context)
+            // the address of typeinfo identifies the type at runtime, so there must be only one instance in the program
+            val dynamicName = "typeinfo_${canonicalName}_dynamic"
+            val staticName = "typeinfo_${canonicalName}_static"
+            val isOwned = describedType?.let { context.ownership.isOwned(it.canonicalName) } ?: context.ownership.ownsRuntime
+            if (!isOwned) {
+                return StaticAndDynamicTypeInfo(
+                    context,
+                    context.declareGlobal(TypeinfoType.GENERIC, LlvmThreadLocalMode.NOT_THREAD_LOCAL, dynamicName),
+                    context.declareGlobal(TypeinfoType.GENERIC, LlvmThreadLocalMode.NOT_THREAD_LOCAL, staticName),
+                ).also { byContext[context] = it }
+            }
+
             val vtableConstant = buildVTable(context, virtualFunctions(context), context.registerIntrinsic(missingVirtualFunctionHandler).address)
             val typeinfoType = TypeinfoType(vtableConstant.type.nEntries)
 
-            val dynamicGlobal = context.addGlobal(context.undefValue(typeinfoType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "typeinfo_${canonicalName}_dynamic")
-            val staticGlobal = context.addGlobal(context.undefValue(typeinfoType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "typeinfo_${canonicalName}_static")
+            val dynamicGlobal = context.addGlobal(context.undefValue(typeinfoType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, dynamicName, LlvmLinkage.EXTERNAL)
+            val staticGlobal = context.addGlobal(context.undefValue(typeinfoType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, staticName, LlvmLinkage.EXTERNAL)
             val bundle = StaticAndDynamicTypeInfo(context, dynamicGlobal, staticGlobal)
             // register now to break loops
             byContext[context] = bundle
@@ -219,7 +233,7 @@ internal class StaticAndDynamicTypeInfo private constructor(
             val supertypesGlobal = context.addGlobal(supertypesData, LlvmThreadLocalMode.NOT_THREAD_LOCAL)
                 .reinterpretAs(pointerTo(LlvmVoidType))
 
-            val supertypeTemplatesGlobal = context.staticSupertypeTemplates(supertypeTemplatesOf)
+            val supertypeTemplatesGlobal = context.staticSupertypeTemplates(describedType)
 
             val canonicalNameGlobal = context.emergeStringLiteral(canonicalName)
 
@@ -309,6 +323,13 @@ internal class StaticAndDynamicTypeInfo private constructor(
             arrayElementLayoutKind,
         )
     }
+}
+
+/**
+ * All the typeinfo that is not derived from a type declared in emerge
+ */
+internal val runtimeTypeinfo: List<StaticAndDynamicTypeInfo.Provider> by lazy {
+    ArrayElementLayoutKind.entries.map { arrayTypeForLayoutKind(it).typeinfo } + weakArrayBoxTypeinfo
 }
 
 /**

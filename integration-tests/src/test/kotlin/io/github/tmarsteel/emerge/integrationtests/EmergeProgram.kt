@@ -3,7 +3,7 @@ package io.github.tmarsteel.emerge.integrationtests
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
-import kotlin.io.path.appendText
+import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
@@ -27,46 +27,88 @@ class EmergeProgram(val directory: Path) {
 
     class ProcessResult(val exitCode: Int, val stdout: String, val stderr: String)
 
+    /** the module that is named like the program, and the ones in [MODULES_DIRECTORY] */
+    val modules: List<Module> by lazy {
+        val furtherModules = directory.resolve(MODULES_DIRECTORY)
+            .takeIf { it.isDirectory() }
+            ?.let { modulesDirectory ->
+                Files.list(modulesDirectory).use { entries -> entries.toList() }
+                    .sortedBy { it.name }
+                    .map { moduleDirectory ->
+                        val usesFile = moduleDirectory.resolve(USES_FILE)
+                        val uses = if (usesFile.exists()) usesFile.readText().lines().map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
+                        Module(moduleDirectory.name, moduleDirectory.resolve("src"), uses)
+                    }
+            }
+            ?: emptyList()
+
+        listOf(Module(name, sourceDirectory, furtherModules.map { it.name })) + furtherModules
+    }
+
+    class Module(val name: String, val sourceDirectory: Path, val uses: List<String>)
+
     /**
      * Runs the built toolchain the way a user does.
-     * @param positionIndependentExecutable the value for the option in the project config; `null` to leave it out
-     * @return the result of the compiler, and where it put the binary
      */
-    fun compile(environment: TestEnvironment, positionIndependentExecutable: Boolean? = null): Pair<ProcessResult, Path> {
-        val workDirectoryName = if (positionIndependentExecutable == null) name else "$name-pie-$positionIndependentExecutable"
-        val workDirectory = environment.workDirectory.resolve(workDirectoryName)
-        val outputDirectory = workDirectory.resolve("out")
-        outputDirectory.toFile().deleteRecursively()
-        outputDirectory.createDirectories()
+    class Build(
+        private val environment: TestEnvironment,
+        name: String,
+        val modules: List<Module>,
+        /** the value for the option in the project config; `null` to leave it out */
+        positionIndependentExecutable: Boolean? = null,
+    ) {
+        private val workDirectory = environment.workDirectory.resolve(name)
+        val outputDirectory: Path = workDirectory.resolve("out")
+        val binary: Path = outputDirectory.resolve("runnable")
+        private val projectConfig = workDirectory.resolve("emerge-build.yml")
 
-        val projectConfig = workDirectory.resolve("emerge-build.yml")
-        projectConfig.writeText("""
-            modules:
-              - name: $name
-                sources: ${sourceDirectory.yamlString()}
-            targets:
-              ${environment.target}:
-                output-directory: ${outputDirectory.yamlString()}
-        """.trimIndent())
-        if (positionIndependentExecutable != null) {
-            projectConfig.appendText("\n    position-independent-executable: $positionIndependentExecutable\n")
+        init {
+            outputDirectory.toFile().deleteRecursively()
+            outputDirectory.createDirectories()
+
+            projectConfig.writeText(buildString {
+                appendLine(if (modules.isEmpty()) "modules: []" else "modules:")
+                for (module in modules) {
+                    appendLine("  - name: ${module.name}")
+                    appendLine("    sources: ${module.sourceDirectory.yamlString()}")
+                    appendLine("    uses: [${module.uses.joinToString()}]")
+                }
+                appendLine("targets:")
+                appendLine("  ${environment.target}:")
+                appendLine("    output-directory: ${outputDirectory.yamlString()}")
+                if (positionIndependentExecutable != null) {
+                    appendLine("    position-independent-executable: $positionIndependentExecutable")
+                }
+            })
         }
 
-        val result = run(
+        fun compile(): ProcessResult = runToolchain("compile")
+        fun compileModule(name: String): ProcessResult = runToolchain("compile-module", "--module", name)
+        fun compileBuiltins(): ProcessResult = runToolchain("compile-module", "--builtins")
+        fun link(): ProcessResult = runToolchain("link")
+
+        fun runToolchain(command: String, vararg arguments: String): ProcessResult = run(
             listOf(
                 environment.javaExecutable.toString(),
                 "-jar", environment.toolchainJar.toString(),
                 "--toolchain-config", environment.toolchainConfig.toString(),
                 "project",
                 "--project-config", projectConfig.toString(),
-                "compile",
+                command,
                 "--target", environment.target,
+                *arguments,
             ),
             workDirectory,
             COMPILE_TIMEOUT_SECONDS,
         )
 
-        return Pair(result, outputDirectory.resolve("runnable"))
+        /** in place of [compileBuiltins], as that gives the same result for all programs */
+        fun useBuiltinsOf(other: Build) {
+            objectFileOf(BUILTINS).parent.createDirectories()
+            other.objectFileOf(BUILTINS).copyTo(objectFileOf(BUILTINS), overwrite = true)
+        }
+
+        fun objectFileOf(module: String): Path = outputDirectory.resolve("modules").resolve("$module.o")
     }
 
     fun execute(environment: TestEnvironment, binary: Path): ProcessResult {
@@ -90,37 +132,16 @@ class EmergeProgram(val directory: Path) {
         return run(command, binary.parent, VALGRIND_TIMEOUT_SECONDS)
     }
 
-    private fun run(command: List<String>, workingDirectory: Path, timeoutSeconds: Long): ProcessResult {
-        val stdoutFile = Files.createTempFile("emerge-integration-test", ".stdout")
-        val stderrFile = Files.createTempFile("emerge-integration-test", ".stderr")
-        try {
-            val process = ProcessBuilder(command)
-                .directory(workingDirectory.toFile())
-                .redirectInput(ProcessBuilder.Redirect.from(NULL_DEVICE))
-                .redirectOutput(stdoutFile.toFile())
-                .redirectError(stderrFile.toFile())
-                .start()
-            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-                process.destroyForcibly()
-                throw AssertionError("`${command.joinToString(" ")}` did not finish within $timeoutSeconds seconds")
-            }
-
-            return ProcessResult(
-                process.exitValue(),
-                stdoutFile.readText().normalizeLineEndings(),
-                stderrFile.readText().normalizeLineEndings(),
-            )
-        } finally {
-            Files.deleteIfExists(stdoutFile)
-            Files.deleteIfExists(stderrFile)
-        }
-    }
-
     override fun toString() = name
 
     companion object {
         const val EXPECTED_STDOUT_FILE = "expected-stdout.txt"
         const val EXPECTED_EXIT_CODE_FILE = "expected-exit-code.txt"
+        private const val MODULES_DIRECTORY = "modules"
+        /** names the modules that a module in [MODULES_DIRECTORY] uses, one per line */
+        private const val USES_FILE = "uses.txt"
+        /** the name of the object file with the standard library and the platform modules */
+        const val BUILTINS = "builtins"
         /** its content is not relevant */
         const val VALGRIND_FILE = "valgrind.txt"
         const val VALGRIND_ERROR_EXIT_CODE = 99
@@ -129,6 +150,32 @@ class EmergeProgram(val directory: Path) {
         private const val RUN_TIMEOUT_SECONDS = 60L
         private const val VALGRIND_TIMEOUT_SECONDS = 300L
         private val NULL_DEVICE = java.io.File(if ("windows" in System.getProperty("os.name").lowercase()) "NUL" else "/dev/null")
+
+        private fun run(command: List<String>, workingDirectory: Path, timeoutSeconds: Long): ProcessResult {
+            val stdoutFile = Files.createTempFile("emerge-integration-test", ".stdout")
+            val stderrFile = Files.createTempFile("emerge-integration-test", ".stderr")
+            try {
+                val process = ProcessBuilder(command)
+                    .directory(workingDirectory.toFile())
+                    .redirectInput(ProcessBuilder.Redirect.from(NULL_DEVICE))
+                    .redirectOutput(stdoutFile.toFile())
+                    .redirectError(stderrFile.toFile())
+                    .start()
+                if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    throw AssertionError("`${command.joinToString(" ")}` did not finish within $timeoutSeconds seconds")
+                }
+
+                return ProcessResult(
+                    process.exitValue(),
+                    stdoutFile.readText().normalizeLineEndings(),
+                    stderrFile.readText().normalizeLineEndings(),
+                )
+            } finally {
+                Files.deleteIfExists(stdoutFile)
+                Files.deleteIfExists(stderrFile)
+            }
+        }
 
         fun discover(programsDirectory: Path): List<EmergeProgram> {
             return Files.list(programsDirectory).use { entries ->

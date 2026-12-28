@@ -16,14 +16,27 @@ do
 	name="$(basename "$program")"
 	out="$work_directory/$name"
 	mkdir "$out"
-	cat > "$out/emerge-build.yml" <<-EOF
-	modules:
-	  - name: $name
-	    sources: "$program/src"
-	targets:
-	  $target:
-	    output-directory: "$out"
-	EOF
+	{
+		echo "modules:"
+		further_modules=()
+		for module in "$program"/modules/*/
+		do
+			[ -d "$module" ] || continue
+			further_modules+=("$(basename "$module")")
+			echo "  - name: $(basename "$module")"
+			echo "    sources: \"${module}src\""
+			if [ -f "${module}uses.txt" ]
+			then
+				echo "    uses: [$(tr -d '\r' < "${module}uses.txt" | paste -s -d , -)]"
+			fi
+		done
+		echo "  - name: $name"
+		echo "    sources: \"$program/src\""
+		echo "    uses: [$(IFS=,; echo "${further_modules[*]:-}")]"
+		echo "targets:"
+		echo "  $target:"
+		echo "    output-directory: \"$out\""
+	} > "$out/emerge-build.yml"
 
 	if ! "$toolchain/bin/emerge-toolchain" project --project-config "$out/emerge-build.yml" compile --target "$target" > "$out/compiler.txt" 2>&1
 	then

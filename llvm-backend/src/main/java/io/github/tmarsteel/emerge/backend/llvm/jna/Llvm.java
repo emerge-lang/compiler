@@ -255,6 +255,15 @@ public class Llvm {
     public static native void LLVMSetLinkage(@NotNull LlvmValueRef globalVar, @NotNull LlvmLinkage linkage);
 
     /** see Core.h */
+    public static native void LLVMSetVisibility(@NotNull LlvmValueRef globalVar, @NotNull LlvmVisibility visibility);
+
+    /** see Core.h */
+    public static native @Nullable Pointer LLVMGetFirstUse(@NotNull LlvmValueRef value);
+
+    /** see Core.h */
+    public static native void LLVMDeleteFunction(@NotNull LlvmValueRef function);
+
+    /** see Core.h */
     public static native void LLVMSetAlignment(@NotNull LlvmValueRef value, @Unsigned int bytes);
 
     /** see Core.h */

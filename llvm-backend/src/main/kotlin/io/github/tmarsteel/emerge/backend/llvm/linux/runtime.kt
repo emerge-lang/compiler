@@ -3,6 +3,7 @@ package io.github.tmarsteel.emerge.backend.llvm.linux
 import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder.Companion.retVoid
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction.Companion.callIntrinsic
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmValue
@@ -12,14 +13,17 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResu
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeFallibleCallResult.Companion.abortOnException
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeHeapAllocated
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
+import io.github.tmarsteel.emerge.backend.llvm.intrinsics.RuntimeSymbols
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.afterReferenceDropped
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.panicOnThrowable
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmLinkage
 import io.github.tmarsteel.emerge.backend.llvm.llvmRef
 
-val EmergeEntrypoint = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmVoidType>("main", LlvmVoidType) {
+/**
+ * Belongs into the same object file as the main function of the program.
+ */
+internal val EmergeMainWrapper = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmVoidType>(RuntimeSymbols.MAIN, LlvmVoidType, LlvmLinkage.EXTERNAL) {
     body {
-        callIntrinsic(context.globalInitializerFn, emptyList())
-        callIntrinsic(context.threadInitializerFn, emptyList())
         val mainArguments: List<LlvmValue<*>> = if (context.mainFunctionTakesWorld) {
             // the one instance of the root token there is in this process
             val worldResult = call(context.worldType.irClass.constructor.llvmRef!!, emptyList())
@@ -41,6 +45,22 @@ val EmergeEntrypoint = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmVoidType
             (world as LlvmValue<LlvmPointerType<out EmergeHeapAllocated>>).afterReferenceDropped(isNullable = false)
         }
 
+        retVoid()
+    }
+}
+
+/**
+ * Belongs to the runtime, see [io.github.tmarsteel.emerge.backend.llvm.ModuleOwnership.ownsRuntime]
+ */
+val EmergeEntrypoint = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmVoidType>("main", LlvmVoidType, LlvmLinkage.EXTERNAL) {
+    body {
+        callIntrinsic(context.threadInitializerFn, emptyList())
+        val mainWrapper = if (context.hasMainFunction) {
+            context.registerIntrinsic(EmergeMainWrapper)
+        } else {
+            context.declareFunction(RuntimeSymbols.MAIN, LlvmFunctionType(LlvmVoidType, emptyList()))
+        }
+        call(mainWrapper, emptyList())
         call(context.exitFunction, listOf(context.s32(0)))
         retVoid()
     }

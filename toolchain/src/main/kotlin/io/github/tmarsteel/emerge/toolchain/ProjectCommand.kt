@@ -17,7 +17,7 @@ object ProjectCommand : CliktCommand() {
         .required()
 
     init {
-        subcommands(CompileCommand)
+        subcommands(CompileCommand, CompileModuleCommand, LinkCommand)
     }
 
     override fun run() {

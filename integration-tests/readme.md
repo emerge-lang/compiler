@@ -17,7 +17,14 @@ programs/
     expected-stdout.txt     required: the exact standard output
     expected-exit-code.txt  optional, defaults to 0
     valgrind.txt            optional; if it exists, valgrind must find no memory errors or leaks
+    modules/                optional: further modules. The module myprogram uses all of them
+      mymodule/             named like the module
+        src/
+        uses.txt            optional: names of the other modules that this one uses, one per line
 ```
+
+Every program is compiled in two ways: as a whole with `compile`, and with `compile-module` and `link`. It has to
+behave the same.
 
 The standard error output is not compared, as stack traces contain addresses. It is shown when a test fails.
 
