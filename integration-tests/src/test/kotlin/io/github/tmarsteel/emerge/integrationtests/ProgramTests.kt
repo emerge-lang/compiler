@@ -67,7 +67,7 @@ class ProgramTests : FreeSpec({
     fun buildSeparately(program: EmergeProgram, workDirectoryName: String, modules: List<EmergeProgram.Module> = program.modules): EmergeProgram.Build {
         val build = EmergeProgram.Build(environment!!, workDirectoryName, modules)
         build.useBuiltinsOf(builtins)
-        for (module in modules) {
+        for (module in build.modulesInDependencyOrder) {
             build.compileModule(module.name).shouldBeSuccessful("compiling ${module.name}")
         }
         return build
@@ -99,6 +99,34 @@ class ProgramTests : FreeSpec({
             build.compileModule("shapes").shouldBeSuccessful("compiling the changed module")
             build.link().shouldBeSuccessful("linking again")
             program.execute(environment, build.binary).stdout shouldBe program.expectedStdout.replace("a shape with area", "a changed shape with area")
+        }
+
+        "the sources of dependencies are not needed".config(enabled = environment != null) {
+            val program = programs.single { it.name == "multimodule" }
+            val movedSources = environment!!.workDirectory.resolve("multimodule-moved-sources")
+            movedSources.toFile().deleteRecursively()
+            program.modules.single { it.name == "shapes" }.sourceDirectory.toFile().copyRecursively(movedSources.toFile())
+            val build = EmergeProgram.Build(environment, "multimodule-without-sources", program.modules.map {
+                if (it.name == "shapes") EmergeProgram.Module(it.name, movedSources, it.uses) else it
+            })
+            build.useBuiltinsOf(builtins)
+            build.compileModule("shapes").shouldBeSuccessful("compiling the dependency")
+
+            // the directory has to exist, as it is in the project config
+            movedSources.resolve("shapes.em").writeText("this is not emerge code")
+            build.compileModule("sizes").shouldBeSuccessful("compiling a module that uses it")
+            build.compileModule("multimodule").shouldBeSuccessful("compiling the main module")
+            build.link().shouldBeSuccessful("linking")
+            program.execute(environment, build.binary).stdout shouldBe program.expectedStdout
+        }
+
+        "a module can only be compiled after the ones it uses".config(enabled = environment != null) {
+            val build = EmergeProgram.Build(environment!!, "missing-dependency", programs.single { it.name == "multimodule" }.modules)
+            build.useBuiltinsOf(builtins)
+            val result = build.compileModule("sizes")
+            result.exitCode shouldBe 1
+            result.stderr shouldContain "shapes.emi is missing"
+            result.stderr shouldNotContain "builtins.emi"
         }
 
         "linking fails if" - {

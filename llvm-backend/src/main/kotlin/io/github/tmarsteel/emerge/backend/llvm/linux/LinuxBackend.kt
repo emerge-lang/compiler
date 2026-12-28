@@ -115,6 +115,11 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         }
     }
 
+    override fun getModuleInterfaceFile(projectConfig: ProjectConfig, unit: CompilationUnit): Path {
+        val objectFile = getObjectFile(projectConfig, unit)
+        return objectFile.resolveSibling(objectFile.fileName.toString().removeSuffix(".o") + ".emi")
+    }
+
     override fun link(
         toolchainConfig: TC,
         projectConfig: ProjectConfig,

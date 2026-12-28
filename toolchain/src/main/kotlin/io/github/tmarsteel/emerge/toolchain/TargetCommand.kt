@@ -1,5 +1,13 @@
 package io.github.tmarsteel.emerge.toolchain
 
+import compiler.moduleinterface.InvalidModuleInterfaceException
+import compiler.moduleinterface.ModuleInterface
+import compiler.moduleinterface.ModuleInterfaceWriter
+import java.nio.file.Path
+import kotlin.io.path.createParentDirectories
+import kotlin.io.path.deleteIfExists
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.writeBytes
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.PrintMessage
@@ -101,18 +109,81 @@ abstract class TargetCommand : CliktCommand() {
         }
     }
 
+    protected val builtinsUnit: CompilationUnit by lazy { CompilationUnit.Builtins(builtinModules.map { it.name }.toSet()) }
+
     /**
      * Compiles [unit].
-     * @param modulesToLoad must include all the modules that the ones in the [unit] depend on
+     * @param modulesToLoad the modules to load the source code of: the ones in the [unit], and the ones that these depend
+     * on and that are not in [compiledDependencies].
+     * @param compiledDependencies units that are compiled already, only their interface is loaded
+     * @param writeInterface whether to write an interface for the [unit], so that it can be in [compiledDependencies]
      */
-    protected fun compile(unit: CompilationUnit, modulesToLoad: List<ConfigModuleDefinition>) {
+    protected fun compile(
+        unit: CompilationUnit,
+        modulesToLoad: List<ConfigModuleDefinition>,
+        compiledDependencies: List<CompilationUnit> = emptyList(),
+        writeInterface: Boolean = false,
+    ) {
+        val interfaceFile = if (writeInterface) getModuleInterfaceFile(unit) else null
+        // should compiling fail, nothing must be compiled against the outdated one
+        interfaceFile?.deleteIfExists()
+
         val swCtx = SoftwareContext()
+        if (compiledDependencies.isNotEmpty()) {
+            measurePhase("loading interfaces") { loadInterfaces(swCtx, compiledDependencies) }
+        }
         measurePhase("lexical analysis") { loadSources(swCtx, modulesToLoad) }
         measurePhase("semantic analysis") { analyze(swCtx) }
         val irSwCtx = swCtx.toBackendIr()
         measurePhase("backend") {
             runBackend { typeunsafeTarget.compile(toolchainConfigForBackend, projectConfigForBackend, irSwCtx, unit) }
         }
+        if (interfaceFile != null) {
+            measurePhase("writing the interface") {
+                val written = ModuleInterfaceWriter.write(
+                    unit.modules.map(swCtx::getRegisteredModule),
+                    COMPILER_VERSION,
+                    includeAll = unit is CompilationUnit.Builtins,
+                )
+                interfaceFile.createParentDirectories()
+                locationsFileOf(interfaceFile).writeBytes(written.locationsFile)
+                interfaceFile.writeBytes(written.interfaceFile)
+            }
+        }
+    }
+
+    private fun getModuleInterfaceFile(unit: CompilationUnit): Path = typeunsafeTarget.getModuleInterfaceFile(projectConfigForBackend, unit)
+        ?: throw CliktError("Target ${target.targetName} doesn't support compiling modules separately")
+
+    /** see [ModuleInterfaceWriter.Result.locationsFile] */
+    private fun locationsFileOf(interfaceFile: Path) = interfaceFile.resolveSibling(interfaceFile.fileName.toString() + "-src")
+
+    private fun loadInterfaces(swCtx: SoftwareContext, units: List<CompilationUnit>) {
+        val missingUnits = units.filterNot { getModuleInterfaceFile(it).isRegularFile() }
+        if (missingUnits.isNotEmpty()) {
+            throw PrintMessage(
+                missingUnits.joinToString(
+                    prefix = "Some modules have to be compiled first:\n",
+                    transform = { "  ${it.modules.joinToString()} (${getModuleInterfaceFile(it)} is missing)" },
+                    separator = "\n",
+                ),
+                statusCode = 1,
+                printError = true,
+            )
+        }
+
+        for (unit in units) {
+            val interfaceFile = getModuleInterfaceFile(unit)
+            reportInvalidInterfaces {
+                swCtx.registerModules(ModuleInterface.read(interfaceFile, locationsFileOf(interfaceFile), COMPILER_VERSION))
+            }
+        }
+    }
+
+    private fun <T> reportInvalidInterfaces(action: () -> T): T = try {
+        action()
+    } catch (ex: InvalidModuleInterfaceException) {
+        throw PrintMessage(ex.message!!, statusCode = 1, printError = true)
     }
 
     protected fun link(units: List<CompilationUnit>, modulesInInitializationOrder: List<ConfigModuleDefinition>) {
@@ -185,7 +256,7 @@ abstract class TargetCommand : CliktCommand() {
                 echo(it)
             }
         }.use { diagnosis ->
-            swCtx.doSemanticAnalysis(diagnosis)
+            reportInvalidInterfaces { swCtx.doSemanticAnalysis(diagnosis) }
 
             // reports errors in generated code, so they are included in the sum
             diagnosis.close()
@@ -209,6 +280,8 @@ abstract class TargetCommand : CliktCommand() {
         echo()
     }
 }
+
+private val COMPILER_VERSION: String = TargetCommand::class.java.`package`?.implementationVersion ?: "unknown"
 
 private fun Duration.format(): String {
     // there is no function that automatically chooses the right unit AND limits fractional digits

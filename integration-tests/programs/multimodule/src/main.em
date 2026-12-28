@@ -6,14 +6,20 @@ import emerge.std.coresupport.printTo
 import emerge.std.io.PrintStream
 import emerge.std.io.StandardOut
 import shapes.boxOf
+import shapes.Color
 import shapes.COMPUTED
 import shapes.createNumbers
 import shapes.favoriteColor
 import shapes.Green
 import shapes.isRed
+import shapes.kindOf
+import shapes.kindOfText
+import shapes.Labeled
 import shapes.LITERAL
 import shapes.Named
 import shapes.NegativeSizeException
+import shapes.otherColor
+import shapes.Rating
 import shapes.Red
 import shapes.Shape
 import shapes.Square
@@ -48,6 +54,13 @@ fn describeAll(stdout: mut PrintStream, value: Any) {
     }
 }
 
+// exhaustive, as all the types behind the alias are known
+#[Rating(LITERAL)]
+fn nameOf(color: Color) -> String = when color {
+    is Red -> "red"
+    is Green -> "green"
+}
+
 fn main(world: mut World) {
     stdout = StandardOut.take(world)!!
 
@@ -65,6 +78,16 @@ fn main(world: mut World) {
     show(stdout, "Green == favoriteColor()", Green == favoriteColor())
     show(stdout, "isRed(Red)", isRed(Red))
     show(stdout, "isRed(Green)", isRed(Green))
+
+    stdout.println(nameOf(otherColor(Red)))
+    stdout.println(nameOf(otherColor(Green)))
+
+    labeled = Labeled("label", 7)
+    stdout.println(labeled.describe())
+    stdout.println(labeled.number.toString())
+
+    stdout.println(kindOf(3))
+    stdout.println(kindOfText())
 
     numbers = createNumbers()
     weakNumbers = weaklyRefer(numbers)

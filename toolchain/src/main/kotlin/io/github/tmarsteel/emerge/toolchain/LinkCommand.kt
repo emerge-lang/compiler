@@ -7,7 +7,7 @@ import io.github.tmarsteel.emerge.backend.api.CompilationUnit
  */
 object LinkCommand : TargetCommand() {
     override fun run() {
-        val units = listOf(CompilationUnit.Builtins(builtinModules.map { it.name }.toSet())) +
+        val units = listOf(builtinsUnit) +
             projectModules.map { CompilationUnit.SingleModule(it.name) }
         link(units, sortByDependency(projectModules))
         echoElapsedTimes()

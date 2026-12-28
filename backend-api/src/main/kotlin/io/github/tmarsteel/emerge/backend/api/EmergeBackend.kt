@@ -1,5 +1,6 @@
 package io.github.tmarsteel.emerge.backend.api
 
+import java.nio.file.Path
 import io.github.tmarsteel.emerge.backend.api.ir.IrSoftwareContext
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
@@ -30,6 +31,12 @@ interface EmergeBackend<ToolchainConfig : Any, ProjectConfig : Any> {
      */
     @Throws(CodeGenerationException::class)
     fun compile(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext, unit: CompilationUnit)
+
+    /**
+     * @return where to store the interface of the [unit], for compiling the modules that use it; next to what [compile]
+     * produces. `null` if this backend doesn't support compiling modules separately.
+     */
+    fun getModuleInterfaceFile(projectConfig: ProjectConfig, unit: CompilationUnit): Path?
 
     /**
      * Builds the program from what [compile] produced for the [units], possibly in earlier runs of the toolchain.

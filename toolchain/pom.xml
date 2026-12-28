@@ -140,6 +140,8 @@
                     <archive>
                         <manifest>
                             <mainClass>io.github.tmarsteel.emerge.toolchain.ToolchainMainKt</mainClass>
+                            <!-- the version is written to module interface files -->
+                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
                         </manifest>
                     </archive>
                     <finalName>toolchain</finalName>

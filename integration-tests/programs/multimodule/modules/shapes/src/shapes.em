@@ -1,5 +1,7 @@
 package shapes
 
+import emerge.core.annotations.FunctionTarget
+
 export interface Shape {
     export fn area(self) -> S32
     export fn describe(self) -> String
@@ -31,6 +33,9 @@ export class Square : Shape & Named {
 export atom Red
 export atom Green
 
+export typealias Color = Red | Green
+export fn otherColor(than: Color) -> Color = if (than is Red) Green else Red
+
 export fn favoriteColor() -> Any = Red
 export fn isRed(value: Any) -> Bool = Red == value
 
@@ -57,6 +62,28 @@ export class Box<T> {
 
 export fn createNumbers() -> Array<S32> = [1, 2, 3]
 export fn weaklyRefer(numbers: Array<S32>) -> Weak<Array<S32>> = Weak::<Array<S32>>(numbers)
+
+#[Annotatable([FunctionTarget])]
+export class Rating {
+    export stars: S32 = init
+
+    export nothrow constructor {}
+}
+
+// the constructor takes a value for the private member, which also comes first in memory
+export class Labeled {
+    private label: String = init
+    export number: S32 = init
+
+    export nothrow constructor {}
+
+    export fn describe(self) -> String = self.label + " " + self.number.toString()
+}
+
+// these have the same mangled name. Other modules don't know about the private one, but have to call the right one
+private fn kindOf<T : String>(value: T) -> String = "a text"
+export fn kindOf<T : S32>(value: T) -> String = "a number"
+export fn kindOfText() -> String = kindOf("")
 
 // initialized by the loader
 export LITERAL: S32 = 11

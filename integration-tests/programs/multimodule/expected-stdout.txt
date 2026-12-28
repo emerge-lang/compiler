@@ -14,6 +14,12 @@ Red == favoriteColor(): yes
 Green == favoriteColor(): no
 isRed(Red): yes
 isRed(Green): no
+green
+red
+label 7
+7
+a number
+a text
 3
 temporary array is gone: yes
 3
@@ -23,6 +29,6 @@ temporary array is gone: yes
 a shape with area 1
 caught a NegativeSizeException: yes
 shapes.NegativeSizeException: the size is negative
-  at shapes.createSquare(const S32) (shapes.em:45)
+  at shapes.createSquare(const S32) (shapes.em:50)
   at sizes.squareOfSize(const S32) (sizes.em:30)
-  at multimodule.main(mut emerge.platform.World) (main.em:82)
+  at multimodule.main(mut emerge.platform.World) (main.em:105)

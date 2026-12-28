@@ -30,6 +30,8 @@ class NoopBackend : EmergeBackend<NoopBackend.Config, Unit> {
 
     }
 
+    override fun getModuleInterfaceFile(projectConfig: Unit, unit: CompilationUnit): Path? = null
+
     override fun link(
         toolchainConfig: Config,
         projectConfig: Unit,

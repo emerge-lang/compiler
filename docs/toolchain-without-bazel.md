@@ -55,16 +55,25 @@ commands in place of it; the options before them are the same:
 ... link --target x86_64-pc-linux-gnu
 ```
 
-`compile-module` puts the result into the directory `modules` in the output directory, as `builtins.o` or
-`<name of the module>.o`. The modules can be compiled in any order, and at the same time.
+`compile-module` puts the result into the directory `modules` in the output directory. For each module, and for the
+`builtins`, there are these files:
+
+| File                   | Content                                                                                   |
+|------------------------|-------------------------------------------------------------------------------------------|
+| `<module>.o`           | the machine code, for `link`                                                              |
+| `<module>.emi`         | the interface: all that the compiler needs to know to compile the modules that use this one |
+| `<module>.emi-src`     | for error messages: where the declarations are, and which names are not exported; optional  |
+| `<module>.ll`, `.bc`   | intermediate results, not needed by any other command                                     |
+
+A module can only be compiled after `--builtins` and all the modules it uses. Modules that don't use each other can be
+compiled at the same time. The sources of the used modules are not needed, only their interfaces.
 
 The toolchain does not find out what has to be compiled again, that is up to the caller:
 
-* after a change to a module: that module, and all modules that use it, be it directly or through other modules. Only if
-  nothing but the bodies of functions with an explicit return type changed, the module alone is enough.
+* after a change to a module: that module. If that changes the content of its `.emi` file, also all modules that use it, be
+  it directly or through other modules. The `.emi` file stays the same e.g. when only the bodies of functions change, or
+  declarations that are not exported; except for member variables, which it always contains.
 * after an update of the toolchain, or a change to the options of the target: everything, including `--builtins`
-
-Compiling a module still needs the sources of all the modules it uses, but it generates code only for the module itself.
 
 ### In Termux
 

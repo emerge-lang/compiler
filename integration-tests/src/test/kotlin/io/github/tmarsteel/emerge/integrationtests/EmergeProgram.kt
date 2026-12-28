@@ -82,6 +82,17 @@ class EmergeProgram(val directory: Path) {
             })
         }
 
+        /** each one after all that it uses */
+        val modulesInDependencyOrder: List<Module> get() {
+            val inOrder = LinkedHashSet<Module>()
+            fun add(module: Module) {
+                modules.filter { it.name in module.uses }.forEach(::add)
+                inOrder.add(module)
+            }
+            modules.forEach(::add)
+            return inOrder.toList()
+        }
+
         fun compile(): ProcessResult = runToolchain("compile")
         fun compileModule(name: String): ProcessResult = runToolchain("compile-module", "--module", name)
         fun compileBuiltins(): ProcessResult = runToolchain("compile-module", "--builtins")
@@ -104,11 +115,12 @@ class EmergeProgram(val directory: Path) {
 
         /** in place of [compileBuiltins], as that gives the same result for all programs */
         fun useBuiltinsOf(other: Build) {
-            objectFileOf(BUILTINS).parent.createDirectories()
-            other.objectFileOf(BUILTINS).copyTo(objectFileOf(BUILTINS), overwrite = true)
+            for (extension in listOf("o", "emi", "emi-src")) {
+                val file = outputDirectory.resolve("modules").resolve("$BUILTINS.$extension")
+                file.parent.createDirectories()
+                other.outputDirectory.resolve("modules").resolve(file.name).copyTo(file, overwrite = true)
+            }
         }
-
-        fun objectFileOf(module: String): Path = outputDirectory.resolve("modules").resolve("$module.o")
     }
 
     fun execute(environment: TestEnvironment, binary: Path): ProcessResult {
