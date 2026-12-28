@@ -59,6 +59,11 @@ class ModuleInterface internal constructor(
      */
     fun isHidden(owner: CanonicalElementName, name: String): Boolean = hiddenName(owner, name) in locations.hiddenNames
 
+    /**
+     * Whether the file with the locations made a difference up to now.
+     */
+    val isLocationsFileUsed: Boolean get() = locations.isUsed
+
     class Module(val name: CanonicalElementName.Package, val uses: Set<CanonicalElementName.Package>)
 
     companion object {

@@ -84,7 +84,8 @@ internal val IrInterface.typeinfoHolder: EmergeInterfaceTypeinfoHolder by tackLa
 }
 
 internal val IrBaseType.allDistinctSupertypesExceptAny: Set<IrInterface> by tackLazyVal {
-    val allSupertypes: MutableSet<IrInterface> = Collections.newSetFromMap(IdentityHashMap())
+    // the order of the elements ends up in the binary, it must not be random
+    val allSupertypes = LinkedHashSet<IrInterface>()
     allSupertypes.addAll(supertypes)
     do {
         val additional = allSupertypes

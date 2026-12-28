@@ -46,6 +46,11 @@ import kotlin.io.path.relativeTo
 class SourceSet(
     val path: Path,
     val moduleName: CanonicalElementName.Package,
+    /**
+     * Takes the place of [path] in everything the compiler puts out, e.g. diagnostics and debug info. Being relative, it
+     * makes the results independent of where the sources are on this machine.
+     */
+    val reportedPath: Path = path,
 ) {
     init {
         require(path.isAbsolute) { "SourceSet path $path must be absolute" }
@@ -59,8 +64,13 @@ class SourceSet(
          * that isn't valid UTF-8. A leading UTF-8 byte order mark is skipped; the [BOMInputStream] only detects that
          * one, so sources are always read as UTF-8.
          */
-        fun load(sourceSetPath: Path, moduleName: CanonicalElementName.Package, diagnosis: Diagnosis): Collection<LexerSourceFile> {
-            val sourceSet = SourceSet(sourceSetPath, moduleName)
+        fun load(
+            sourceSetPath: Path,
+            moduleName: CanonicalElementName.Package,
+            diagnosis: Diagnosis,
+            reportedPath: Path = sourceSetPath,
+        ): Collection<LexerSourceFile> {
+            val sourceSet = SourceSet(sourceSetPath, moduleName, reportedPath)
 
             return Files.walk(sourceSetPath)
                 .parallel()
@@ -152,11 +162,13 @@ class DiskLexerSourceFile(
 
     override val name: String = sourceFilePath.name
     override val packageName = CanonicalElementName.Package(sourceSet.moduleName.components + (pathRelativeToSourceSet.parent?.segments() ?: emptyList()))
+    /** see [SourceSet.reportedPath] */
+    private val reportedPath: Path = sourceSet.reportedPath.resolve(pathRelativeToSourceSet)
     override val asBackendIr = object : IrSourceFile {
-        override val path = sourceFilePath
+        override val path = reportedPath
     }
 
-    override fun toString(): String = sourceFilePath.toString()
+    override fun toString(): String = reportedPath.toString()
 }
 
 /**

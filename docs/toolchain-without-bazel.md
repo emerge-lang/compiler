@@ -80,6 +80,9 @@ $TOOLCHAIN link --target x86_64-pc-linux-gnu --output-directory build --executab
 * `--target-option` sets one of the [options of the target](#options-of-a-target), e.g.
   `--target-option emit-debug-info=true`. Both commands have it, and it can be given multiple times.
 
+The path given with `--sources` ends up in the results, e.g. in debug info. If it is relative, the results are the same on
+all machines, and can be shared between them.
+
 `compile-module` puts these files into the output directory. For the builtins, they are called `builtins` instead of
 `<module>`:
 
@@ -101,6 +104,11 @@ The toolchain does not find out what has to be compiled again, that is up to the
 * after an update of the toolchain, or a change to `emit-debug-info`: everything, including `--builtins`
 
 `link` has to be done again after any of that.
+
+The `.emi-src` file of a used module changes more often than the `.emi` file, but matters only if a diagnostic refers to
+that module. To find out, use `--unused-inputs-list <file>`: `compile-module` writes the paths of the `.emi-src` files to
+that file that had no influence on the results, one per line. As long as nothing else changes, changes to these can be
+ignored. This is made for `unused_inputs_list` of bazel.
 
 The compiler rejects `.emi` files from a different version of the compiler, which is the git commit it was built from. If
 it was built with uncommitted changes, each build counts as a different version.

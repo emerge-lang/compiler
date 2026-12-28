@@ -332,8 +332,10 @@ fun Diagnosis.noMatchingFunctionOverload(
         functionDeclaredAtAll,
         inapplicableCandidates,
         context.hasUnresolvableImportForSimpleName(functionNameReference.value),
-        isHidden = receiverType is RootResolvedTypeReference
-            && context.swCtx.isHiddenInCompiledModule(receiverType.baseType.canonicalName, functionNameReference.value),
+        determineIsHidden = {
+            receiverType is RootResolvedTypeReference
+                && context.swCtx.isHiddenInCompiledModule(receiverType.baseType.canonicalName, functionNameReference.value)
+        },
     ))
 }
 

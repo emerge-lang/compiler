@@ -327,9 +327,10 @@ class EmergeLlvmContext(
 
     private val emergeStructs = ArrayList<EmergeClassType>()
     private val emergeInterfaces = ArrayList<IrInterface>()
-    private val kotlinLlvmFunctions: MutableMap<KotlinLlvmFunction<in EmergeLlvmContext, *>, KotlinLlvmFunction.DeclaredInContext<in EmergeLlvmContext, *>> = IdentityHashMap()
+    // these are iterated over, so the order must not be random; the keys are equal only if they are identical
+    private val kotlinLlvmFunctions: MutableMap<KotlinLlvmFunction<in EmergeLlvmContext, *>, KotlinLlvmFunction.DeclaredInContext<in EmergeLlvmContext, *>> = LinkedHashMap()
 
-    private var diBuilderCache = IdentityHashMap<IrSourceFile, DiBuilder>()
+    private var diBuilderCache = LinkedHashMap<IrSourceFile, DiBuilder>()
     private val IrSourceFile.diBuilder: DiBuilder get() {
         return diBuilderCache.computeIfAbsent(this) { location ->
             DiBuilder(this@EmergeLlvmContext, module, location.path)
@@ -340,7 +341,7 @@ class EmergeLlvmContext(
      * For types from modules that another object file holds. They have to be described when code refers to them, but
      * the source files they are declared in are not among those that this object file is compiled from.
      */
-    private val foreignTypesDiBuilderCache = IdentityHashMap<IrSourceFile, DiBuilder>()
+    private val foreignTypesDiBuilderCache = LinkedHashMap<IrSourceFile, DiBuilder>()
     private fun getForeignTypesDiBuilder(file: IrSourceFile): DiBuilder {
         return foreignTypesDiBuilderCache.computeIfAbsent(file) {
             DiBuilder(this, module, it.path, LlvmDwarfEmissionKind.None)

@@ -20,7 +20,7 @@ class LinkCommand : TargetCommand("link") {
     override fun run() {
         checkExecutableName(executableName)
         val objectFiles = interfaceFiles.map {
-            it.resolveSibling(it.fileName.toString().removeSuffix(INTERFACE_FILE_EXTENSION) + OBJECT_FILE_EXTENSION)
+            it.toAbsolutePath().resolveSibling(it.fileName.toString().removeSuffix(INTERFACE_FILE_EXTENSION) + OBJECT_FILE_EXTENSION)
         }
         checkNoneMissing(interfaceFiles + objectFiles)
 

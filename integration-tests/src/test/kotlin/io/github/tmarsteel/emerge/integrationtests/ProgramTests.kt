@@ -1,5 +1,6 @@
 package io.github.tmarsteel.emerge.integrationtests
 
+import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.name
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
@@ -188,6 +189,39 @@ class ProgramTests : FreeSpec({
                 result.exitCode shouldBe 1
                 result.stderr shouldContain "Found multiple main functions"
             }
+        }
+
+        "the results don't depend on the machine, nor on where the sources are".config(enabled = environment != null) {
+            val shapes = programs.single { it.name == "multimodule" }.modules.single { it.name == "shapes" }
+            val results = listOf("reproducible-a", "reproducible-b").map { name ->
+                val build = EmergeProgram.Build(environment!!, name, listOf(shapes))
+                val sources = build.workDirectory.resolve("sources")
+                sources.toFile().deleteRecursively()
+                shapes.sourceDirectory.toFile().copyRecursively(sources.toFile())
+                build.compileBuiltins().shouldBeSuccessful("compiling the builtins")
+                build.runToolchain(
+                    "compile-module", "--target", environment.target, "--output-directory", "modules",
+                    "--module", "shapes", "--sources", "sources", "--dependency", "modules/builtins.emi",
+                    "--target-option", "emit-debug-info=true",
+                ).shouldBeSuccessful("compiling")
+                build.modulesDirectory
+            }
+            for (name in listOf("builtins", "shapes")) {
+                for (extension in listOf("o", "emi", "emi-src")) {
+                    withClue("$name.$extension") {
+                        val (first, second) = results.map { it.resolve("$name.$extension").readBytes() }
+                        first.contentEquals(second) shouldBe true
+                    }
+                }
+            }
+        }
+
+        "files that had no influence are reported".config(enabled = environment != null) {
+            val build = buildSeparately(programs.single { it.name == "multimodule" }, "unused-inputs")
+            val listFile = build.workDirectory.resolve("unused.txt")
+            build.compileModule("sizes", "--unused-inputs-list", listFile.toString()).shouldBeSuccessful("compiling")
+            listFile.readText().lines().filter { it.isNotEmpty() } shouldBe
+                listOf(builtins, build.interfaceFileOf(build.modules.single { it.name == "shapes" })).map { it.invariantSeparatorsPathString + "-src" }
         }
 
         "two programs in the same directory".config(enabled = environment != null) {

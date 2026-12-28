@@ -118,6 +118,7 @@ abstract class TargetCommand(name: String) : CliktCommand(name = name) {
      * @param modulesToLoad the modules to load the source code of: the ones in the [unit]
      * @param dependencies the interface files of all other modules that these depend on
      * @param interfaceFile where to write the interface of the [unit]
+     * @return the files that belong to the [dependencies], but had no influence on the results
      */
     protected fun compile(
         unit: CompilationUnit,
@@ -125,13 +126,13 @@ abstract class TargetCommand(name: String) : CliktCommand(name = name) {
         objectFile: Path,
         dependencies: List<Path> = emptyList(),
         interfaceFile: Path? = null,
-    ) {
+    ): List<Path> {
         objectFile.createParentDirectories()
         // should compiling fail, nothing must be compiled against the outdated one
         interfaceFile?.deleteIfExists()
 
         val swCtx = SoftwareContext()
-        if (dependencies.isNotEmpty()) {
+        val interfaces = if (dependencies.isEmpty()) emptyList() else {
             measurePhase("loading interfaces") { loadInterfaces(swCtx, dependencies, modulesToLoad) }
         }
         measurePhase("lexical analysis") { loadSources(swCtx, modulesToLoad) }
@@ -151,18 +152,23 @@ abstract class TargetCommand(name: String) : CliktCommand(name = name) {
                 interfaceFile.writeBytes(written.interfaceFile)
             }
         }
+
+        return dependencies.zip(interfaces)
+            .filterNot { (_, loaded) -> loaded.isLocationsFileUsed }
+            .map { (dependency, _) -> locationsFileOf(dependency) }
     }
 
     /** see [ModuleInterfaceWriter.Result.locationsFile] */
     private fun locationsFileOf(interfaceFile: Path) = interfaceFile.resolveSibling(interfaceFile.fileName.toString() + "-src")
 
-    private fun loadInterfaces(swCtx: SoftwareContext, interfaceFiles: List<Path>, modulesToCompile: List<ConfigModuleDefinition>) {
+    private fun loadInterfaces(swCtx: SoftwareContext, interfaceFiles: List<Path>, modulesToCompile: List<ConfigModuleDefinition>): List<ModuleInterface> {
         checkNoneMissing(interfaceFiles)
         val interfaces = reportInvalidInterfaces {
             interfaceFiles.map { ModuleInterface.read(it, locationsFileOf(it), COMPILER_VERSION) }
         }
         checkIsComplete(interfaces.flatMap { it.modules } + modulesToCompile.map { ModuleInterface.Module(it.name, it.uses) })
         interfaces.forEach(swCtx::registerModules)
+        return interfaces
     }
 
     /** @param files interface files, or object files next to them */
@@ -230,7 +236,7 @@ abstract class TargetCommand(name: String) : CliktCommand(name = name) {
         val loadingDiagnosis = ProcessOnTheGoDiagnosis { echo(it) }
         for (moduleRef in modulesToLoad) {
             val moduleContext = swCtx.registerModule(moduleRef.name, moduleRef.uses)
-            SourceSet.load(moduleRef.sourceDirectory, moduleRef.name, loadingDiagnosis)
+            SourceSet.load(moduleRef.sourceDirectory.toAbsolutePath().normalize(), moduleRef.name, loadingDiagnosis, reportedPath = moduleRef.sourceDirectory)
                 .also {
                     if (it.isEmpty()) {
                         echo(ModuleWithoutSourcesDiagnostic(moduleRef.name, moduleRef.sourceDirectory))

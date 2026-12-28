@@ -56,7 +56,8 @@ class EmergeProgram(val directory: Path) {
         /** the value for the option in the project config; `null` to leave it out */
         positionIndependentExecutable: Boolean? = null,
     ) {
-        private val workDirectory = environment.workDirectory.resolve(name)
+        /** the working directory of the toolchain */
+        val workDirectory: Path = environment.workDirectory.resolve(name)
         val outputDirectory: Path = workDirectory.resolve("out")
         val binary: Path = outputDirectory.resolve("runnable")
         private val projectConfig = workDirectory.resolve("emerge-build.yml")

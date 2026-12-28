@@ -243,6 +243,33 @@ class ModuleInterfaceTests : FreeSpec({
         }
     }
 
+    "the file with the locations is only read for diagnostics" {
+        val library = interfaceOf("library", """
+            export class Foo {
+                export x: S32 = init
+                export nothrow constructor {}
+                export get fn double(self) -> S32 = self.x * 2
+            }
+        """)
+        fun isLocationsFileUsedFor(code: String): Boolean {
+            val swCtx = SoftwareContext()
+            val interfaces = listOf(builtins.first, library).map(::read)
+            interfaces.forEach(swCtx::registerModules)
+            swCtx.registerModule(module("app", setOf("library"), "import library.Foo\n" + code.trimIndent()))
+            val diagnosis = CollectingDiagnosis()
+            swCtx.doSemanticAnalysis(diagnosis)
+            swCtx.toBackendIr()
+            diagnosis.findings.forEach { it.toString() }
+            return interfaces.any { it.isLocationsFileUsed }
+        }
+
+        isLocationsFileUsedFor("""
+            fn foo(p: Foo) -> S32 = p.x + p.double + Foo(3).x
+            fn bar() -> String = foo(Foo(1)).toString() + "a"
+        """) shouldBe false
+        isLocationsFileUsedFor("fn foo(p: Foo) -> S32 = p.unknown()") shouldBe true
+    }
+
     "what is not exported is reported as such" - {
         val library = interfaceOf("library", """
             class Internal {}
@@ -259,7 +286,8 @@ class ModuleInterfaceTests : FreeSpec({
             swCtx.registerModule(module("app", setOf("library"), code))
             val diagnosis = CollectingDiagnosis()
             swCtx.doSemanticAnalysis(diagnosis)
-            diagnosis.findings.toList()
+            // the message is only determined on demand, for which the files are needed
+            diagnosis.findings.toList().onEach { it.message }
         }
 
         "imported function" {

@@ -17,7 +17,7 @@ import io.github.tmarsteel.emerge.toolchain.config.parseModuleName
 import io.github.tmarsteel.emerge.toolchain.config.parseOptionsAsConfig
 
 /*
-Options that multiple commands have. Paths are absolute, as they are passed on to other programs.
+Options that multiple commands have.
 */
 
 internal fun ParameterHolder.outputDirectoryOption() = option("--output-directory", help = "Where to put the results. Is created if it doesn't exist")
@@ -49,12 +49,15 @@ internal fun RawOption.moduleName() = convert("name") {
     }
 }
 
-/** An interface file; the other files of the module are next to it. Whether it exists has to be checked. */
+/**
+ * An interface file; the other files of the module are next to it. Whether it exists has to be checked. The path is as
+ * given, so that it can be reported back that way.
+ */
 internal fun RawOption.interfaceFile() = path(canBeDir = false).convert {
     if (!it.fileName.toString().endsWith(TargetCommand.INTERFACE_FILE_EXTENSION)) {
         fail("$it is not a module interface file, their names end with ${TargetCommand.INTERFACE_FILE_EXTENSION}")
     }
-    it.toAbsolutePath().normalize()
+    it
 }
 
 /** @return an instance of [EmergeBackend.projectConfigKClass] */

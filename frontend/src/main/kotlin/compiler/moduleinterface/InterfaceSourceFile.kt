@@ -48,8 +48,13 @@ internal fun hiddenName(owner: CanonicalElementName, name: String) = "$owner::$n
 internal class SourceLocations(private val file: Path, private val compilerVersion: String) {
     private class Content(val locations: List<Span>, val hiddenNames: Set<String>)
 
+    /** whether anything was looked up in the file, even if it turned out to be missing */
+    var isUsed: Boolean = false
+        private set
+
     /** empty if the file is missing or not usable, as it isn't essential */
     private val content: Content by lazy {
+        isUsed = true
         try {
             read(InputBuffer(file.readBytes()))
         } catch (_: IOException) {
