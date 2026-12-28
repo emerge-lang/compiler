@@ -1,5 +1,6 @@
 package io.github.tmarsteel.emerge.backend.llvm.linux
 
+import io.github.tmarsteel.emerge.backend.api.TargetOptions
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.common.CanonicalElementName
@@ -14,6 +15,8 @@ import java.nio.file.Path
 abstract class GlibcBackend : LinuxBackend<GlibcBackend.ToolchainConfig>() {
     final override val toolchainConfigKClass = ToolchainConfig::class
 
+    final override val isNative: Boolean get() = HostMachine.isLinux && HostMachine.architecture == targetTriple.substringBefore('-')
+
     /**
      * Where the executables this backend builds look for the dynamic linker at runtime.
      */
@@ -22,7 +25,7 @@ abstract class GlibcBackend : LinuxBackend<GlibcBackend.ToolchainConfig>() {
     override fun link(
         linker: LinuxLinker,
         toolchainConfig: ToolchainConfig,
-        projectConfig: ProjectConfig,
+        options: TargetOptions,
         objectFiles: List<Path>,
         executableFile: Path,
     ) {
@@ -37,7 +40,7 @@ abstract class GlibcBackend : LinuxBackend<GlibcBackend.ToolchainConfig>() {
                 toolchainConfig.staticLibs.libUnwindObjectFile,
             ),
             executableFile,
-            positionIndependentExecutable = projectConfig.positionIndependentExecutable,
+            positionIndependentExecutable = options.positionIndependentExecutable,
             dynamicallyLinkAtRuntime = listOf("c"),
             runtimeDynamicLinker = runtimeDynamicLinker,
             libraryPaths = listOf(

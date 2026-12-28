@@ -7,17 +7,14 @@ import com.fasterxml.jackson.databind.JsonDeserializer
 import com.fasterxml.jackson.databind.JsonMappingException
 import io.github.tmarsteel.emerge.backend.api.EmergeBackend
 import io.github.tmarsteel.emerge.toolchain.backends
-import kotlin.reflect.KClass
 
-abstract class BackendConfigsDeserializer(
-    val getConfigKClass: (EmergeBackend<*, *>) -> KClass<*>
-) : JsonDeserializer<Map<EmergeBackend<*, *>, Any>>() {
-    override fun deserialize(p: JsonParser, ctx: DeserializationContext): Map<EmergeBackend<*, *>, Any> {
+class BackendToolchainConfigsDeserializer : JsonDeserializer<Map<EmergeBackend<*>, Any>>() {
+    override fun deserialize(p: JsonParser, ctx: DeserializationContext): Map<EmergeBackend<*>, Any> {
         if (p.currentToken() == JsonToken.START_OBJECT) {
             p.nextToken()
         }
 
-        val result = HashMap<EmergeBackend<*, *>, Any>()
+        val result = HashMap<EmergeBackend<*>, Any>()
         while (p.currentToken() != JsonToken.END_OBJECT) {
             if (p.currentToken() != JsonToken.FIELD_NAME) {
                 ctx.reportWrongTokenException(this, JsonToken.FIELD_NAME, "")
@@ -27,7 +24,7 @@ abstract class BackendConfigsDeserializer(
                 ?: throw JsonMappingException(p, "Unknown backend: $backendName; available: ${backends.keys.joinToString()}")
             p.nextToken()
             val configValue = try {
-                ctx.readValue<Any>(p, ctx.constructType(getConfigKClass(backend).java))
+                ctx.readValue<Any>(p, ctx.constructType(backend.toolchainConfigKClass.java))
             } catch (ex: JsonMappingException) {
                 ex.prependPath(result, backendName)
                 throw ex
@@ -42,6 +39,3 @@ abstract class BackendConfigsDeserializer(
         return result
     }
 }
-
-class BackendToolchainConfigsDeserializer : BackendConfigsDeserializer(EmergeBackend<*, *>::toolchainConfigKClass)
-class BackendProjectConfigsDeserializer : BackendConfigsDeserializer(EmergeBackend<*, *>::projectConfigKClass)

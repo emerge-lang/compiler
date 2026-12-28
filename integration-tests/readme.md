@@ -1,7 +1,7 @@
 # Integration tests
 
 Each directory in [programs](programs) is an emerge program. `ProgramTests` compiles every one of them with the
-built toolchain, the way a user would (`java -jar toolchain.jar ... compile`) and for `x86_64-pc-linux-gnu`, runs the
+built toolchain, the way a user would (`java -jar toolchain.jar ... compile-project`) and for `x86_64-pc-linux-gnu`, runs the
 binary and compares what it does with what is written down next to the sources.
 
 The unit tests of the frontend cover what the compiler rejects. These tests cover that what it accepts does the right
@@ -23,8 +23,8 @@ programs/
         uses.txt            optional: names of the other modules that this one uses, one per line
 ```
 
-Every program is compiled in two ways: as a whole with `compile`, and with `compile-module` and `link`. It has to
-behave the same.
+Every program is compiled in two ways: as a whole, with `compile-project` and a profile with `whole-program`; and module
+by module, with `compile-module` and `link`. It has to behave the same.
 
 The standard error output is not compared, as stack traces contain addresses. It is shown when a test fails.
 

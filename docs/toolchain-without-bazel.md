@@ -11,23 +11,7 @@ After you have the toolchain installed, you need to collect the constituents of 
 3. the `toolchain-config.yml` that tells the compiler where its static resources are. This is also installed
    and set up automatically, so you can also hardcode this one:
    `/opt/emerge-toolchain/$VERSION/toolchain-config.yml`
-4. **A `project-config.yml` for the codebase you want to compile.** This tells the compiler all it needs to know
-   about the specific build it has to carry out. An example:
-   ```yaml
-   modules:
-     - name: compilertest
-       sources: ./src
-       uses:
-         - emerge.ffi.c
-   targets:
-     x86_64-pc-linux-gnu:
-       output-directory: ../emerge-out
-   ```
-   This tells the compiler that:
-    * your project consists of one emerge module, called `compilertest`
-        * with its sources located at `./src` (paths are always relative to the yml file)
-        * this module depends on the `emerge.ffi.c` module, enabling your code to use the C FFI
-    * you want to build the `x86_64-pc-linux-gnu` target. The output should be put into `../emerge-out`
+4. **An `emerge-project.yml` for the codebase you want to compile**, see [below](#the-project-file)
 
 So an example invocation of the compiler would look like so:
 
@@ -35,22 +19,75 @@ So an example invocation of the compiler would look like so:
 /opt/emerge-toolchain/0.1.0/jre/bin/java \
    -jar /opt/emerge-toolchain/0.1.0/bin/toolchain.jar \
    --toolchain-config /opt/emerge-toolchain/0.1.0/toolchain-config.yml \
-   project --project-config ./emerge-test-project/project-config.yml \
-   compile --target x86_64-pc-linux-gnu
+   compile-project
 ```
 
-**!! Keep in mind that this is intended for computer consumption. Humans should always get a much nicer UX from a build tool.**
+This compiles all modules of the project in the current directory, and links its executables. These arguments are optional:
 
-The executable is called `runnable`. These optional arguments of `compile` change where the results go:
-* `--output-directory` takes precedence over the one in the project config, which can then omit it
-* `--executable-name`
+* `--project <file>`: the project file, if it isn't `emerge-project.yml` in the current directory
+* `--target <target>`: the platform to compile for, see [Targets](#targets). Defaults to the one the compiler is running on.
+  There is no target for Windows, so it always has to be given there.
+* `--profile <profile>`: see [Profiles](#profiles). Defaults to `debug`.
+* `--executable <name>`: build only this executable, and the modules in it. Can be given multiple times.
 
-### Compiling modules separately
+## The project file
 
-`compile` always compiles the entire program, including the standard library. To compile only what has changed, use
-`compile-module` and `link` in place of it. They are made for build tools: they don't use a project config, so everything
-the result depends on is in the arguments. The program from above, with an additional module `com.acme.lib`, is built like
-this:
+```yaml
+build-directory: build
+
+modules:
+  com.acme.app:
+    sources: src
+    uses: [com.acme.lib, emerge.ffi.c]
+  com.acme.lib:
+    sources: ../acme-lib/src
+    assume-changed: false
+
+executables:
+  app:
+    module: com.acme.app
+
+profiles:
+  tiny:
+    extends: release
+    whole-program: true
+```
+
+All paths are relative to the project file. It doesn't mention any target, so every project can be compiled for all of them.
+
+* `build-directory`: where to put everything. The executable from above ends up in `build/x86_64-pc-linux-gnu/debug/app`.
+  Each target and profile has a directory of its own, so switching between them doesn't discard anything.
+* `modules`: all modules that are not part of the toolchain, by their name
+    * `sources`: the directory with the source code
+    * `uses`: the modules that the code can access. The standard library and `emerge.platform` don't have to be declared,
+      but `emerge.ffi.c` does.
+    * `assume-changed`, defaults to `true`: whether to compile the module every time. With `false`, the results of an
+      earlier build are reused if there are any, **without looking at the sources**. This is meant for libraries, so that
+      only your own code gets compiled again. After changing or updating such a library, delete the build directory. The
+      module is still compiled again if a module that it uses is, or after an update of the compiler.
+* `executables`, optional: the programs to build, by the name of the file
+    * `module`: the module with the `main` function. This one and all that it uses make up the program.
+    * `position-independent-executable`: see [Options](#options)
+* `profiles`, optional: see below
+
+### Profiles
+
+A profile is a set of options. `debug` and `release` always exist, and can be changed in the project file:
+
+| Option            | `debug` | `release` | Meaning                                                                          |
+|-------------------|---------|-----------|----------------------------------------------------------------------------------|
+| `emit-debug-info` | `true`  | `false`   | see [Options](#options)                                                          |
+| `whole-program`   | `false` | `false`   | compile each executable at once from the source code of all its modules, including the standard library. Nothing is reused then |
+
+`extends` names the profile that the other options are taken from; without it, that is `debug`.
+
+After changing the options of a profile, delete its directory. Otherwise, the standard library and modules with
+`assume-changed: false` keep the old options.
+
+## Compiling modules separately
+
+`compile-module` and `link` are for build tools. They don't use a project file: everything that the result depends on is in
+the arguments. The program from above is built like this:
 
 ```bash
 TOOLCHAIN="/opt/emerge-toolchain/0.1.0/jre/bin/java -jar /opt/emerge-toolchain/0.1.0/bin/toolchain.jar --toolchain-config /opt/emerge-toolchain/0.1.0/toolchain-config.yml"
@@ -60,24 +97,24 @@ $TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build 
 
 # once for each module
 $TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build \
-   --module com.acme.lib --sources ./lib \
+   --module com.acme.lib --sources ../acme-lib/src \
    --dependency build/builtins.emi
 $TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build \
-   --module compilertest --sources ./src \
+   --module com.acme.app --sources ./src \
    --uses com.acme.lib --uses emerge.ffi.c \
    --dependency build/builtins.emi --dependency build/com.acme.lib.emi
 
 # builds the executable
-$TOOLCHAIN link --target x86_64-pc-linux-gnu --output-directory build --executable-name compilertest \
-   --module build/builtins.emi --module build/com.acme.lib.emi --module build/compilertest.emi
+$TOOLCHAIN link --target x86_64-pc-linux-gnu --output-directory build --executable-name app \
+   --module build/builtins.emi --module build/com.acme.lib.emi --module build/com.acme.app.emi
 ```
 
-* `--uses` names a module that the source code can access, like `uses` in the project config
+* `--uses` names a module that the source code can access, like `uses` in the project file
 * `--dependency` is the `.emi` file of a module that is needed to compile this one: the builtins, all modules in `--uses`,
   and all modules that these use in turn
 * `--module` of `link` is the `.emi` file of a module of the program. All of them are needed, including the builtins. The
   `.o` file has to be in the same directory.
-* `--target-option` sets one of the [options of the target](#options-of-a-target), e.g.
+* `--target-option` sets one of the [options](#options), e.g.
   `--target-option emit-debug-info=true`. Both commands have it, and it can be given multiple times.
 
 The path given with `--sources` ends up in the results, e.g. in debug info. If it is relative, the results are the same on
@@ -113,17 +150,15 @@ ignored. This is made for `unused_inputs_list` of bazel.
 The compiler rejects `.emi` files from a different version of the compiler, which is the git commit it was built from. If
 it was built with uncommitted changes, each build counts as a different version.
 
-### In Termux
+## In Termux
 
-The archive for Termux has a script that takes care of 1. to 3.; only the project config is left to you:
+The archive for Termux has a script that takes care of 1. to 3.; only the project file is left to you:
 
 ```bash
-$PREFIX/opt/emerge-toolchain/$VERSION/bin/emerge-toolchain \
-   project --project-config ./emerge-test-project/project-config.yml \
-   compile --target aarch64-linux-android
+$PREFIX/opt/emerge-toolchain/$VERSION/bin/emerge-toolchain compile-project
 ```
 
-All the [targets](#targets) are available. `aarch64-linux-android` needs no NDK: the startup code comes from the package
+All the [targets](#targets) are available; `aarch64-linux-android` is the default there. It needs no NDK: the startup code comes from the package
 `ndk-sysroot`, and the C library from the device. Set `ANDROID_NDK_HOME` to use an NDK anyway. The executables run right
 in Termux, as long as they are in its home directory and not on the shared storage. Those for the linux targets don't;
 copy them to a linux machine.
@@ -131,11 +166,12 @@ copy them to a linux machine.
 LLVM comes from the packages of Termux as well, which only offers the latest version. If the compiler stops working after
 an update of `llvm`, please report it.
 
-## Options of a target
+## Options
 
-These go next to `output-directory` in the project config, or into `--target-option` for `compile-module` and `link`:
+`emit-debug-info` belongs into a profile, and `position-independent-executable` to an executable in the project file. For
+`compile-module` and `link`, give them with `--target-option`.
 
-* `emit-debug-info`, defaults to `false`: whether the executable contains debugging symbols (variable names and types).
+* `emit-debug-info`, defaults to `false` for `--target-option`: whether the executable contains debugging symbols (variable names and types).
   Line numbers and function names are always included. Only has an effect when compiling, not when linking.
 * `position-independent-executable`, defaults to `true`: whether to build a position independent executable (PIE). The
   OS loads these at a different address each time (address space layout randomization). Set it to `false` for an
@@ -145,7 +181,7 @@ These go next to `output-directory` in the project config, or into `--target-opt
 ## Targets
 
 The compiler has backends for `x86_64-pc-linux-gnu`, `aarch64-unknown-linux-gnu` and `aarch64-linux-android` (see
-[Android](#android)). Name the one you want under `targets` in the project config and as `--target` on the command line.
+[Android](#android)). Name the one you want as `--target` on the command line.
 
 The distributable archives for linux, windows and Termux carry the C runtime of both linux targets, so the installed
 `toolchain-config.yml` configures these backends and nothing further is needed, whichever of these hosts you installed

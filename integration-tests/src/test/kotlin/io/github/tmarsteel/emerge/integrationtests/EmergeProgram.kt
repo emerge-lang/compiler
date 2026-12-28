@@ -44,7 +44,13 @@ class EmergeProgram(val directory: Path) {
         listOf(Module(name, sourceDirectory, furtherModules.map { it.name })) + furtherModules
     }
 
-    class Module(val name: String, val sourceDirectory: Path, val uses: List<String>)
+    class Module(
+        val name: String,
+        val sourceDirectory: Path,
+        val uses: List<String>,
+        /** see the option in the project file */
+        val assumeChanged: Boolean = true,
+    )
 
     /**
      * Runs the built toolchain the way a user does.
@@ -53,33 +59,43 @@ class EmergeProgram(val directory: Path) {
         private val environment: TestEnvironment,
         name: String,
         val modules: List<Module>,
-        /** the value for the option in the project config; `null` to leave it out */
+        /** the value for the option of the executable in the project file; `null` to leave it out */
         positionIndependentExecutable: Boolean? = null,
     ) {
         /** the working directory of the toolchain */
         val workDirectory: Path = environment.workDirectory.resolve(name)
         val outputDirectory: Path = workDirectory.resolve("out")
-        val binary: Path = outputDirectory.resolve("runnable")
-        private val projectConfig = workDirectory.resolve("emerge-build.yml")
+        val binary: Path = outputDirectory.resolve(EXECUTABLE_NAME)
+        val projectFile: Path = workDirectory.resolve("emerge-project.yml")
 
         init {
             outputDirectory.toFile().deleteRecursively()
             workDirectory.resolve("modules").toFile().deleteRecursively()
+            workDirectory.resolve("build").toFile().deleteRecursively()
             outputDirectory.createDirectories()
 
-            projectConfig.writeText(buildString {
-                appendLine(if (modules.isEmpty()) "modules: []" else "modules:")
+            projectFile.writeText(buildString {
+                appendLine("build-directory: build")
+                appendLine(if (modules.isEmpty()) "modules: {}" else "modules:")
                 for (module in modules) {
-                    appendLine("  - name: ${module.name}")
+                    appendLine("  ${module.name}:")
                     appendLine("    sources: ${module.sourceDirectory.yamlString()}")
                     appendLine("    uses: [${module.uses.joinToString()}]")
+                    if (!module.assumeChanged) {
+                        appendLine("    assume-changed: false")
+                    }
                 }
-                appendLine("targets:")
-                appendLine("  ${environment.target}:")
-                appendLine("    output-directory: ${outputDirectory.yamlString()}")
-                if (positionIndependentExecutable != null) {
-                    appendLine("    position-independent-executable: $positionIndependentExecutable")
+                if (modules.isNotEmpty()) {
+                    appendLine("executables:")
+                    appendLine("  $EXECUTABLE_NAME:")
+                    appendLine("    module: ${modules.first().name}")
+                    if (positionIndependentExecutable != null) {
+                        appendLine("    position-independent-executable: $positionIndependentExecutable")
+                    }
                 }
+                appendLine("profiles:")
+                appendLine("  whole:")
+                appendLine("    whole-program: true")
             })
         }
 
@@ -111,9 +127,11 @@ class EmergeProgram(val directory: Path) {
             return dependencies
         }
 
-        fun compile(vararg furtherArguments: String): ProcessResult = runToolchain(
-            "project", "--project-config", projectConfig.toString(),
-            "compile", "--target", environment.target, *furtherArguments,
+        /** where [compileProject] puts its results */
+        fun projectOutputDirectory(profile: String): Path = workDirectory.resolve("build").resolve(environment.target).resolve(profile)
+
+        fun compileProject(vararg arguments: String): ProcessResult = runToolchain(
+            "compile-project", "--target", environment.target, *arguments,
         )
 
         fun compileModule(name: String, vararg furtherArguments: String): ProcessResult {
@@ -186,6 +204,7 @@ class EmergeProgram(val directory: Path) {
         private const val MODULES_DIRECTORY = "modules"
         /** names the modules that a module in [MODULES_DIRECTORY] uses, one per line */
         private const val USES_FILE = "uses.txt"
+        const val EXECUTABLE_NAME = "runnable"
         /** its content is not relevant */
         const val VALGRIND_FILE = "valgrind.txt"
         const val VALGRIND_ERROR_EXIT_CODE = 99

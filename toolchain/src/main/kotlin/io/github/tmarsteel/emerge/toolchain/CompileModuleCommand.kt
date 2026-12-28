@@ -17,7 +17,10 @@ import kotlin.io.path.writeLines
  *
  * Everything this depends on is in the arguments, so that build tools know when it has to be done again.
  */
-class CompileModuleCommand : TargetCommand("compile-module") {
+class CompileModuleCommand : TargetCommand(
+    "compile-module",
+    help = "Compiles a single module, for build tools. All the modules that it uses have to be compiled before.",
+) {
     private val compileBuiltins by option("--builtins", help = "Compile the modules that come with the toolchain: the standard library and the ones specific to the target")
         .flag()
     private val moduleName by option("--module", help = "The name of the module to compile").moduleName()
@@ -33,9 +36,9 @@ class CompileModuleCommand : TargetCommand("compile-module") {
         .path(canBeDir = false)
     private val outputDirectory by outputDirectoryOption().required()
     private val targetOptionValues by targetOptionsOption()
-    override val targetOptions by lazy { parseTargetOptions(targetOptionValues, target) }
+    private val targetOptions by lazy { parseTargetOptions(targetOptionValues) }
 
-    override fun run() {
+    override fun runForTarget() {
         val name = moduleName
         if (compileBuiltins == (name != null)) {
             throw UsageError("Give either --module or --builtins")
@@ -50,7 +53,7 @@ class CompileModuleCommand : TargetCommand("compile-module") {
                 uses.toSet(),
             ))
         }
-        echoElapsedTimes()
+        compiler.echoElapsedTimes()
     }
 
     private fun compileBuiltins() {
@@ -58,33 +61,30 @@ class CompileModuleCommand : TargetCommand("compile-module") {
             throw UsageError("--sources, --uses, --dependency and --unused-inputs-list have no meaning for --builtins")
         }
 
-        compile(
-            builtinsUnit,
-            builtinModules,
-            objectFile = outputDirectory.resolve(BUILTINS_FILE_NAME + OBJECT_FILE_EXTENSION),
-            interfaceFile = outputDirectory.resolve(BUILTINS_FILE_NAME + INTERFACE_FILE_EXTENSION),
-        )
+        val files = CompiledModuleFiles.ofBuiltins(outputDirectory)
+        compiler.compile(compiler.builtinsUnit, compiler.builtinModules, targetOptions, files.objectFile, interfaceFiles = files)
     }
 
     private fun compileModule(module: ConfigModuleDefinition) {
-        if (module.name in builtinsUnit.modules) {
+        if (module.name in compiler.builtinsUnit.modules) {
             throw UsageError("${module.name} comes with the toolchain; these modules can only be compiled together, using --builtins")
         }
-        val interfaceFile = outputDirectory.resolve("${module.name}$INTERFACE_FILE_EXTENSION")
-        if (dependencies.any { it.toAbsolutePath().normalize() == interfaceFile }) {
-            throw UsageError("$interfaceFile is the result, it cannot be a --dependency, too")
+        val files = CompiledModuleFiles.ofModule(outputDirectory, module.name)
+        if (dependencies.any { it.toAbsolutePath().normalize() == files.interfaceFile }) {
+            throw UsageError("${files.interfaceFile} is the result, it cannot be a --dependency, too")
         }
         if (dependencies.isEmpty()) {
             // reports that at least the builtins are needed
-            checkIsComplete(emptyList())
+            compiler.checkIsComplete(emptyList())
         }
 
-        val unusedFiles = compile(
+        val unusedFiles = compiler.compile(
             CompilationUnit.SingleModule(module.name),
             listOf(module),
-            objectFile = outputDirectory.resolve("${module.name}$OBJECT_FILE_EXTENSION"),
-            dependencies = dependencies,
-            interfaceFile = interfaceFile,
+            targetOptions,
+            files.objectFile,
+            dependencies = dependencies.map(::CompiledModuleFiles),
+            interfaceFiles = files,
         )
         // the format of unused_inputs_list in bazel
         unusedInputsFile?.writeLines(unusedFiles.map { it.invariantSeparatorsPathString })

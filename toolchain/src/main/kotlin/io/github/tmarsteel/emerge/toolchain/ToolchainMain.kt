@@ -17,7 +17,7 @@ class ToolchainMain : CliktCommand(name = "toolchain-main") {
         .required()
 
     init {
-        subcommands(ProjectCommand(), CompileModuleCommand(), LinkCommand())
+        subcommands(CompileProjectCommand(), CompileModuleCommand(), LinkCommand())
     }
 
     override fun run() {

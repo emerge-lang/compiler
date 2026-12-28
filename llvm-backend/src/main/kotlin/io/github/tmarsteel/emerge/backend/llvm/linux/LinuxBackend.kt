@@ -1,7 +1,7 @@
 package io.github.tmarsteel.emerge.backend.llvm.linux
 
+import io.github.tmarsteel.emerge.backend.api.TargetOptions
 import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.CompilationUnit
 import io.github.tmarsteel.emerge.backend.api.EmergeBackend
@@ -32,7 +32,6 @@ import io.github.tmarsteel.emerge.backend.llvm.packagesSeq
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
-import io.github.tmarsteel.emerge.common.config.DirectoryDeserializer
 import com.sun.jna.ptr.PointerByReference
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -41,7 +40,7 @@ import kotlin.io.path.deleteIfExists
  * Compiles to an ELF executable for the linux kernel. Everything that differs between the C libraries and the machine
  * architectures is left to the subclasses.
  */
-abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<TC, LinuxBackend.ProjectConfig> {
+abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<TC> {
     /**
      * The LLVM target triple to compile for; unless [targetName] is overridden, it is also the name this backend is
      * configured under.
@@ -49,8 +48,6 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
     abstract val targetTriple: String
 
     override val targetName: String get() = targetTriple
-
-    final override val projectConfigKClass = ProjectConfig::class
 
     /**
      * Makes [targetTriple] available to LLVM; the LLVM target registry only holds the architectures that were
@@ -75,12 +72,12 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
     protected abstract fun link(
         linker: LinuxLinker,
         toolchainConfig: TC,
-        projectConfig: ProjectConfig,
+        options: TargetOptions,
         objectFiles: List<Path>,
         executableFile: Path,
     )
 
-    override fun getTargetSpecificModules(toolchainConfig: TC, projectConfig: ProjectConfig): Iterable<ConfigModuleDefinition> {
+    override fun getTargetSpecificModules(toolchainConfig: TC): Iterable<ConfigModuleDefinition> {
         return listOf(
             ConfigModuleDefinition(FFIC_MODULE_NAME, toolchainConfig.ffiCSources),
             ConfigModuleDefinition(LIBC_MODULE_NAME, toolchainConfig.libcSources, uses = setOf(FFIC_MODULE_NAME)),
@@ -88,7 +85,7 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         )
     }
 
-    override fun compile(toolchainConfig: TC, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext, unit: CompilationUnit, objectFile: Path) {
+    override fun compile(toolchainConfig: TC, options: TargetOptions, softwareContext: IrSoftwareContext, unit: CompilationUnit, objectFile: Path) {
         Llvm.loadNativeLibrary(toolchainConfig.llvmInstallationDirectory)
         initializeLlvmTarget()
 
@@ -96,17 +93,15 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         objectFile.deleteIfExists()
 
         val ownership = ModuleOwnership.of(softwareContext, unit)
-        EmergeLlvmContext.createDoAndDispose(LlvmTarget.fromTriple(targetTriple), projectConfig.emitDebugInfo, ownership) { llvmContext ->
+        EmergeLlvmContext.createDoAndDispose(LlvmTarget.fromTriple(targetTriple), options.emitDebugInfo, ownership) { llvmContext ->
             generateCode(softwareContext, llvmContext)
             compileToObjectFile(toolchainConfig, llvmContext, objectFile)
         }
     }
 
-    override fun getOutputDirectory(projectConfig: ProjectConfig): Path? = projectConfig.outputDirectory
-
     override fun link(
         toolchainConfig: TC,
-        projectConfig: ProjectConfig,
+        options: TargetOptions,
         objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
         executableFile: Path,
@@ -124,7 +119,7 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
             link(
                 LinuxLinker.fromLlvmInstallationDirectory(toolchainConfig.llvmInstallationDirectory),
                 toolchainConfig,
-                projectConfig,
+                options,
                 objectFiles + listOf(initializerObjectFile),
                 executableFile,
             )
@@ -343,16 +338,4 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         val platformSources: Path
         val llvmInstallationDirectory: Path
     }
-
-    data class ProjectConfig(
-        @param:JsonDeserialize(using = DirectoryDeserializer::class)
-        val outputDirectory: Path? = null,
-
-        val emitDebugInfo: Boolean = false,
-
-        /**
-         * Whether the executable can be loaded at any address, which address space layout randomization needs.
-         */
-        val positionIndependentExecutable: Boolean = true,
-    )
 }

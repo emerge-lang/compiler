@@ -1,5 +1,7 @@
 package io.github.tmarsteel.emerge.backend.llvm.android
 
+import io.github.tmarsteel.emerge.backend.llvm.linux.HostMachine
+import io.github.tmarsteel.emerge.backend.api.TargetOptions
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
@@ -28,6 +30,8 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
 
     override val toolchainConfigKClass = ToolchainConfig::class
 
+    override val isNative: Boolean get() = HostMachine.isAndroid && HostMachine.architecture == "aarch64"
+
     override fun initializeLlvmTarget() {
         Llvm.LLVMInitializeAArch64TargetInfo()
         Llvm.LLVMInitializeAArch64Target()
@@ -55,12 +59,12 @@ class Android_aarch64_Backend : LinuxBackend<Android_aarch64_Backend.ToolchainCo
     override fun link(
         linker: LinuxLinker,
         toolchainConfig: ToolchainConfig,
-        projectConfig: ProjectConfig,
+        options: TargetOptions,
         objectFiles: List<Path>,
         executableFile: Path,
     ) {
-        if (!projectConfig.positionIndependentExecutable) {
-            throw CodeGenerationException("Android only runs position independent executables; remove position-independent-executable: false from the project config for $targetName")
+        if (!options.positionIndependentExecutable) {
+            throw CodeGenerationException("Android only runs position independent executables; position-independent-executable must not be false for $targetName")
         }
 
         val runtimeFiles = AndroidRuntimeFiles.locate(toolchainConfig.ndkDirectory, targetName, "aarch64", API_LEVEL)

@@ -9,18 +9,21 @@ import kotlin.reflect.KClass
 /**
  * @param ToolchainConfig a class describing the toolchain-level configuration for this backend. This is information
  * that varies as per the computer the compiler is running on.
- * @param ProjectConfig a class describing the project-level configuration for this backend.
  */
-interface EmergeBackend<ToolchainConfig : Any, ProjectConfig : Any> {
+interface EmergeBackend<ToolchainConfig : Any> {
     /**
      * The target that this backend compiles, e.g. x86_64-pc-linux-gnu
      */
     val targetName: String
 
-    val toolchainConfigKClass: KClass<ToolchainConfig>
-    val projectConfigKClass: KClass<ProjectConfig>
+    /**
+     * Whether the machine that this process runs on can run executables for this target
+     */
+    val isNative: Boolean
 
-    fun getTargetSpecificModules(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig): Iterable<ConfigModuleDefinition>
+    val toolchainConfigKClass: KClass<ToolchainConfig>
+
+    fun getTargetSpecificModules(toolchainConfig: ToolchainConfig): Iterable<ConfigModuleDefinition>
 
     /**
      * Generates the code of all the modules in [unit], for [link] to pick up later.
@@ -30,12 +33,7 @@ interface EmergeBackend<ToolchainConfig : Any, ProjectConfig : Any> {
      * @param objectFile where to put the code; its directory exists. Files with intermediate results go next to it.
      */
     @Throws(CodeGenerationException::class)
-    fun compile(toolchainConfig: ToolchainConfig, projectConfig: ProjectConfig, softwareContext: IrSoftwareContext, unit: CompilationUnit, objectFile: Path)
-
-    /**
-     * @return where to put the results, as given in the [projectConfig]; `null` if it isn't.
-     */
-    fun getOutputDirectory(projectConfig: ProjectConfig): Path?
+    fun compile(toolchainConfig: ToolchainConfig, options: TargetOptions, softwareContext: IrSoftwareContext, unit: CompilationUnit, objectFile: Path)
 
     /**
      * Builds the program from what [compile] produced, possibly in earlier runs of the toolchain.
@@ -49,7 +47,7 @@ interface EmergeBackend<ToolchainConfig : Any, ProjectConfig : Any> {
     @Throws(CodeGenerationException::class)
     fun link(
         toolchainConfig: ToolchainConfig,
-        projectConfig: ProjectConfig,
+        options: TargetOptions,
         objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
         executableFile: Path,

@@ -2,10 +2,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 
 0. findings from alpha testing, to be implemented
    4. get the wording re. platform straight. Sometimes called backend, sometimes target, ...
-   5. the file structure of the project config yaml is nonsensical from a user perspective. It needs
-      1. build profiles instead of targets so users can configure debug vs release builds
-      2. a mandatory build directory, with target output directories derived
-   6. on slower machines, incremental debug builds are a blessing. look into making that possible; simply not recompiling stdlib would already help
    10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
    11. provide access to argv, env and aux
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader

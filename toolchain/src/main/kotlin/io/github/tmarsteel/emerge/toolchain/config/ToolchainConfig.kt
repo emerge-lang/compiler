@@ -10,7 +10,7 @@ data class ToolchainConfig(
     val frontend: FrontendConfig,
     @param:JsonProperty("backends")
     @param:JsonDeserialize(using = BackendToolchainConfigsDeserializer::class)
-    val backendConfigs: Map<EmergeBackend<*, *>, Any>,
+    val backendConfigs: Map<EmergeBackend<*>, Any>,
 ) {
     data class FrontendConfig(
         @param:JsonDeserialize(using = DirectoryDeserializer::class)

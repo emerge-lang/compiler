@@ -105,7 +105,7 @@
                             <goal>java</goal>
                         </goals>
                         <configuration>
-                            <mainClass>io.github.tmarsteel.emerge.toolchain.CompileCommandKt</mainClass>
+                            <mainClass>io.github.tmarsteel.emerge.toolchain.ToolchainMainKt</mainClass>
                             <arguments>
                                 <argument>compilertest</argument>
                                 <argument>${project.parent.basedir}/emerge-test-sources</argument>

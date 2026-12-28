@@ -11,37 +11,52 @@ target="${4:-aarch64-linux-android}"
 work_directory="$(mktemp -d)"
 failed=()
 
-for program in "$programs"/*/
-do
-	name="$(basename "$program")"
-	out="$work_directory/$name"
-	mkdir "$out"
-	{
-		echo "modules:"
+# all of them in one project, so that the standard library is compiled only once
+{
+	echo "build-directory: build"
+	echo "modules:"
+	for program in "$programs"/*/
+	do
 		further_modules=()
 		for module in "$program"/modules/*/
 		do
 			[ -d "$module" ] || continue
 			further_modules+=("$(basename "$module")")
-			echo "  - name: $(basename "$module")"
+			echo "  $(basename "$module"):"
 			echo "    sources: \"${module}src\""
 			if [ -f "${module}uses.txt" ]
 			then
 				echo "    uses: [$(tr -d '\r' < "${module}uses.txt" | paste -s -d , -)]"
 			fi
 		done
-		echo "  - name: $name"
+		echo "  $(basename "$program"):"
 		echo "    sources: \"$program/src\""
 		echo "    uses: [$(IFS=,; echo "${further_modules[*]:-}")]"
-		echo "targets:"
-		echo "  $target:"
-		echo "    output-directory: \"$out\""
-	} > "$out/emerge-build.yml"
+	done
+	echo "executables:"
+	for program in "$programs"/*/
+	do
+		echo "  $(basename "$program"):"
+		echo "    module: $(basename "$program")"
+	done
+} > "$work_directory/emerge-project.yml"
 
-	if ! "$toolchain/bin/emerge-toolchain" project --project-config "$out/emerge-build.yml" compile --target "$target" > "$out/compiler.txt" 2>&1
+if ! "$toolchain/bin/emerge-toolchain" compile-project --project "$work_directory/emerge-project.yml" --target "$target" > "$work_directory/compiler.txt" 2>&1
+then
+	echo "the programs don't compile:"
+	tail -n 100 "$work_directory/compiler.txt"
+	rm -rf "$work_directory"
+	exit 1
+fi
+
+for program in "$programs"/*/
+do
+	name="$(basename "$program")"
+	out="$work_directory/$name"
+	mkdir "$out"
+	if ! cp "$work_directory/build/$target/debug/$name" "$out/runnable"
 	then
-		echo "$name: does not compile"
-		tail -n 40 "$out/compiler.txt"
+		echo "$name: there is no executable"
 		failed+=("$name")
 		continue
 	fi
@@ -69,7 +84,7 @@ do
 	tr -d '\r' < "$program/expected-stdout.txt" > "$out/expected-stdout.txt"
 	exit_code=0
 	(cd "$out" && ./runnable < /dev/null > stdout.txt 2> stderr.txt) || exit_code=$?
-	if [ "$exit_code" -eq "$expected_exit_code" ] && diff "$out/expected-stdout.txt" "$out/stdout.txt"
+	if [ "$exit_code" -eq "$expected_exit_code" ] && diff "$out/expected-stdout.txt" <(tr -d '\r' < "$out/stdout.txt")
 	then
 		echo "$name: ok"
 	else

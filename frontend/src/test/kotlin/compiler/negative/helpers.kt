@@ -50,7 +50,7 @@ private val noopBackendConfig = NoopBackend.Config(
     platformSources = Paths.get(System.getProperty("emerge.backend.noop.platform.sources"))
 )
 private val defaultModulesParsed: List<Pair<ConfigModuleDefinition, List<ASTSourceFile>>> by lazy {
-    (NoopBackend().getTargetSpecificModules(noopBackendConfig, Unit) + listOf(
+    (NoopBackend().getTargetSpecificModules(noopBackendConfig) + listOf(
         ConfigModuleDefinition(EmergeConstants.CoreModule.NAME, Paths.get(System.getProperty("emerge.frontend.core.sources"))),
         ConfigModuleDefinition(EmergeConstants.StdModule.NAME, Paths.get(System.getProperty("emerge.frontend.std.sources"))),
     ))

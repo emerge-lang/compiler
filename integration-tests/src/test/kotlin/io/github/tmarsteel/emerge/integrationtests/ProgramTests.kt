@@ -1,6 +1,7 @@
 package io.github.tmarsteel.emerge.integrationtests
 
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.name
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
@@ -261,7 +262,6 @@ class ProgramTests : FreeSpec({
                 withBuiltins + listOf("--uses", "unknown") to "uses unknown, but there is no interface file for that",
                 withBuiltins + listOf("--target-option", "unknown=true") to "no --target-option unknown",
                 withBuiltins + listOf("--target-option", "emit-debug-info=maybe") to "Invalid value for --target-option",
-                withBuiltins + listOf("--target-option", "output-directory=.") to "Use --output-directory instead",
                 listOf("link") + target + listOf("--output-directory", ".", "--executable-name", "a/b", "--module", builtins.toString()) to "must be the name of a file",
             )) {
                 withClue(arguments.joinToString(" ")) {
@@ -274,13 +274,111 @@ class ProgramTests : FreeSpec({
         }
     }
 
-    "compile takes the output directory and the name of the executable as arguments".config(enabled = environment != null) {
-        val program = programs.single { it.name == "hello" }
-        val build = EmergeProgram.Build(environment!!, "compile-with-arguments", program.modules)
-        val outputDirectory = build.outputDirectory.resolve("nested").resolve("directory")
-        build.compile("--output-directory", outputDirectory.toString(), "--executable-name", "greeter").shouldBeSuccessful("compiling")
-        build.binary.exists() shouldBe false
-        program.execute(environment, outputDirectory.resolve("greeter")).stdout shouldBe program.expectedStdout
+    "compile-project" - {
+        /** @param assumeChanged whether the sources of the two modules that `multimodule` uses are assumed to have changed */
+        fun createMultimodule(name: String, assumeChanged: Boolean): EmergeProgram.Build {
+            val sources = environment!!.workDirectory.resolve("$name-sources")
+            sources.toFile().deleteRecursively()
+            return EmergeProgram.Build(environment, name, programs.single { it.name == "multimodule" }.modules.map {
+                val copy = sources.resolve(it.name)
+                it.sourceDirectory.toFile().copyRecursively(copy.toFile())
+                EmergeProgram.Module(it.name, copy, it.uses, assumeChanged || it.name == "multimodule")
+            })
+        }
+        /** @return the names of the modules in the order of their compilation */
+        fun EmergeProgram.ProcessResult.compiledModules() = Regex("== Compiling (?:module )?(\\S+)").findAll(stdout).map { it.groupValues[1] }.toList()
+        fun EmergeProgram.Build.changeShapes() {
+            val file = modules.single { it.name == "shapes" }.sourceDirectory.resolve("shapes.em")
+            file.writeText(file.readText().replace("a shape with area", "a changed shape with area"))
+        }
+        val STANDARD_LIBRARY = "the"
+
+        "compiles modules assumed to be changed, and reuses the others".config(enabled = environment != null) {
+            val program = programs.single { it.name == "multimodule" }
+            val build = createMultimodule("project-reuse", assumeChanged = false)
+            val executable = build.projectOutputDirectory("debug").resolve(EmergeProgram.EXECUTABLE_NAME)
+
+            val first = build.compileProject()
+            first.shouldBeSuccessful("compiling")
+            first.compiledModules() shouldBe listOf(STANDARD_LIBRARY, "shapes", "sizes", "multimodule")
+            program.execute(environment!!, executable).stdout shouldBe program.expectedStdout
+
+            build.changeShapes()
+            val second = build.compileProject()
+            second.shouldBeSuccessful("compiling again")
+            second.compiledModules() shouldBe listOf("multimodule")
+            program.execute(environment, executable).stdout shouldBe program.expectedStdout
+
+            // what uses it has to be compiled, too; although it is not assumed to be changed
+            build.projectOutputDirectory("debug").resolve("modules").resolve("shapes.emi").deleteExisting()
+            val third = build.compileProject()
+            third.shouldBeSuccessful("compiling after deleting a file")
+            third.compiledModules() shouldBe listOf("shapes", "sizes", "multimodule")
+            program.execute(environment, executable).stdout shouldBe program.expectedStdout.replace("a shape with area", "a changed shape with area")
+        }
+
+        "modules are assumed to be changed by default".config(enabled = environment != null) {
+            val build = createMultimodule("project-changed", assumeChanged = true)
+            build.compileProject().shouldBeSuccessful("compiling")
+            build.compileProject().compiledModules() shouldBe listOf("shapes", "sizes", "multimodule")
+        }
+
+        "results of another version of the compiler are not reused".config(enabled = environment != null) {
+            val build = createMultimodule("project-other-version", assumeChanged = false)
+            build.compileProject().shouldBeSuccessful("compiling")
+            val interfaceFile = build.projectOutputDirectory("debug").resolve("modules").resolve("builtins.emi")
+            interfaceFile.writeBytes(interfaceFile.readBytes().also { it[8] = '!'.code.toByte() })
+            build.compileProject().compiledModules() shouldBe listOf(STANDARD_LIBRARY, "shapes", "sizes", "multimodule")
+        }
+
+        "reports the errors of all modules".config(enabled = environment != null) {
+            val build = createMultimodule("project-errors", assumeChanged = false)
+            val independentModule = build.workDirectory.resolve("independent").createDirectories()
+            independentModule.resolve("a.em").writeText("package independent\nfn wrong() -> S32 = \"b\"\n")
+            build.projectFile.writeText(build.projectFile.readText().replace("modules:\n", "modules:\n  independent:\n    sources: independent\n"))
+            val shapesFile = build.modules.single { it.name == "shapes" }.sourceDirectory.resolve("shapes.em")
+            shapesFile.writeText(shapesFile.readText() + "\nfn wrong() -> S32 = \"b\"\n")
+
+            val result = build.compileProject()
+            result.exitCode shouldBe 1
+            result.compiledModules() shouldBe listOf(STANDARD_LIBRARY, "independent", "shapes")
+            result.stderr shouldContain "failed to compile: independent, shapes"
+            result.stderr shouldContain "were skipped: sizes, multimodule"
+        }
+
+        "compiles for this machine by default".config(enabled = environment?.executor == TestEnvironment.Executor.NATIVE) {
+            val program = programs.single { it.name == "hello" }
+            val build = EmergeProgram.Build(environment!!, "project-default-target", program.modules)
+            build.runToolchain("compile-project", "--profile", "release", "--executable", EmergeProgram.EXECUTABLE_NAME).shouldBeSuccessful("compiling")
+            program.execute(environment, build.projectOutputDirectory("release").resolve(EmergeProgram.EXECUTABLE_NAME)).stdout shouldBe program.expectedStdout
+        }
+
+        "invalid projects are rejected".config(enabled = environment != null) {
+            val build = EmergeProgram.Build(environment!!, "project-invalid", programs.single { it.name == "hello" }.modules)
+            val valid = build.projectFile.readText()
+            for ((original, replacement, message) in listOf(
+                Triple("uses: []", "uses: [unknown]", "uses unknown, which is not in the project"),
+                Triple("module: hello", "module: unknown", "made of the module unknown, which is not in the project"),
+                Triple("  hello:", "  emerge.std.foo:", "conflicts with emerge.std"),
+                Triple("  hello:", "  \"a b\":", "a b is not a valid name for a module"),
+                Triple("  whole:", "  whole:\n    extends: whole", "extends itself: whole -> whole"),
+                Triple("  whole:", "  whole:\n    extends: unknown", "no profile unknown"),
+                Triple("  runnable:", "  modules:", "modules cannot be the name of an executable"),
+                Triple("uses: []", "use: []", "Unknown property use"),
+                Triple("build-directory: build", "", "Missing property build-directory"),
+            )) {
+                withClue("$original -> $replacement") {
+                    valid shouldContain original
+                    build.projectFile.writeText(valid.replace(original, replacement))
+                    val result = build.compileProject()
+                    result.exitCode shouldNotBe 0
+                    result.stderr.replace(Regex("\\s+"), " ") shouldContain message
+                }
+            }
+            build.projectFile.writeText(valid)
+            build.compileProject("--profile", "unknown").stderr shouldContain "no profile unknown"
+            build.compileProject("--executable", "unknown").stderr shouldContain "no executable unknown"
+        }
     }
 
     // finding source locations depends on where the executable is loaded
@@ -296,8 +394,8 @@ private fun compileAndRun(program: EmergeProgram, environment: TestEnvironment, 
 
     val workDirectoryName = if (positionIndependentExecutable == null) program.name else "${program.name}-pie-$positionIndependentExecutable"
     val build = EmergeProgram.Build(environment, workDirectoryName, program.modules, positionIndependentExecutable)
-    build.compile().shouldBeSuccessful("compiling ${program.name}")
-    val binary = build.binary
+    build.compileProject("--profile", "whole").shouldBeSuccessful("compiling ${program.name}")
+    val binary = build.projectOutputDirectory("whole").resolve(EmergeProgram.EXECUTABLE_NAME)
 
     withClue("ELF file type of ${program.name}") {
         // position independent is the default
