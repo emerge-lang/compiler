@@ -62,7 +62,7 @@ open class MutableCTContext(
      */
     protected open val declarationsParentContext: CTContext get() = parentContext
 
-    private val _imports: MutableSet<BoundImportDeclaration> = HashSet()
+    private val _imports: MutableSet<BoundImportDeclaration> = LinkedHashSet()
     override val imports: Iterable<BoundImportDeclaration> = _imports
 
     private var _moduleContext: ModuleContext? = null
@@ -84,11 +84,14 @@ open class MutableCTContext(
     /** Maps variable names to their metadata; holds only variables defined in this context */
     protected val _variables: MutableMap<String, BoundVariable> = LinkedHashMap()
 
-    /** Holds all the toplevel functions defined in this context */
-    protected val _functions: MutableSet<BoundDeclaredFunction> = HashSet()
+    /**
+     * Holds all the toplevel functions defined in this context. Keeps the order of the declarations: the backend
+     * derives symbol names from it, which have to be the same on every compilation.
+     */
+    protected val _functions: MutableSet<BoundDeclaredFunction> = LinkedHashSet()
 
     /** Holds all the base types defined in this context */
-    protected val _types: MutableSet<BoundBaseType> = HashSet()
+    protected val _types: MutableSet<BoundBaseType> = LinkedHashSet()
 
     /** Holds all the typealiases defined in this context */
     protected val _typeAliases: MutableList<BoundTypeAlias> = ArrayList()

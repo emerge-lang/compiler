@@ -1,5 +1,9 @@
 package compiler.binding.context
 
+import compiler.binding.BoundVisibility
+import io.github.tmarsteel.emerge.backend.api.ir.IrIntegerLiteralExpression
+import io.github.tmarsteel.emerge.backend.api.ir.IrBooleanLiteralExpression
+import io.github.tmarsteel.emerge.backend.api.ir.IrNullLiteralExpression
 import compiler.binding.IrCodeChunkImpl
 import compiler.binding.expression.BoundExpression
 import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
@@ -43,6 +47,8 @@ internal class IrPackageImpl(
 
     override val variables: Set<IrGlobalVariable> = packageContext.sourceFiles
         .flatMap { it.context.variables }
+        // for the same reason as in BoundOverloadSet.toBackendIr
+        .sortedByDescending { it.visibility is BoundVisibility.ExportedScope }
         .map {
             val initializer = it.initializerExpression
                 ?: throw CodeGenerationException("Missing initializer for global variable ${this.name.plus(it.name)}")
@@ -95,6 +101,14 @@ internal class IrGlobalVariableImpl(
             )),
             IrTemporaryValueReferenceImpl(convertedTemporary),
         )
+    }
+    override val needsCodeToInitialize by lazy {
+        when (initializer) {
+            is IrIntegerLiteralExpression,
+            is IrBooleanLiteralExpression,
+            is IrNullLiteralExpression -> false
+            else -> true
+        }
     }
     override val declaredAt = boundInitialValue.declaration.span
 }

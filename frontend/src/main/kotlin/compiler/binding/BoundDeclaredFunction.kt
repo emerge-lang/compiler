@@ -1,5 +1,6 @@
 package compiler.binding
 
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.ast.Executable
 import compiler.ast.FunctionDeclaration
 import compiler.ast.VariableOwnership
@@ -210,6 +211,13 @@ abstract class BoundDeclaredFunction(
                     functionRootContext.addDeferredCode(DeferredLocalVariableGCRelease(param))
                 }
         }
+    }
+
+    val backendImplementation: IrFunction.Implementation get() = when {
+        body != null -> IrFunction.Implementation.EMERGE
+        attributes.externalAttribute?.ffiName?.value == "C" -> IrFunction.Implementation.EXTERNAL_C
+        attributes.impliesNoBody -> IrFunction.Implementation.INTRINSIC
+        else -> IrFunction.Implementation.ABSTRACT
     }
 
     fun getFullBodyBackendIr(): IrCodeChunk? {

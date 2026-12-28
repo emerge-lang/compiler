@@ -443,11 +443,25 @@ class BoundBaseType(
         (typeParameters ?: emptyList()).associateWith { allocateField(fieldType) }
     }
 
-    private val backendIr by lazy {
+    /**
+     * Allocates the fields for the member variables and the type parameters. These have to come before all others, so
+     * that code in other modules knows where they are without having to know about the others (e.g. of mixins).
+     */
+    private fun assureDeclaredFieldsAllocated() {
         memberVariables.forEach {
             it.assureFieldAllocated()
         }
         typeParameterFields
+    }
+
+    /** Allocates a field that only the code of this very type accesses, e.g. to hold a mixin. */
+    fun allocateInternalField(type: BoundTypeReference): BaseTypeField {
+        assureDeclaredFieldsAllocated()
+        return allocateField(type)
+    }
+
+    private val backendIr by lazy {
+        assureDeclaredFieldsAllocated()
         kind.toBackendIr(this)
     }
     fun toBackendIr(): IrBaseType = backendIr

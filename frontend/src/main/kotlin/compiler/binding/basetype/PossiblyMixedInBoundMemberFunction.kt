@@ -1,5 +1,6 @@
 package compiler.binding.basetype
 
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.InternalCompilerError
 import compiler.binding.BoundMemberFunction
 import compiler.binding.IrCodeChunkImpl
@@ -114,6 +115,7 @@ private class IrDelegatingMemberFunctionImpl(
 ) : IrDelegatingMemberFunction, IrMemberFunction by inheritedFn {
     override val superFunction = inheritedFn.superFunction
     override val supportsDynamicDispatch = true
+    override val implementation = IrFunction.Implementation.EMERGE
     override val overrides = setOf(inheritedFn)
 }
 

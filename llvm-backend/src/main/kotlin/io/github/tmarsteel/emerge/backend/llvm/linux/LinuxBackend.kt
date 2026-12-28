@@ -1,5 +1,6 @@
 package io.github.tmarsteel.emerge.backend.llvm.linux
 
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.CompilationUnit
@@ -258,14 +259,14 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         ownedPackages
             .flatMap { it.functions }
             .flatMap { it.overloads }
-            .filter { it.body != null }
+            .filter { it.implementation == IrFunction.Implementation.EMERGE }
             .forEach(llvmContext::defineFunctionBody)
 
         ownedPackages
             .flatMap { it.interfaces }
             .flatMap { it.memberFunctions }
             .flatMap { it.overloads }
-            .filter { it.body != null }
+            .filter { it.implementation == IrFunction.Implementation.EMERGE }
             .forEach(llvmContext::defineFunctionBody)
 
         ownedPackages
@@ -273,7 +274,7 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
             .forEach { clazz ->
                 clazz.memberFunctions
                     .flatMap { it.overloads }
-                    .filter { it.body != null }
+                    .filter { it.implementation == IrFunction.Implementation.EMERGE }
                     .forEach(llvmContext::defineFunctionBody)
             }
 

@@ -34,6 +34,15 @@ interface IrGlobalVariable {
     val declaration: IrVariableDeclaration
 
     /**
+     * If false, the [initializer] is a literal whose value the variable can have from the start. Known for the global
+     * variables of all modules, in contrast to [initializer].
+     */
+    val needsCodeToInitialize: Boolean
+
+    /**
+     * Only available for variables in the modules that are being compiled, see
+     * [io.github.tmarsteel.emerge.backend.api.CompilationUnit].
+     *
      * The frontend doesn't emit an [IrAssignmentStatement] for the initial value of a global variable; writing
      * the value of this expression to the variable is up to the backend.
      */

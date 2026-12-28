@@ -371,6 +371,43 @@ class VisibilityTests : FreeSpec({
                 }
         }
 
+        "constructor parameter for a member variable that is not exported" - {
+            "exported constructor" {
+                validateModule("""
+                    private class Foo {}
+                    export class Bar {
+                        private x: Foo = init
+                        export nothrow constructor {}
+                    }
+                """.trimIndent())
+                    .shouldFind<HiddenTypeExposedDiagnostic> {
+                        it.type.simpleName shouldBe "Foo"
+                        it.exposedBy.shouldBeInstanceOf<BoundClassConstructor>()
+                    }
+            }
+
+            "constructor as private as the member variable" {
+                validateModule("""
+                    private class Foo {}
+                    export class Bar {
+                        private x: Foo = init
+                        private nothrow constructor {}
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "class that is not visible in the first place" {
+                validateModule("""
+                    private class Foo {}
+                    private class Bar {
+                        private x: Foo = init
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+        }
+
         "function return type argument" {
             validateModule("""
                 export class A<T> {}

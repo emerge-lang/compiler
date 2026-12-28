@@ -561,8 +561,8 @@ class EmergeLlvmContext(
             unimplementedIntrinsics.add(fn)
         }
 
-        if (fn is IrMemberFunction && fn.body == null) {
-            // abstract member fn is not relevant to LLVM
+        if (fn.implementation == IrFunction.Implementation.ABSTRACT || fn.isAlwaysReplacedOnInvocation) {
+            // there is nothing to call
             return null
         }
 
@@ -682,11 +682,16 @@ class EmergeLlvmContext(
      */
     private val globalVariableInitializers = LinkedHashMap<CanonicalElementName.Package, MutableList<KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType>>>()
 
-    private fun <T : LlvmType> defineOrDeclareThreadLocal(owner: IrGlobalVariable, name: String, initialValue: LlvmValue<T>): LlvmGlobal<T> {
+    private fun <T : LlvmType> defineOrDeclareThreadLocal(
+        owner: IrGlobalVariable,
+        name: String,
+        type: T,
+        initialValue: () -> LlvmValue<*>,
+    ): LlvmGlobal<T> {
         if (!ownership.isOwned(owner.name)) {
-            return declareGlobal(initialValue.type, LlvmThreadLocalMode.LOCAL_DYNAMIC, name)
+            return declareGlobal(type, LlvmThreadLocalMode.LOCAL_DYNAMIC, name)
         }
-        return addGlobal(LlvmConstant(initialValue.raw, initialValue.type), LlvmThreadLocalMode.LOCAL_DYNAMIC, name, LlvmLinkage.EXTERNAL)
+        return addGlobal(LlvmConstant(initialValue().raw, type), LlvmThreadLocalMode.LOCAL_DYNAMIC, name, LlvmLinkage.EXTERNAL)
     }
 
     /**
@@ -699,10 +704,15 @@ class EmergeLlvmContext(
         val globalType = getReferenceSiteType(global.declaration.type)
         val name = uniqueSymbolName(global.name.toString())
 
-        val literalInitializer = literalConstant(global.initializer)
-            ?.takeIf { it.type.getRawInContext(this).pointer == globalType.getRawInContext(this).pointer }
-        if (literalInitializer != null) {
-            val allocation = defineOrDeclareThreadLocal(global, name, LlvmConstant(literalInitializer.raw, globalType))
+        if (!global.needsCodeToInitialize) {
+            val allocation = defineOrDeclareThreadLocal(global, name, globalType) {
+                val literal = literalConstant(global.initializer)
+                    ?: throw CodeGenerationException("The initializer of global variable $name is not a literal")
+                check(literal.type.getRawInContext(this).pointer == globalType.getRawInContext(this).pointer) {
+                    "The initializer of global variable $name is of type ${literal.type}, should be $globalType"
+                }
+                literal
+            }
             global.declaration.emitRead = {
                 allocation.dereference()
             }
@@ -712,8 +722,8 @@ class EmergeLlvmContext(
             return
         }
 
-        val allocation = defineOrDeclareThreadLocal(global, name, nullValue(globalType))
-        val initState = defineOrDeclareThreadLocal(global, "$name\$initState", s8(GLOBAL_INIT_STATE_UNINITIALIZED))
+        val allocation = defineOrDeclareThreadLocal(global, name, globalType) { nullValue(globalType) }
+        val initState = defineOrDeclareThreadLocal(global, "$name\$initState", LlvmS8Type) { s8(GLOBAL_INIT_STATE_UNINITIALIZED) }
         val assureInitializedFn = if (ownership.isOwned(global.name)) {
             defineGlobalInitializer(global, name, allocation, initState)
         } else {
@@ -1228,7 +1238,7 @@ class EmergeLlvmContext(
             }
         }
 
-        if (intrinsic == null && fn is IrBaseTypeFunction && fn.body == null && fn.canonicalName.simpleName == "fromString") {
+        if (intrinsic == null && fn is IrBaseTypeFunction && fn.implementation == IrFunction.Implementation.INTRINSIC && fn.canonicalName.simpleName == "fromString") {
             intrinsic = getWordFromStringImplementation(fn)
         }
 
@@ -1244,7 +1254,7 @@ class EmergeLlvmContext(
             }
         }
 
-        if (intrinsic == null && fn.body == null) {
+        if (intrinsic == null && fn.implementation != IrFunction.Implementation.EMERGE) {
             // overloads share the canonical name, e.g. the intrinsic Array::getAtIndex(UWord) and Array::getAtIndex(UWordRange)
             intrinsic = intrinsicFunctions[fn.canonicalName.toString()]?.let {
                 this.registerIntrinsic(it as KotlinLlvmFunction<in EmergeLlvmContext, *>)
@@ -1345,12 +1355,7 @@ fun <T : LlvmType> BasicBlockBuilder<EmergeLlvmContext, *>.heapAllocate(type: T,
  * Whether this is an intrinsic function that needs an implementation from the backend. Assumes that none was found.
  */
 internal val IrFunction.isIntrinsicWithoutImplementation: Boolean get() {
-    if (body != null || isExternalC || isAlwaysReplacedOnInvocation) {
-        return false
-    }
-
-    val isAbstract = this is IrMemberFunction && supportsDynamicDispatch && ownerBaseType is IrInterface
-    return !isAbstract
+    return implementation == IrFunction.Implementation.INTRINSIC && !isAlwaysReplacedOnInvocation
 }
 
 private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {

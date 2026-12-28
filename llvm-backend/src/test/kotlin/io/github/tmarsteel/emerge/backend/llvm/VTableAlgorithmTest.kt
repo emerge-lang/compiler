@@ -54,7 +54,7 @@ class VTableAlgorithmTest : FreeSpec({
                                     override val declaresReceiver = true
                                     override val returnType = IrSimpleTypeImpl(MockIrUnit, IrTypeMutability.READONLY, false)
                                     override val isNothrow = false
-                                    override val isExternalC = false
+                                    override val implementation = IrFunction.Implementation.ABSTRACT
                                     override val externalSymbolName: String? = null
                                     override val body: IrCodeChunk? = null
                                     override val declaredAt = MockSourceLocation
@@ -109,7 +109,7 @@ class VTableAlgorithmTest : FreeSpec({
                                     override val declaresReceiver = true
                                     override val returnType = superFn.returnType
                                     override val isNothrow = superFn.isNothrow
-                                    override val isExternalC = superFn.isExternalC
+                                    override val implementation = IrFunction.Implementation.EMERGE
                                     override val externalSymbolName: String? = null
                                     override val body: IrCodeChunk = object : IrCodeChunk {
                                         override val components = emptyList<IrExecutable>()

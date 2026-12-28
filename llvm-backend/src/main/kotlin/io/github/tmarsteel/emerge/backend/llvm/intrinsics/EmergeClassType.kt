@@ -1,5 +1,6 @@
 package io.github.tmarsteel.emerge.backend.llvm.intrinsics
 
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import com.google.common.collect.MapMaker
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.ir.*
@@ -328,7 +329,7 @@ internal class EmergeClassType private constructor(
                 override val declaresReceiver = true
                 override val returnType = IrSimpleTypeImpl(context.reifiedNamedTypeClass.irClass, IrTypeMutability.IMMUTABLE, false)
                 override val isNothrow = true
-                override val isExternalC = false
+                override val implementation = IrFunction.Implementation.INTRINSIC
                 override val externalSymbolName: String? = null
                 override val typeParameters = emptyList<IrBaseType.Parameter>()
                 override val body = null

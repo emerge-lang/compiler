@@ -1,5 +1,6 @@
 package compiler.binding.basetype
 
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.InternalCompilerError
 import compiler.ast.*
 import compiler.ast.type.*
@@ -233,7 +234,7 @@ private class IrDestructorImpl(
     override val typeParameters = emptyList<IrBaseType.Parameter>()
     override val declaresReceiver = true
     override val returnType = dtor.returnType.toBackendIr()
-    override val isExternalC = false
+    override val implementation = IrFunction.Implementation.EMERGE
     override val externalSymbolName: String? = null
     override val isNothrow = dtor.attributes.isDeclaredNothrow
     override val ownerBaseType get() = dtor.classDef.toBackendIr()

@@ -151,6 +151,9 @@ class BoundVariable(
         get() = declaration.ownership?.first?.takeIf { kind.allowsExplicitOwnership }
             ?: defaultOwnership
 
+    /** Whether the initial value is a compile-time constant, see [BoundExpression.isCompileTimeConstant]. Available after phase 2. */
+    val isInitializedToCompileTimeConstant: Boolean get() = initializerExpression?.isCompileTimeConstant == true
+
     private var hasCircularInitialization: Boolean by seanHelper.resultOfPhase1()
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
