@@ -4,6 +4,12 @@ load("@rules_emerge//:emerge_module.bzl", "emerge_module")
 emerge_module(
     name = "bazelsmoketest",
     source_directory = "src",
+    uses = ["//:bazelsmoketestlib"],
+)
+
+emerge_module(
+    name = "bazelsmoketestlib",
+    source_directory = "lib",
 )
 
 emerge_binary(
