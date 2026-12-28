@@ -1,5 +1,7 @@
 package compiler.binding
 
+import compiler.binding.type.BoundTypeReference
+import compiler.diagnostic.InferredExportedTypeDiagnostic
 import compiler.ast.AstVisibility
 import compiler.ast.DEFAULT_IMPORT_PACKAGES
 import compiler.binding.basetype.BoundBaseType
@@ -222,6 +224,29 @@ sealed class BoundVisibility : SemanticallyAnalyzable {
             return PackageScope(context, context.moduleContext.moduleName, AstVisibility.Module(KeywordToken(Keyword.MODULE)), true)
         }
     }
+}
+
+/**
+ * To be called on declarations that don't state their type: warns if other modules can see [element].
+ * @param visibility as declared on [element]
+ * @param memberOf the type that [element] is a member of, null if it is on the top level
+ */
+fun warnIfInferredTypeIsExported(
+    visibility: BoundVisibility,
+    memberOf: BoundBaseType?,
+    element: DefinitionWithVisibility,
+    inferredType: BoundTypeReference?,
+    declaredAt: Span,
+    diagnosis: Diagnosis,
+) {
+    if (visibility !is BoundVisibility.ExportedScope || (memberOf != null && memberOf.visibility !is BoundVisibility.ExportedScope)) {
+        return
+    }
+    if (declaredAt.generated || inferredType == null || inferredType.isErroneous) {
+        return
+    }
+
+    diagnosis.add(InferredExportedTypeDiagnostic(element, inferredType, declaredAt))
 }
 
 private fun validateCrossModuleAccess(contextOfAccessedElement: CTContext, accessAt: Span, subject: DefinitionWithVisibility, diagnosis: Diagnosis) {

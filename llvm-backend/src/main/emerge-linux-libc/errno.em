@@ -5,15 +5,15 @@ import emerge.ffi.c.*
 export EAGAIN: S32 = 11
 export EBADF: S32 = 9
 export EDESTADDRREQ: S32 = 89
-export EDQUOT = 122
-export EFAULT = 14
-export EFBIG = 27
-export EINTR = 4
-export EINVAL = 22
-export EIO = 5
-export ENOSPC = 28
-export EPERM = 1
-export EPIPE = 32
+export EDQUOT: S32 = 122
+export EFAULT: S32 = 14
+export EFBIG: S32 = 27
+export EINTR: S32 = 4
+export EINVAL: S32 = 22
+export EIO: S32 = 5
+export ENOSPC: S32 = 28
+export EPERM: S32 = 1
+export EPIPE: S32 = 32
 
 export external(C, "__errno_location") nothrow fn errnoLocation() -> CPointer<S32>
 

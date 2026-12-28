@@ -44,6 +44,7 @@ data object EmergeConstants {
 
             val SUPPRESS_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Suppress")
             val SIDE_EFFECT_IN_CONDITION_WARNING_NAME = CanonicalElementName.BaseType(NAME, "SideEffectInCondition")
+            val INFERRED_EXPORTED_TYPE_WARNING_NAME = CanonicalElementName.BaseType(NAME, "InferredExportedType")
 
             val CLASS_TARGET = CanonicalElementName.BaseType(NAME, "ClassTarget")
             val INTERFACE_TARGET = CanonicalElementName.BaseType(NAME, "InterfaceTarget")

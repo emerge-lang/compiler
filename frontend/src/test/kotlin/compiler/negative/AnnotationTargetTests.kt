@@ -182,13 +182,19 @@ class AnnotationTargetTests : FreeSpec({
             }
         }
 
-        "Suppress on a function" {
+        "Suppress on a function, a global and a member variable" {
             validateModule("""
                 import emerge.core.annotations.*
                 #[Suppress(SideEffectInCondition)]
                 fn foo() {}
+                #[Suppress(SideEffectInCondition)]
+                bar: S32 = 3
+                class Baz {
+                    #[Suppress(SideEffectInCondition)]
+                    x: S32 = 3
+                }
             """.trimIndent())
-                .shouldFind<AnnotationNotApplicableDiagnostic>()
+                .shouldHaveNoDiagnostics()
         }
 
         "Suppress on a class" {

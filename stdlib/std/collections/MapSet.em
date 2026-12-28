@@ -5,7 +5,7 @@ import emerge.core.hash.{Hashable, HashAlgorithm}
 export class MapSet<Element : const Equatable<Element>, MapT : Map<Element, Unit>> : Set<Element> {
     private map: mut MapT = init
 
-    export override operator fn contains(self, borrow element: Element) = self.map.contains(element)
+    export override operator fn contains(self, borrow element: Element) -> Bool = self.map.contains(element)
 
     export override fn add(self: mut _, element: Element) -> Bool {
         return isNull(self.map.setAtIndex(element, Unit))

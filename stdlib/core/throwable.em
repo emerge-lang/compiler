@@ -34,5 +34,5 @@ export class ThrowableTrait : Error {
         return self._stackTrace
     }
 
-    export override nothrow get fn message(self) = self._message
+    export override nothrow get fn message(self) -> String? = self._message
 }

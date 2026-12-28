@@ -18,6 +18,7 @@
 
 package compiler.binding
 
+import compiler.diagnostic.DiagnosticSuppression
 import compiler.binding.context.effect.VariableTypeRefinement
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
@@ -254,6 +255,11 @@ class BoundVariable(
             initializerExpression?.semanticAnalysisPhase3(diagnosis)
             visibility.semanticAnalysisPhase3(diagnosis)
             validateGlobalIsConstant(diagnosis)
+            if (isGlobal && declaration.type == null) {
+                val suppression = DiagnosticSuppression()
+                suppression.setSuppressedTypesAndDrain(annotations.suppressedDiagnosticTypes)
+                warnIfInferredTypeIsExported(visibility, null, this, typeAtDeclarationTime, declaration.declaredAt, suppression.wrap(diagnosis))
+            }
         }
     }
 

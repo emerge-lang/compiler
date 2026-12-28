@@ -58,7 +58,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S8) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S8) -> Bool
 
-    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
+    export nothrow fn abs(self) -> S8 = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU8(self) -> U8
 
@@ -67,7 +67,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export intrinsic nothrow fn toS64(self) -> S64
     export intrinsic nothrow fn toSWord(self) -> SWord
 
-    export fn toString(self) = self.toS64().toString()
+    export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -91,7 +91,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export nothrow fn min() -> S8 = -128
     export nothrow fn max() -> S8 = 127
 
-    export fn fromString(borrow string: String) = S8.fromString(string, 10)
+    export fn fromString(borrow string: String) -> S8 = S8.fromString(string, 10)
     export fn fromString(borrow string: String, base: UWord) -> S8 {
         requireValidBase(base)
         isNegative = string.startsWith("-")
@@ -145,7 +145,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     export intrinsic nothrow fn toU64(self) -> U64
     export intrinsic nothrow fn toUWord(self) -> UWord
 
-    export fn toString(self) = self.toU64().toString()
+    export fn toString(self) -> String = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -169,7 +169,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     export nothrow fn min() -> U8 = 0
     export nothrow fn max() -> U8 = 255
 
-    export fn fromString(borrow string: String) = U8.fromString(string, 10)
+    export fn fromString(borrow string: String) -> U8 = U8.fromString(string, 10)
     export fn fromString(borrow string: String, base: UWord) -> U8 {
         requireValidBase(base)
         // -0 is rejected, too: a minus sign never makes sense for an unsigned number
@@ -210,7 +210,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S16) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S16) -> Bool
 
-    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
+    export nothrow fn abs(self) -> S16 = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU16(self) -> U16
 
@@ -218,7 +218,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export intrinsic nothrow fn toS64(self) -> S64
     export intrinsic nothrow fn toSWord(self) -> SWord
 
-    export fn toString(self) = self.toS64().toString()
+    export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -242,7 +242,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export nothrow fn min() -> S16 = -32768
     export nothrow fn max() -> S16 = 32767
 
-    export fn fromString(borrow string: String) = S16.fromString(string, 10)
+    export fn fromString(borrow string: String) -> S16 = S16.fromString(string, 10)
     export fn fromString(borrow string: String, base: UWord) -> S16 {
         requireValidBase(base)
         isNegative = string.startsWith("-")
@@ -295,7 +295,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     export intrinsic nothrow fn toU64(self) -> U64
     export intrinsic nothrow fn toUWord(self) -> UWord
 
-    export fn toString(self) = self.toU64().toString()
+    export fn toString(self) -> String = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -319,7 +319,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     export nothrow fn min() -> U16 = 0
     export nothrow fn max() -> U16 = 65535
 
-    export fn fromString(borrow string: String) = U16.fromString(string, 10)
+    export fn fromString(borrow string: String) -> U16 = U16.fromString(string, 10)
     export fn fromString(borrow string: String, base: UWord) -> U16 {
         requireValidBase(base)
         // -0 is rejected, too: a minus sign never makes sense for an unsigned number
@@ -360,14 +360,14 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S32) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S32) -> Bool
 
-    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
+    export nothrow fn abs(self) -> S32 = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU32(self) -> U32
 
     export intrinsic nothrow fn toS64(self) -> S64
     export intrinsic nothrow fn toSWord(self) -> SWord
 
-    export fn toString(self) = self.toS64().toString()
+    export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -391,8 +391,8 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     export nothrow fn min() -> S32 = -2147483648
     export nothrow fn max() -> S32 = 2147483647
 
-    export fn fromString(borrow string: String) = S32.fromString(string, 10, "S32")
-    export fn fromString(borrow string: String, base: UWord) = S32.fromString(string, base, "S32")
+    export fn fromString(borrow string: String) -> S32 = S32.fromString(string, 10, "S32")
+    export fn fromString(borrow string: String, base: UWord) -> S32 = S32.fromString(string, base, "S32")
     // @param typeName the type being parsed, for error messages; also used by SWord.fromString
     private fn fromString(borrow string: String, base: UWord, typeName: String) -> S32 {
         requireValidBase(base)
@@ -449,7 +449,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     // converts this number to a U16, keeping only the lowest 16 bits
     export intrinsic nothrow fn asU16(self) -> U16
 
-    export fn toString(self) = self.toU64().toString()
+    export fn toString(self) -> String = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -473,8 +473,8 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     export nothrow fn min() -> U32 = 0
     export nothrow fn max() -> U32 = 4294967295
 
-    export fn fromString(borrow string: String) = U32.fromString(string, 10, "U32")
-    export fn fromString(borrow string: String, base: UWord) = U32.fromString(string, base, "U32")
+    export fn fromString(borrow string: String) -> U32 = U32.fromString(string, 10, "U32")
+    export fn fromString(borrow string: String, base: UWord) -> U32 = U32.fromString(string, base, "U32")
     // @param typeName the type being parsed, for error messages; also used by UWord.fromString
     private fn fromString(borrow string: String, base: UWord, typeName: String) -> U32 {
         requireValidBase(base)
@@ -515,14 +515,14 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: S64) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: S64) -> Bool
 
-    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
+    export nothrow fn abs(self) -> S64 = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asU64(self) -> U64
 
     // converts this number to an SWord, loosing information if SWord is smaller than S64 on the target platform
     export intrinsic nothrow fn asSWord(self) -> SWord
 
-    export fn toString(self) = if (self >= 0) self.asU64().toString() else self.abs().asU64().toString(true)
+    export fn toString(self) -> String = if (self >= 0) self.asU64().toString() else self.abs().asU64().toString(true)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         if self < 0 {
             self.abs().asU64().printTo(stream, true)
@@ -550,8 +550,8 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
     export nothrow fn min() -> S64 = -9223372036854775808
     export nothrow fn max() -> S64 = 9223372036854775807
 
-    export fn fromString(borrow string: String) = S64.fromString(string, 10, "S64")
-    export fn fromString(borrow string: String, base: UWord) = S64.fromString(string, base, "S64")
+    export fn fromString(borrow string: String) -> S64 = S64.fromString(string, 10, "S64")
+    export fn fromString(borrow string: String, base: UWord) -> S64 = S64.fromString(string, base, "S64")
     // @param typeName the type being parsed, for error messages; also used by SWord.fromString
     private fn fromString(borrow string: String, base: UWord, typeName: String) -> S64 {
         requireValidBase(base)
@@ -602,7 +602,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     // converts this number to a UWord, loosing information if UWord is smaller than U64 on the target platform
     export intrinsic nothrow fn asUWord(self) -> UWord
 
-    export fn toString(self) = self.toString(false)
+    export fn toString(self) -> String = self.toString(false)
 
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.printTo(stream, false)
@@ -662,8 +662,8 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     export nothrow fn min() -> U64 = 0
     export nothrow fn max() -> U64 = 18446744073709551615
 
-    export fn fromString(borrow string: String) = U64.fromString(string, 10, "U64")
-    export fn fromString(borrow string: String, base: UWord) = U64.fromString(string, base, "U64")
+    export fn fromString(borrow string: String) -> U64 = U64.fromString(string, 10, "U64")
+    export fn fromString(borrow string: String, base: UWord) -> U64 = U64.fromString(string, base, "U64")
     // @param typeName the type being parsed, for error messages; also used by UWord.fromString
     private fn fromString(borrow string: String, base: UWord, typeName: String) -> U64 {
         requireValidBase(base)
@@ -706,12 +706,12 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
 
     export intrinsic nothrow fn asUWord(self) -> UWord
 
-    export nothrow fn abs(self) = if (self < 0) -self else self.copy()
+    export nothrow fn abs(self) -> SWord = if (self < 0) -self else self.copy()
 
     export intrinsic nothrow fn asS64(self) -> S64
     export intrinsic nothrow fn asU64(self) -> U64
 
-    export fn toString(self) = self.asS64().toString()
+    export fn toString(self) -> String = self.asS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.asS64().printTo(stream)
     }
@@ -735,7 +735,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export intrinsic nothrow fn min() -> SWord
     export intrinsic nothrow fn max() -> SWord
 
-    export fn fromString(borrow string: String) = SWord.fromString(string, 10)
+    export fn fromString(borrow string: String) -> SWord = SWord.fromString(string, 10)
     // the backend implements this with the private S32.fromString or S64.fromString, whichever is as wide as SWord on the
     // target, passing "SWord" as the typeName
     export intrinsic fn fromString(borrow string: String, base: UWord) -> SWord
@@ -786,7 +786,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     }
     export operator fn rangeToInclusive(capture self, endInclusive: UWord) -> own UWordRange = UWordRange(self, endInclusive)
 
-    export fn toString(self) = self.asU64().toString()
+    export fn toString(self) -> String = self.asU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.asU64().printTo(stream)
     }
@@ -800,7 +800,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     export nothrow fn min() -> UWord = 0
     export nothrow intrinsic fn max() -> UWord
 
-    export fn fromString(borrow string: String) = UWord.fromString(string, 10)
+    export fn fromString(borrow string: String) -> UWord = UWord.fromString(string, 10)
     // the backend implements this with the private U32.fromString or U64.fromString, whichever is as wide as UWord on the
     // target, passing "UWord" as the typeName
     export intrinsic fn fromString(borrow string: String, base: UWord) -> UWord
@@ -826,7 +826,7 @@ export class Bool : const Any & Printable & Hashable & Equatable<Bool> & Copyabl
 
     export override nothrow intrinsic fn copy(self) -> Bool
 
-    export nothrow fn toString(self) = if (self) "true" else "false"
+    export nothrow fn toString(self) -> String = if (self) "true" else "false"
 }
 
 export class Array<Element> : Iterable<Element> {
