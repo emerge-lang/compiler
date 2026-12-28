@@ -7,7 +7,8 @@ import compiler.binding.expression.BoundExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrCreateTemporaryValue
 
 /**
- * Makes [expression], which is bound already, a part of another AST node.
+ * Used to include an expression into a new AST tree after it has already been analyzed. E.g. to change syntax sugar
+ * based on the types involved.
  * @see BoundAnalysedExpression
  */
 class AstAnalysedExpression(val expression: BoundExpression<*>) : Expression {

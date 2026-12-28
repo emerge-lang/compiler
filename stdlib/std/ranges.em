@@ -41,4 +41,4 @@ export fn collectToMutList<T : Any>(borrow self: mut InputRange<T>) -> mut List<
 }
 
 // @return the number of elements in [range] if it is a [SizedRange], 0 otherwise
-private fn sizeIfKnown(borrow range: read InputRange<*>) -> UWord = if (range is SizedRange<*>) range.size else 0
+private fn sizeIfKnown(borrow range: read InputRange<*>) -> UWord = (range as? SizedRange<*>)?.size ?: 0
