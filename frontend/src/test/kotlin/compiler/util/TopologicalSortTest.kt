@@ -24,4 +24,10 @@ class TopologicalSortTest : FreeSpec({
     "circular dependency" {
         shouldThrow<CircularDependencyException> { sort("a:b", "b:a", "c") }
     }
+
+    "an element that is given twice is rejected" {
+        val a = "a"
+        shouldThrow<IllegalArgumentException> { listOf(a, "b", a).sortedTopologically { _, _ -> false } }
+            .message shouldBe "Cannot sort elements that are given more than once: a"
+    }
 })
