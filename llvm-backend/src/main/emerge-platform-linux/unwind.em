@@ -41,7 +41,7 @@ fn collectStackTrace(nFramesToSkip: U32, includeRuntimeFrames: Bool) -> const It
             set knownProcName = resolveFunctionName(resolver!!, ip)
         }
         procName = knownProcName ?: UNKNOWN_FUNCTION_NAME
-        if (not includeRuntimeFrames) and (procName == "_emerge_main" or procName == "main") {
+        if (not includeRuntimeFrames) and (procName == "main" or procName == "_emerge_main" or procName.startsWith("_emerge_main_module_")) {
             break
         }
     

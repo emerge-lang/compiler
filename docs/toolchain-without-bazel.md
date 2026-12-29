@@ -66,7 +66,8 @@ All paths are relative to the project file. It doesn't mention any target, so ev
       only your own code gets compiled again. After changing or updating such a library, delete the build directory. The
       module is still compiled again if a module that it uses is, or after an update of the compiler.
 * `executables`, optional: the programs to build, by the name of the file
-    * `module`: the module with the `main` function. This one and all that it uses make up the program.
+    * `module`: the module whose `main` function starts the program. This one and all that it uses make up the program.
+      Several modules can have a `main` function; this is the one that counts.
     * `position-independent-executable`: see [Options](#options)
 * `profiles`, optional: see below
 
@@ -106,7 +107,8 @@ $TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build 
 
 # builds the executable
 $TOOLCHAIN link --target x86_64-pc-linux-gnu --output-directory build --executable-name app \
-   --module build/builtins.emi --module build/com.acme.lib.emi --module build/com.acme.app.emi
+   --module build/builtins.emi --module build/com.acme.lib.emi --module build/com.acme.app.emi \
+   --entrypoint-module com.acme.app
 ```
 
 * `--uses` names a module that the source code can access, like `uses` in the project file
@@ -114,6 +116,8 @@ $TOOLCHAIN link --target x86_64-pc-linux-gnu --output-directory build --executab
   and all modules that these use in turn
 * `--module` of `link` is the `.emi` file of a module of the program. All of them are needed, including the builtins. The
   `.o` file has to be in the same directory.
+* `--entrypoint-module` names the module whose `main` function starts the program. Several modules can have one; without
+  this argument, exactly one of the modules has to.
 * `--target-option` sets one of the [options](#options), e.g.
   `--target-option emit-debug-info=true`. Both commands have it, and it can be given multiple times.
 

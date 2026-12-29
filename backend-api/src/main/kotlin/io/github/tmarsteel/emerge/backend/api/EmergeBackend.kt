@@ -28,6 +28,9 @@ interface EmergeBackend<ToolchainConfig : Any> {
     /**
      * Generates the code of all the modules in [unit], for [link] to pick up later.
      *
+     * Several modules can have a `main` function. Each of them provides what [link] needs to call it; which one starts
+     * the program is decided by [CompilationUnit.entrypointModule], or by [link].
+    *
      * @param softwareContext in addition to the modules of the [unit], has to contain all modules that these depend on,
      * directly or transitively.
      * @param objectFile where to put the code; its directory exists. Files with intermediate results go next to it.
@@ -41,6 +44,7 @@ interface EmergeBackend<ToolchainConfig : Any> {
      * @param objectFiles as given to [compile], for all the modules of the program
      * @param modulesInInitializationOrder all modules of the program. The global variables of a module are initialized
      * after those of the modules before it.
+     * @param entrypointModule the module whose `main` function starts the program. It has to have one.
      * @param executableFile where to put the program; its directory exists. Files with intermediate results go next to it.
      * @throws LinkingException if the [objectFiles] don't make up a complete program
      */
@@ -50,6 +54,7 @@ interface EmergeBackend<ToolchainConfig : Any> {
         options: TargetOptions,
         objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
+        entrypointModule: CanonicalElementName.Package,
         executableFile: Path,
     )
 }

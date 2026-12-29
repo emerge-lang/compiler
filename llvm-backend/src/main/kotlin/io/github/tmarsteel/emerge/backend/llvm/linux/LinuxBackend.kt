@@ -5,7 +5,6 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.CompilationUnit
 import io.github.tmarsteel.emerge.backend.api.EmergeBackend
-import io.github.tmarsteel.emerge.backend.api.LinkingException
 import io.github.tmarsteel.emerge.backend.api.ir.IrSoftwareContext
 import io.github.tmarsteel.emerge.backend.llvm.Autoboxer
 import io.github.tmarsteel.emerge.backend.llvm.ModuleOwnership
@@ -93,8 +92,11 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         objectFile.deleteIfExists()
 
         val ownership = ModuleOwnership.of(softwareContext, unit)
-        EmergeLlvmContext.createDoAndDispose(LlvmTarget.fromTriple(targetTriple), options.emitDebugInfo, ownership) { llvmContext ->
+        EmergeLlvmContext.createDoAndDispose(LlvmTarget.fromTriple(targetTriple), options.emitDebugInfo, ownership, unit.entrypointModule) { llvmContext ->
             generateCode(softwareContext, llvmContext)
+            if (unit.entrypointModule != null && !llvmContext.hasMainFunction) {
+                throw CodeGenerationException("The module ${unit.entrypointModule} has no main function, although it is meant to start the program")
+            }
             compileToObjectFile(toolchainConfig, llvmContext, objectFile)
         }
     }
@@ -104,46 +106,47 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         options: TargetOptions,
         objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
+        entrypointModule: CanonicalElementName.Package,
         executableFile: Path,
     ) {
         Llvm.loadNativeLibrary(toolchainConfig.llvmInstallationDirectory)
         initializeLlvmTarget()
 
-        val initializerObjectFile = executableFile.resolveSibling("${executableFile.fileName}.module-initializers.o")
+        val linkerObjectFile = executableFile.resolveSibling("${executableFile.fileName}.link.o")
         LlvmContext(LlvmTarget.fromTriple(targetTriple)).use { llvmContext ->
-            defineInitializerOfAllModules(llvmContext, modulesInInitializationOrder)
-            compileToObjectFile(toolchainConfig, llvmContext, initializerObjectFile)
+            defineLinkTimeFunctions(llvmContext, modulesInInitializationOrder, entrypointModule)
+            compileToObjectFile(toolchainConfig, llvmContext, linkerObjectFile)
         }
 
-        try {
-            link(
-                LinuxLinker.fromLlvmInstallationDirectory(toolchainConfig.llvmInstallationDirectory),
-                toolchainConfig,
-                options,
-                objectFiles + listOf(initializerObjectFile),
-                executableFile,
-            )
-        } catch (ex: LinuxLinkerException) {
-            // the wording of LLVMs and GNUs linker, respectively
-            val aboutMain = ex.message!!.lines().filter { RuntimeSymbols.MAIN in it }
-            if (aboutMain.any { "duplicate symbol" in it || "multiple definition" in it }) {
-                throw LinkingException("Found multiple main functions! Only one of the modules can have one.", ex)
-            }
-            if (aboutMain.any { "undefined" in it }) {
-                throw LinkingException("None of the modules has a main function.", ex)
-            }
-            throw ex
-        }
+        link(
+            LinuxLinker.fromLlvmInstallationDirectory(toolchainConfig.llvmInstallationDirectory),
+            toolchainConfig,
+            options,
+            objectFiles + listOf(linkerObjectFile),
+            executableFile,
+        )
     }
 
-    private fun defineInitializerOfAllModules(llvmContext: LlvmContext, modulesInInitializationOrder: List<CanonicalElementName.Package>) {
+    /** Defines the two functions that only linking knows about: which modules there are, and which of them starts the program */
+    private fun defineLinkTimeFunctions(llvmContext: LlvmContext, modulesInInitializationOrder: List<CanonicalElementName.Package>, entrypointModule: CanonicalElementName.Package) {
         val moduleInitializers = modulesInInitializationOrder.map {
             llvmContext.declareFunction(RuntimeSymbols.moduleInitializer(it), LlvmFunctionType(LlvmVoidType, emptyList()))
         }
+        val mainWrapper = llvmContext.declareFunction(RuntimeSymbols.mainWrapper(entrypointModule), LlvmFunctionType(LlvmVoidType, emptyList()))
+
         KotlinLlvmFunction
             .define<LlvmContext, _>(RuntimeSymbols.INITIALIZE_ALL_MODULES, LlvmVoidType, LlvmLinkage.EXTERNAL) {
                 body {
                     moduleInitializers.forEach { call(it, emptyList()) }
+                    retVoid()
+                }
+            }
+            .declareInContext(llvmContext)
+            .defineBody()
+        KotlinLlvmFunction
+            .define<LlvmContext, _>(RuntimeSymbols.MAIN, LlvmVoidType, LlvmLinkage.EXTERNAL) {
+                body {
+                    call(mainWrapper, emptyList())
                     retVoid()
                 }
             }
@@ -259,7 +262,7 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
             llvmContext.registerIntrinsic(EmergeEntrypoint)
         }
         if (llvmContext.hasMainFunction) {
-            llvmContext.registerIntrinsic(EmergeMainWrapper)
+            llvmContext.registerIntrinsic(EmergeMainWrapper(llvmContext.mainFunctionModule))
         }
         llvmContext.complete()
     }

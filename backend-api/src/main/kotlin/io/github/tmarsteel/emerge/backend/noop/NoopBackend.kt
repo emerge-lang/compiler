@@ -35,6 +35,7 @@ class NoopBackend : EmergeBackend<NoopBackend.Config> {
         options: TargetOptions,
         objectFiles: List<Path>,
         modulesInInitializationOrder: List<CanonicalElementName.Package>,
+        entrypointModule: CanonicalElementName.Package,
         executableFile: Path,
     ) {
 

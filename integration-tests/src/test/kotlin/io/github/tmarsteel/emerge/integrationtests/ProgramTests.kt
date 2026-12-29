@@ -190,6 +190,27 @@ class ProgramTests : FreeSpec({
                 result.exitCode shouldBe 1
                 result.stderr shouldContain "Found multiple main functions"
             }
+
+            "the entrypoint module decides which main function starts the program".config(enabled = environment != null) {
+                val hello = programs.single { it.name == "hello" }
+                val atoms = programs.single { it.name == "atoms" }
+                val withoutMain = programs.single { it.name == "multimodule" }.modules.single { it.name == "shapes" }
+                val build = buildSeparately(hello, "entrypoint", listOf(hello.modules.single(), atoms.modules.single(), withoutMain))
+
+                for (program in listOf(hello, atoms)) {
+                    val name = program.modules.single().name
+                    build.link(name, "--entrypoint-module", name).shouldBeSuccessful("linking with the main function of $name")
+                    program.execute(environment!!, build.outputDirectory.resolve(name)).stdout shouldBe program.expectedStdout
+                }
+
+                val withoutMainResult = build.link("no-main-in-entrypoint", "--entrypoint-module", withoutMain.name)
+                withoutMainResult.exitCode shouldBe 1
+                withoutMainResult.stderr shouldContain "The module ${withoutMain.name} has no main function"
+
+                val unknownResult = build.link("unknown-entrypoint", "--entrypoint-module", "unknown")
+                unknownResult.exitCode shouldBe 1
+                unknownResult.stderr shouldContain "The entrypoint module unknown is not among the modules of the program"
+            }
         }
 
         "the results don't depend on the machine, nor on where the sources are".config(enabled = environment != null) {

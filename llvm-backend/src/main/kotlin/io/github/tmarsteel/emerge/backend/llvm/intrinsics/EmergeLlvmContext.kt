@@ -114,6 +114,12 @@ class EmergeLlvmContext(
     target: LlvmTarget,
     val emitDebugInfo: Boolean,
     val ownership: ModuleOwnership = ModuleOwnership.EVERYTHING,
+    /**
+     * The module whose `main` function starts the program, if the entire program is compiled at once; null if the
+     * modules are compiled separately. Then every module brings what is needed to call its own `main`, and which one
+     * starts the program is decided when linking.
+     */
+    val entrypointModule: CanonicalElementName.Package? = null,
 ) : LlvmContext(target) {
     /**
      * The function that allocates heap memory. Semantically equivalent to libcs
@@ -137,12 +143,17 @@ class EmergeLlvmContext(
     lateinit var exitFunction: LlvmFunction<LlvmVoidType>
 
     /**
-     * The main function of the program, if it is in one of the modules that are being compiled. `fun main() -> Unit`
-     * Set by [registerFunction].
+     * The main function that starts the program, if it is in one of the modules that are being compiled: the one named
+     * `main` in [entrypointModule], or, if the modules are compiled separately, the one in the module being compiled.
+     * `fun main() -> Unit`. Set by [registerFunction].
      */
     internal lateinit var mainFunction: LlvmFunction<*>
 
     val hasMainFunction: Boolean get() = this::mainFunction.isInitialized
+
+    /** The module that [mainFunction] is declared in; set along with it */
+    internal lateinit var mainFunctionModule: CanonicalElementName.Package
+        private set
 
     /** whether [mainFunction] takes the root token (`emerge.platform.World`) as its only parameter */
     internal var mainFunctionTakesWorld: Boolean = false
@@ -634,9 +645,11 @@ class EmergeLlvmContext(
             withGivenMutabilityFn = fn
         }
 
-        if (fn.canonicalName.simpleName == "main" && ownership.isOwned(fn.canonicalName)) {
+        val moduleOfMain = (fn.canonicalName.parent as? CanonicalElementName.Package)
+            ?.let { packageOfFn -> ownership.ownedModules.firstOrNull { it.name.containsOrEquals(packageOfFn) }?.name }
+        if (fn.canonicalName.simpleName == "main" && fn !is IrMemberFunction && moduleOfMain != null && (entrypointModule == null || moduleOfMain == entrypointModule)) {
             if (hasMainFunction) {
-                throw CodeGenerationException("Found multiple main functions!")
+                throw CodeGenerationException("Found multiple main functions in $moduleOfMain!")
             }
             if (fn.parameters.size > 1) {
                 throw CodeGenerationException("Main function must declare no parameter, or one of type ${EmergeConstants.PlatformModule.WORLD_TYPE_NAME}")
@@ -648,6 +661,7 @@ class EmergeLlvmContext(
 
             @Suppress("UNCHECKED_CAST")
             this.mainFunction = fn.llvmRef as LlvmFunction<*>
+            mainFunctionModule = moduleOfMain
         }
 
         if (fn.canonicalName.parent.toString() == "emerge.platform") {
@@ -1270,9 +1284,10 @@ class EmergeLlvmContext(
             target: LlvmTarget,
             emitDebugInfo: Boolean,
             ownership: ModuleOwnership = ModuleOwnership.EVERYTHING,
+            entrypointModule: CanonicalElementName.Package? = null,
             action: (EmergeLlvmContext) -> Unit,
         ) {
-            return EmergeLlvmContext(target, emitDebugInfo, ownership).use(action)
+            return EmergeLlvmContext(target, emitDebugInfo, ownership, entrypointModule).use(action)
         }
     }
 }

@@ -43,6 +43,9 @@ def _emerge_binary_impl(ctx):
             executable.dirname,
             "--executable-name",
             executable.basename,
+            # several modules can have a main function; the one of the root module starts the program
+            "--entrypoint-module",
+            root_module.name,
             "--target-option",
             "position-independent-executable=" + str(ctx.attr.position_independent_executable).lower(),
             arguments,

@@ -211,9 +211,13 @@ class ProjectCompiler(
     private fun linkModules(name: String, executable: ProjectConfig.Executable) {
         announce("Linking $name")
         val modules = getAllModulesOf(executable)
+        val interfaces = compiler.reportInvalidInterfaces {
+            (modules.map(::filesOf) + filesOfBuiltins).map { ModuleInterface.readModules(it.interfaceFile, COMPILER_VERSION) }.flatten()
+        }
         compiler.link(
             (modules.map(::filesOf) + filesOfBuiltins).map { it.objectFile },
             sortByInitializationOrder(modules),
+            compiler.determineEntrypoint(interfaces, executable.module),
             TargetOptions(positionIndependentExecutable = executable.positionIndependentExecutable),
             outputDirectory.resolve(name),
         )
@@ -227,12 +231,12 @@ class ProjectCompiler(
         val definitions = modulesByName + compiler.builtinModules.associateBy { it.name }
         val objectFile = outputDirectory.resolve("$name.o")
         compiler.compile(
-            CompilationUnit.WholeProgram(initializationOrder.toSet()),
+            CompilationUnit.WholeProgram(initializationOrder.toSet(), executable.module),
             initializationOrder.map(definitions::getValue),
             options,
             objectFile,
         )
-        compiler.link(listOf(objectFile), initializationOrder, options, outputDirectory.resolve(name))
+        compiler.link(listOf(objectFile), initializationOrder, executable.module, options, outputDirectory.resolve(name))
         echo(outputDirectory.resolve(name))
     }
 

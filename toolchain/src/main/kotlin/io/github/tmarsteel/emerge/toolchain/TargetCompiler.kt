@@ -195,11 +195,43 @@ class TargetCompiler(
         abort(ex.message!!)
     }
 
-    fun link(objectFiles: List<Path>, modulesInInitializationOrder: List<CanonicalElementName.Package>, options: TargetOptions, executableFile: Path) {
+    /**
+     * Determines which module starts the program, and assures that it can.
+     * @param modules all the modules of the program, be it from interface files or from source code
+     * @param entrypointModule the module meant to start the program; null to leave that to the only module that has a
+     * main function
+     */
+    fun determineEntrypoint(modules: List<ModuleInterface.Module>, entrypointModule: CanonicalElementName.Package?): CanonicalElementName.Package {
+        val modulesWithMain = modules.filter { it.hasMainFunction }
+        val entrypoint = entrypointModule ?: when (modulesWithMain.size) {
+            0 -> abort("None of the modules has a main function")
+            1 -> return modulesWithMain.single().name
+            else -> abort(
+                "Found multiple main functions, in the modules ${modulesWithMain.map { it.name }.joinToString()}. " +
+                    "Name the module that starts the program as the entrypoint module"
+            )
+        }
+
+        if (modulesWithMain.none { it.name == entrypoint }) {
+            if (modules.none { it.name == entrypoint }) {
+                abort("The entrypoint module $entrypoint is not among the modules of the program")
+            }
+            abort("The module $entrypoint is meant to start the program, but it has no main function")
+        }
+        return entrypoint
+    }
+
+    fun link(
+        objectFiles: List<Path>,
+        modulesInInitializationOrder: List<CanonicalElementName.Package>,
+        entrypointModule: CanonicalElementName.Package,
+        options: TargetOptions,
+        executableFile: Path,
+    ) {
         executableFile.createParentDirectories()
         measurePhase("linking") {
             runBackend {
-                typeunsafeTarget.link(toolchainConfigForBackend, options, objectFiles, modulesInInitializationOrder, executableFile)
+                typeunsafeTarget.link(toolchainConfigForBackend, options, objectFiles, modulesInInitializationOrder, entrypointModule, executableFile)
             }
         }
     }

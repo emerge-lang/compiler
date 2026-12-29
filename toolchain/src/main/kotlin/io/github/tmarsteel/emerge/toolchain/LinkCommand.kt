@@ -18,6 +18,8 @@ class LinkCommand : TargetCommand(
         .multiple(required = true)
     private val outputDirectory by outputDirectoryOption().required()
     private val executableName by executableNameOption().required()
+    private val entrypointModule by option("--entrypoint-module", help = "The module whose main function starts the program. Without it, exactly one of the modules must have a main function")
+        .moduleName()
     private val targetOptionValues by targetOptionsOption()
 
     override fun runForTarget() {
@@ -32,6 +34,7 @@ class LinkCommand : TargetCommand(
         compiler.link(
             objectFiles,
             compiler.sortByInitializationOrder(modules),
+            compiler.determineEntrypoint(modules, entrypointModule),
             parseTargetOptions(targetOptionValues),
             outputDirectory.resolve(executableName),
         )
