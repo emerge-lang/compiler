@@ -104,8 +104,8 @@ class IntegrationTestModule(
     }
 }
 
-fun emptySoftwareContext(validate: Boolean = true, noStd: Boolean = false): SoftwareContext {
-    val swCtxt = SoftwareContext()
+fun emptySoftwareContext(validate: Boolean = true, noStd: Boolean = false, entrypointModule: CanonicalElementName.Package? = null): SoftwareContext {
+    val swCtxt = SoftwareContext(entrypointModule)
     defaultModulesParsed
         .filter {
             return@filter !(noStd && it.first.name == EmergeConstants.StdModule.NAME)

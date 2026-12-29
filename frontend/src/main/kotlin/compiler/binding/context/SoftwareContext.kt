@@ -19,6 +19,7 @@
 package compiler.binding.context
 
 import compiler.diagnostic.Diagnostic
+import compiler.diagnostic.MissingMainFunctionDiagnostic
 import compiler.diagnostic.UnknownTypeDiagnostic
 import compiler.moduleinterface.ModuleInterface
 import compiler.moduleinterface.InvalidModuleInterfaceException
@@ -41,7 +42,14 @@ import kotlin.reflect.KProperty
  * groups pre-defined modules like the core builtin types, dependencies and code that is specific
  * to the application/project currently being compiled.
  */
-class SoftwareContext {
+class SoftwareContext(
+    /**
+     * The module whose `main` function starts the program, if all of it is compiled at once. Then that module has to
+     * have one, which [doSemanticAnalysis] reports. Null if the modules are compiled separately: any of them can have a
+     * `main` function then, and which one counts is decided when linking.
+     */
+    val entrypointModule: CanonicalElementName.Package? = null,
+) {
     private val modules: MutableList<ModuleContext> = ArrayList()
 
     /**
@@ -153,7 +161,27 @@ class SoftwareContext {
         packagesToAnalyze.forEach { it.semanticAnalysisPhase2(diagnosis) }
         modulesToAnalyze.forEach { it.semanticAnalysisPhase3(diagnosis) }
         packagesToAnalyze.forEach { it.semanticAnalysisPhase3(diagnosis) }
+
+        entrypointModule?.let { validateEntrypoint(diagnosis) }
     }
+
+    /**
+     * Asks for the main function of [entrypointModule]. The modules can have several, and in code that is compiled
+     * separately, the one that counts is picked when linking; then this is not checked here.
+     */
+    private fun validateEntrypoint(diagnosis: Diagnosis) {
+        val entrypoint = entrypointModule ?: return
+        if (entrypointIsValidated) {
+            return
+        }
+        entrypointIsValidated = true
+
+        if (modules.firstOrNull { it.moduleName == entrypoint }?.hasMainFunction() != true) {
+            diagnosis.add(MissingMainFunctionDiagnostic(entrypoint))
+        }
+    }
+
+    private var entrypointIsValidated = false
 
     /**
      * @returns the IR representation of this software for the backend to process.

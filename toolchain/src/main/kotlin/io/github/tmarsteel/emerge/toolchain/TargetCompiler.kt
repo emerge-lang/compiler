@@ -120,7 +120,7 @@ class TargetCompiler(
         // should compiling fail, nothing must be compiled against the outdated one
         interfaceFiles?.interfaceFile?.deleteIfExists()
 
-        val swCtx = SoftwareContext()
+        val swCtx = SoftwareContext(unit.entrypointModule)
         val interfaces = if (dependencies.isEmpty()) emptyList() else {
             measurePhase("loading interfaces") { loadInterfaces(swCtx, dependencies, modulesToLoad) }
         }
