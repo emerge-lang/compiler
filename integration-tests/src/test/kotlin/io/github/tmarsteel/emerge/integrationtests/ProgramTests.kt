@@ -205,7 +205,7 @@ class ProgramTests : FreeSpec({
 
                 val withoutMainResult = build.link("no-main-in-entrypoint", "--entrypoint-module", withoutMain.name)
                 withoutMainResult.exitCode shouldBe 1
-                withoutMainResult.stderr shouldContain "The module ${withoutMain.name} has no main function"
+                withoutMainResult.stderr shouldContain "The module ${withoutMain.name} is meant to start the program, but it has no main function"
 
                 val unknownResult = build.link("unknown-entrypoint", "--entrypoint-module", "unknown")
                 unknownResult.exitCode shouldBe 1
