@@ -352,8 +352,8 @@ class ProgramTests : FreeSpec({
                 build.projectFile.writeText(build.projectFile.readText().replace("module: multimodule", "module: shapes"))
                 val result = build.compileProject("--profile", profile)
                 result.exitCode shouldBe 1
-                // the toolchain wraps long lines
-                result.stderr.replace(Regex("\\s+"), " ") shouldContain "The module shapes is meant to start the program, but it has no main function"
+                // as a whole: the diagnostic, on standard output. Module by module: link reports it, on standard error
+                (result.stdout + result.stderr).replace(Regex("\\s+"), " ") shouldContain "The module shapes is meant to start the program, but it has no main function"
             }
         }
 
