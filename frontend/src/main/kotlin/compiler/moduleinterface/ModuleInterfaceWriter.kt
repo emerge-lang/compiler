@@ -62,19 +62,26 @@ class ModuleInterfaceWriter private constructor(
         // these are complete only now
         val file = OutputBuffer()
         val modulesAndUses = modules.map { module ->
-            Pair(tables.string(module.moduleName.toString()), module.explicitlyDependsOnModules.map { it.toString() }.sorted().map(tables::string))
+            ModuleInInterface(
+                tables.string(module.moduleName.toString()),
+                module.explicitlyDependsOnModules.map { it.toString() }.sorted().map(tables::string),
+                module.hasMainFunction(),
+            )
         }
         file.u32(INTERFACE_MAGIC)
         file.text(compilerVersion)
         tables.writeStrings(file)
-        file.list(modulesAndUses) { (name, uses) ->
-            file.u32(name)
-            file.list(uses, file::u32)
+        file.list(modulesAndUses) { module ->
+            file.u32(module.name)
+            file.list(module.uses, file::u32)
+            file.u32(if (module.hasMain) 1 else 0)
         }
         tables.writeTypes(file)
         file.bytes(sourceFiles)
         return file.toByteArray()
     }
+
+    private class ModuleInInterface(val name: Int, val uses: List<Int>, val hasMain: Boolean)
 
     private fun SourceFile.hasAnythingVisibleOutside() = with(context) {
         (types + typeAliases + functions + variables).any { it.visibility.isVisibleOutside() }

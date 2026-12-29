@@ -388,6 +388,16 @@ class ModuleInterfaceTests : FreeSpec({
         String(written.interfaceFile, Charsets.UTF_8).contains("Internal") shouldBe false
     }
 
+    "the interface tells whether a module can start a program" {
+        fun hasMainFunction(code: String) = read(interfaceOf("program", code)).modules.single().hasMainFunction
+
+        hasMainFunction("fn main() {}") shouldBe true
+        hasMainFunction("import emerge.platform.World\nfn main(world: mut World) {}") shouldBe true
+        hasMainFunction("fn foo() {}") shouldBe false
+        // only a top-level function named main starts a program
+        hasMainFunction("class C {\n fn main(self) {}\n}") shouldBe false
+    }
+
     "files that cannot be used" - {
         "from another version of the compiler" {
             withInterfaceFiles(builtins.first) { interfaceFile, locationsFile ->

@@ -64,7 +64,8 @@ class ModuleInterface internal constructor(
      */
     val isLocationsFileUsed: Boolean get() = locations.isUsed
 
-    class Module(val name: CanonicalElementName.Package, val uses: Set<CanonicalElementName.Package>)
+    /** @param hasMainFunction whether the module has a `main` function, so it can start a program; see [EmergeBackend.link] */
+    class Module(val name: CanonicalElementName.Package, val uses: Set<CanonicalElementName.Package>, val hasMainFunction: Boolean = false)
 
     companion object {
         /**
@@ -126,7 +127,15 @@ private class ModuleInterfaceReader(
         }
 
         strings = list(data::text)
-        return list { ModuleInterface.Module(packageName(), list(::packageName).toSet()) }
+        return list {
+            val name = packageName()
+            val uses = list(::packageName).toSet()
+            when (val hasMain = u32()) {
+                0 -> ModuleInterface.Module(name, uses, hasMainFunction = false)
+                1 -> ModuleInterface.Module(name, uses, hasMainFunction = true)
+                else -> throw InvalidModuleInterfaceException("invalid value for whether a module has a main function: $hasMain")
+            }
+        }
     }
 
     fun read(): ModuleInterface {

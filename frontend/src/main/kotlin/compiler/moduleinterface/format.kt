@@ -24,7 +24,7 @@ The file with the interface:
     u32     magic
     text    version of the compiler
     list of the strings: text
-    list of the modules: string: name, list of strings: the modules it uses
+    list of the modules: string: name, list of strings: the modules it uses, u32: 1 if the module has a main function, 0 if not
     list of the types; a type mentions only types before it
     list of the source files: string: package, list each of the type aliases, base types, functions, global variables
 
