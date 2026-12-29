@@ -722,9 +722,15 @@ class EmergeLlvmContext(
         if (!global.needsCodeToInitialize) {
             val allocation = defineOrDeclareThreadLocal(global, name, globalType) {
                 val literal = literalConstant(global.initializer)
-                    ?: throw CodeGenerationException("The initializer of global variable $name is not a literal")
-                check(literal.type.getRawInContext(this).pointer == globalType.getRawInContext(this).pointer) {
-                    "The initializer of global variable $name is of type ${literal.type}, should be $globalType"
+                    ?: throw CodeGenerationException(
+                        "The frontend says that the global variable $name needs no code to be initialized, " +
+                            "but its initializer is not a literal: ${global.initializer}. This is a bug in the compiler."
+                    )
+                if (literal.type.getRawInContext(this).pointer != globalType.getRawInContext(this).pointer) {
+                    throw CodeGenerationException(
+                        "The initializer of the global variable $name is of type ${literal.type}, but the variable is of type $globalType. " +
+                            "This is a bug in the compiler."
+                    )
                 }
                 literal
             }
