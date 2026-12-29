@@ -99,7 +99,14 @@ private class LocatedSourceFile(
     }
     override val name = path.substringAfterLast('/').substringAfterLast('\\')
     override val asBackendIr = object : IrSourceFile {
-        override val path = Path.of(this@LocatedSourceFile.path)
+        // like content: the path was valid where it was written, which is not necessarily the case here
+        override val path by lazy {
+            try {
+                Path.of(this@LocatedSourceFile.path)
+            } catch (_: java.nio.file.InvalidPathException) {
+                Path.of(name)
+            }
+        }
     }
     override fun toString() = path
 }
