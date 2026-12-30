@@ -18,59 +18,54 @@ In the file `src/package/module1.em` these contents produce distinct results:
 ```
     package package.module1
     
-    fun XY() = 3 // FQN = package.module1.XY 
+    fn XY() -> S32 = 3 // FQN = package.module1.XY 
     
     // -> compiles
 ```
 ```
     package package.someOtherModule
     
-    // ERROR: module declration in file does not match file location
+    // ERROR: package declaration does not match the file location
 ```
 ```
-    fun XY() = 3
+    fn XY() -> S32 = 3
 
     package package.module1
     
-    // ERROR: module declaration must be the first statement in a file
+    // ERROR: package declaration must be the first declaration in the source file
 ```
 
 ## Basics
 
-    // single line comment
-    /* multi-line comment */
-    /// single-line doc comment
-    /**
-     * multiline doc comment
-     */
+    // single line comment; there are no other comment forms
 
-One statement per line. `;` only used to separate multiple statements on one line. Lines ending with a `;` (and possible trailing whitespace) are an error
+One statement per line; there is no statement separator.
 
 ## Type System
 
 * Statically typed
 * All types first-class citizens as in Kotlin and Scala, no native/non-native differentiation
-* Function-Types
 * `Any` as the common supertype, `Unit` instead of `void`, `Nothing` as the bottom-type
 
 ### Reasoning about mutability
 
-#### Type mutabilities (inpsired from D)
+#### Type mutabilities (inspired from D)
 
-* no modifier => readonly
-* mutable
-* immutable
-* for composite types can be specified granularly: `mutable Array<readonly Foo>`
+* no modifier => `read`
+* `mut` (mutable)
+* `const` (immutable)
+* for composite types can be specified granularly: `mut Array<read Foo>`
 
-Those are transitive as in D for what an object owns: a slot (a member variable or a type argument) owns its object unless it is declared `ref`, and an owned object is read with no more mutability than its holder and freezes along with it. `own` and mutability parameters (`^m`) are described in [docs/freezing.md](docs/freezing.md). See below for variable declaration and aissgnments to variables.
+Those are transitive as in D for what an object owns: a slot (a member variable or a type argument) owns its object unless it is declared `ref`, and an owned object is read with no more mutability than its holder and freezes along with it. `own` and mutability parameters (`^m`) are described in [docs/freezing.md](docs/freezing.md). See below for variable declaration and assignments to variables.
 
-Values of modified Types can be converterted to an other type according to this table. The letfomst column shows the source type, the headings show the target type.
+Values of modified types can be converted to an other type according to this table. The leftmost column shows the source type, the headings show the target type.
 
-| \-          |  T  | readonly T | immutable T |
-| ----------- | :-: | ---------- | ----------- |
-| T           |  Y  | Y          | N           |
-| readonly T  |  N  | Y          | N           |
-| immutable T |  N  | Y          | Y           |
+| \-          |  T  | read T | const T |
+| ----------- | :-: | ------ | ------ |
+| T           |  Y  | Y      | N      |
+| read T      |  N  | Y      | N      |
+| const T     |  N  | Y      | Y      |
+| own T       |  Y  | Y      | Y      |
 
 ##### Syntax
 
@@ -81,35 +76,30 @@ When declaring types elsewhere, these rules apply:
 
 Prefixing a type with a modifier modifies the type:
 
-    readonly Any
+    read Any
     
-In case of generics, a modifier applies to the parameterised type as 
-well as to all of the type paremeters:
+Each type argument carries its own mutability; an unmodified type argument is `read`,
+regardless of the modifier on the parameterised type:
 
-    readonly Array<Any>
+    mut Array<Any>
     // is equal to
-    readonly Array<readonly Any>
+    mut Array<read Any>
     
-If Type parameters need to have different type modifiers, those can 
-be specified. They act the same
+Type arguments can have their own modifiers specified:
 
-    readonly Array<mutable Any>
-    
-    readonly Array<mutable Set<Any>> // Any is mutable Any
-    
-    readonly Array<mutable Set<readonly Any>>
+    mut Array<mut Set<read Any>>
 
 #### Void-Safety (from Kotlin)
 
-Types are non-nullable by default. Postfix `?` denotes a nullable type. Postfix `!!` converts a nullable
-expression to a non-nullable one, throwing a `NullValueException` if the value is null.
+Types are non-nullable by default. Postfix `?` denotes a nullable type, postfix `!` explicitly denotes a non-nullable one. Postfix `!!` converts a nullable
+expression to a non-nullable one, panicking if the value is null.
 
 ### Type inference
 
 Type inference as in Kotlin (or as in D with auto).
 
-    var a = 5 // a is of type Int as inferred from the assigned value
-    a = "Foo" // Error: a is of type Int, cannot assign String (String is not a subtype of Int)
+    var a = 5 // a is of type S32 as inferred from the assigned value
+    set a = "Foo" // Error: a is of type S32, cannot assign String (String is not a subtype of S32)
 
 
 ### Variable Declaration
@@ -118,32 +108,33 @@ Stealing from the Vale language, non-writable variables are generally declared w
 Assignment, being the operation far less common, takes a keyword instead. The type of a variable will be
 inferred from its initializing expression, if the variable is immediately initialized at declaration.
 
-    a = 5 // is inferred to be Int
-	set a = 3 // Error: Cannot reassign val a
+    a = 5 // is inferred to be S32
+	set a = 3 // Error: a is not re-assignable
 
 	var b = "Foo"
     set b = "Hello" // OK
 
 Types can be explicitly specified with a `:` after the variable name
 
-    a: Int = 5
+    a: S32 = 5
     var b: String = "Foo"
 
-`var`s have `mutable` types by default, whereas constants have `immutable` types by default. This can be
+`var`s have `mut` types by default, whereas non-re-assignable local and global variables have `const`
+types by default. Member variables and parameters default to `read`. This can be
 changed by specifying the mutability with the type:
 
     a: SomeType // is equivalent to
-    a: immutalbe SomeType // but this is also valid:
-    a: mutable SomeType
+    a: const SomeType // but this is also valid:
+    a: mut SomeType
 
     var b: SomeType // is equivalent to
-    var b: mutable SomeType // but this is also valid:
-    var b: immutable SomeType
+    var b: mut SomeType // but this is also valid:
+    var b: const SomeType
 
 It is possible to use both explicit mutability and type inference on a variable declaration
 by declaring the type to be `_`
 
-    var a: immutable _ = SomeType() // re-assignable, but the value is immutable
+    var a: const _ = SomeType() // re-assignable, but the value is const
 
 This also applies to nullability:
     
@@ -152,13 +143,13 @@ This also applies to nullability:
 
 Full overview:
 
-| re-assignable? | immutable          | readonly          | mutable      | own          |
+| re-assignable? | const          | read          | mut      | own          |
 |----------------|--------------------|-------------------|--------------|--------------------|
-| no             | a: T               | a: readonly T     | a: mutable T | a: own T     |
-| yes            | var a: immutable T | var a: readonly T | var a: T     | var a: own T |
+| no             | a: T               | a: read T     | a: mut T | a: own T     |
+| yes            | var a: const T | var a: read T | var a: T     | var a: own T |
 
 Also, note that the re-assignability implies a mutability. The variable isn't forced to take that mutability, though,
-as some wiggle room is necessary. E.g. `x: readonly T` and `y = x` are valid, and `y` will be `readonly T`, too.
+as some wiggle room is necessary. E.g. `x: read T` and `y = x` are valid, and `y` will be `read T`, too.
 
 Nullability is not affected by re-assignability. The Variable will always have the nullability as declared, or completely
 inferred from the initializer.
@@ -167,13 +158,13 @@ inferred from the initializer.
 |---------------------|------------------------------|----------------|----------------------------|
 | _explicitly given_  | _irrelevant_                 | _irrelevant_   | _as declared_              |
 | _unspecified_       | _explicitly known_           | _irrelevant_   | _identical to initializer_ |
-| _unspecified_       | _no initializer / own_       | no             | `immutable T`              |
-| _unspecified_       | _own_                  | yes            | `mutable T`                |
+| _unspecified_       | _no initializer / own_       | no             | `const T`              |
+| _unspecified_       | _own_                  | yes            | `mut T`                |
 
 #### Initialization of global variables
 
-A variable declared at the top level of a file must have an initializer. Each thread has its own instance of
-every global variable.
+A variable declared at the top level of a file must have an initializer and cannot be re-assignable; its
+type must be `const` throughout. Each thread has its own instance of every global variable.
 
 The initializer of a global variable is evaluated once per thread, at the latest when the variable is first
 accessed. So an initializer can use any other global variable, regardless of the file or module it is
@@ -202,66 +193,44 @@ Immutability should be the default. This includes non-reassignable variables. If
 your variables often, why add a keyword to all declarations? Assignment (and mutability in extension)
 is the edge case, so it gets the extra effort.
 
-Notice how this makes the two most common cases, immutable + not-reassignable and mutable + reassignable,
+Notice how this makes the two most common cases, const + not-re-assignable and mut + re-assignable,
 concise.
 
 Lastly, this syntax removes a lot of tricky-to-deal-with left-recursion from the grammar.
 
 
-### Functions can be Values; Function Type Syntax
+## Functions
 
-Functions can be Values, such as Ints and Strings. Function Types are denoted as in Kotlin
+Functions are declared with the `fn` keyword. As in Kotlin, the `=` character can be used to declare
+a function whose body is a single expression; its return type is then inferred:
 
-    (Type, Type) -> ReturnType
+    fn someFunction(paramName: ParamType) -> ReturnType = expression
 
-Function literals are denoted likewise:
+A function can also have a full `{ }` body. A function without a declared return type returns `read Unit`.
 
-    (paramName: Type, paramName: Type) -> ReturnType {
-        // code...
-    }
+Function types and function literals (lambdas, closures) are not implemented yet.
 
-As in Kotlin, the `=` character can be used to denote single line functions. It cannot be used for `Unit` functions
+### Overloading functions
 
-    (paramName: Type) -> ReturnType = expression
+Emerge supports overloaded functions and methods, in the sense as used in Kotlin and Java:
 
-    (paramName: Type) -> Unit = expression // Error
-    (paramName: Type) -> Unit { expression } // OK
+    fn someFunction(paramName: ParamType) -> ReturnType = expression
 
-For those single-line function literals, the return type can be omitted and inferred from the expression:
+    fn someFunction(paramNameOverloaded: ParamTypeOverloaded) -> ReturnType = expression
 
-    (paramName: Type) = expression
+### Parameter modifiers
 
-If function literals are used in a context where their type is already constrainted, the types of the parameters can be omitted:
+Parameters are declared like variables: they can be re-assignable when declared `var`, and the
+mutability is declared on the type, where it defaults to `read`:
 
-    somFunc: (Type) -> ReturnType = (foo) = bar 
+    fn someFun(valParam: Type) { }
 
-Note that curly braces alone do not denote a function literal.
+    fn someFun(valParam: const Type) { }
 
-    a: () -> Unit = { doSth() } // This would expect doSth() to return a () -> Unit and assign it to a; see nested scopes below
-    a: () -> Unit = () { doSth() } // OK
-
-#### Overloading functions
-
-If functions were *only* values, overloads would be impossible. But because overloads are an important feature,
-Emerge supports functions and methods in the sense as used in Kotlin and Java:
-
-    fun someFunction(paramName: ParamType) -> ReturnType = expression
-
-    fun someFunction(paramNameOverloaded: ParamTypeOverloaded) -> ReturnType = expression
-
-#### Parameter modifiers
-
-All parameters to a function are `val`; that cannot be changed. The `readonly` and `immutable` modifiers can be 
-added where needed. They behave just like on variables:
-
-    fun someFun(valParam: Type) { }
-
-    fun someFun(readonly valParam: Type) {} // this is actually treated as 
-    fun someFun(valParam: readonly Type) {}
-	
-On Lambdas / typeless function literals this comes in handy:
-
-    val a: (Int) -> Int = (readonly a) -> a + 3
+In addition, parameters declare their ownership: `borrow` means the function only uses the reference
+for the duration of the call (the default for the `self` receiver), `capture` means the function keeps
+a reference (the default for all other parameters). This determines whether the reference is counted;
+see [refcounting optimizations.md](refcounting optimizations.md).
 
 ## More Syntax
 
@@ -272,7 +241,7 @@ The general syntax is a mix of Kotlin and D, with some syntax-sugar from groovy.
     a = try {
 		doSomethingRiskyAndReturnAValue()
     }
-    catch(error: Throwable) {
+    catch e {
         // handle; return a value from here or quit the scope
     }
 
@@ -299,7 +268,7 @@ Nullable fields of data structures can safely be traversed with the `?.` operato
 
 If any of the fields postfixed with `?.` are null, the entire expression becomes nullable.
 
-Likewise, elements can be postfixed with `!!`; the expression stays non-nullable but may throw:
+Likewise, elements can be postfixed with `!!`; the expression stays non-nullable but panics if the value is null:
 
     someObj: SomeType = ...
     a: String = someObj.someValue!!.someString
@@ -307,68 +276,8 @@ Likewise, elements can be postfixed with `!!`; the expression stays non-nullable
 ### Elvis Operator
 
     a = nullableExpression ?: nonNullableExpression
-    b = nullableExpression ?: throw Exception()
+    b = nullableExpression ?: throw NumberFormatException()
 
-### Nested scopes via lambdas
-
-Anywhere, a nested scope can be opened:
-
-    a = 5
-    b = 5
-    { 
-        c = 5
-    }
-
-As per Kotlin syntax, this would be a lambda. But in our language, it is not yet a fully qualified function literal, so ite becomes a nested scope. The nested scope does not have access to the outer scope. It may return 
-a value to the outer scope:
-
-    a = {
-      // do some computation
-      return value
-    }
-
-To access the outer scope, the variables need to be explicitly listed:
-
-    a = 5
-    b = 3
-    c = "Foobar"
-
-    (a, c) {
-       // do sth.
-    }
-
-This is so that the syntax supports the maturing of a piece of code from being somewhere inlined in a function to possibly becoming a public API, as Jonathan Blow points out in one of his videos regarding his language Jai.
-
-	fun outerScope() {
-		// some code
-	}
-
-
-	fun outerScope() {
-    	c = {
-    	    // some code
-	    }
-	}
-
-	fun outerScope() {
-	    c = (a, b) {
-    	    // some code
-	    }
-	}
-
-
-    fun outerScope() {
-    	fun nestedFun(a: Int, b: Int) -> Int {
-			// some code
-    	}
-
-		c = nestedFun(a, b)
-	}
-
-	fun toplevelFun(a: Int, b: Int) -> Int {
-		// some code
-    }
-    
 ### Operator Precedence
 
 This section defines operator precedence. All operators on one line have an equal precedence
@@ -383,8 +292,8 @@ The operators are listed with descending precedence.
 &
 xor
 |
-..<
-== > < >= <= === !==
+..< ..=
+== != > < >= <= in
 not
 and
 or
@@ -431,110 +340,61 @@ through `take(world)`. See [docs/tokens.md](docs/tokens.md) for the rules.
 
 ## Data structures
 
-Emerge has classes, interfaces and structs. The syntax is more traditional like in D or Java (and less like in Kotlin). The constructor notation of TypeScript is used:
+Emerge has classes, interfaces and atoms. The syntax is more traditional like in D or Java (and less like
+in Kotlin). A class implements interfaces; there is no class-to-class inheritance (see below). A class has
+at most one constructor, which takes no parameter list and has no `super`; it is plain code that runs on
+the freshly allocated object:
 
-    class MyClass : BaseClass, ImplementedInterface {
-    	constructor(arg1: Type) {
-            super(arg1)
+    class MyClass : ImplementedInterface & AnotherInterface {
+        constructor {
+            mixin SomeMixin()
         }
     }
 
-Like in D, the call to `super` need not be the first statement in the constructor. Code before the `super` invocation is treated as if there was no class context.
+The arguments of a class instantiation are generated from the member variables declared with `= init`:
 
-    class MyClass : BaseClass, ImplementedInterface {
-        readonly functionTypeFieldWithoutOverloads = (param1: Type) -> ReturnType = expression
-
-        fun overloadableFunction(param1: Type) -> ReturnType = expression
-        fun overloadableFunction(param1: AnotherType) -> ReturnType = expression
-
-        readonly fun constMethod(param1: Type) -> ReturnType 
+    class Box {
+        content: String = init
     }
 
-Since type/function modifiers are transitive, only `constMethod` can be invoked on readonly or immutable references to instances of the class:
+    box = Box("hello")
 
-    mutRef = MyClass()
-    readonly roRef = mutRef
+A class without an explicit constructor gets a `nothrow` default constructor, which means the initializers
+of its member variables must not throw.
 
-    mutRef.constMethod(param) // OK
-    mutRef.overloadableFunction(param) // OK
+A member function declares the mutability of its receiver on its `self` parameter (`fn f(self: mut _)`,
+`self: read _` or `self: const _`); it can only be invoked on references that are at least that mutable.
+A member function without a `self` parameter is static.
 
-    roRef.constMethod(param) // OK
-    roRef.overloadableFunction(param) // Error: Cannot invoke mutable function MyClass#overloadableFunction on readonly reference roRef
-
-	mutRef.functionTypeFieldWithoutOverloads(param) // OK
-	
-	a = roRef.functionTypeFieldWithoutOverloads // OK, NO INVOCATION!!
-
-    a() // Error: Cannot invoke mutable function which references readonly state
-	roRef.functionTypeFieldWithoutOverloads() // Error: Cannot invoke mutable function which references readonly state
-
-The function literal in the function type field can be declared `readonly`. It now only has `readonly` access to the class scope and thus can be invoked on a `readonly` reference:
-
-    class MyClass {
-        fnTypeField = readonly(param1: Type) -> ReturnType = expression
-    }
-
-    readonly obj = MyClass()
-    obj.fnTypeField(param) // OK
-
-Note that the `readonly` modifier of the class field does not affect the function value. This modifier would only mean that the field cannot be changed:
-
-    class MyClass {
-        readonly fnTypeField = () -> Unit { doSth() } 
-    }
-
-    obj = MyClass()
-    
-    fnVar: () -> Unit = obj.fnTypeField // OK
-    fnVar() // OK
-    
-	obj.fnTypeField = () { doSthElse() } // Error: Cannot assign value to readonly variable obj.fnTypeField
+An atom is a type of which the compiler creates exactly one instance; `Unit` is an atom, and unions of
+atoms under a `typealias` serve as enums. Atoms have no state and, like string literals, are not reference
+counted.
 
 ### Visibility  Modifiers
 
-Emerge distinguishes between visibility within the same source set/libary
+Emerge distinguishes between visibility within the same codebase
 and outside code. Elements can be visible throughout an entire codebase but not
 to code that lives in other code bases. The goal of this is to enable more 
-optimization: this distinction reduces the number of symbols exposed to other
+optimization: this distinction reduces the number of symbols exposed to other 
 code (e.g. in a dll/so). That means less ABI contracts have to be upheld. The code
-that need not comply to an ABI contract can be further optimized, violating the
+that need not comply to an ABI contract can be further optimized, violating the 
 ABI contract. An example case: There is an interface in the application that
 is visible to all other code in the application but not to outside code. When
 there is only one implementation for this interface in the codebase, the compiler
-can treat the code as if the interface does not exist and the implementation was
+can treat the code as if the interface does not exist and the implementation was 
 declared as final (no subclasses allowed).
 
-|Modifier   | Visibility                       | | | | 
-|-----------|-----------|------------|--------|------|
-|           |same module|same package|codebase|global|
-|`private`  |     Y     |     N      |   N    |   N  |
-|`protected`|     Y     |     Y      |   N    |   N  |
-|`internal` |     Y     |     Y      |   Y    |   N  |
-|`export`   |     Y     |     Y      |   Y    |   Y  |
+|Modifier      | Visibility                              |
+|--------------|-----------------------------------------|
+|`(omitted)`   | the same module                         |
+|`private`     | the same source file                    |
+|`module`      | the same module                         |
+|`package`     | the same package                        |
+|`package(p)`  | the package `p` and its subpackages     |
+|`export`      | everywhere, also from other codebases  |
 
-If a modifier is omitted, the visibility defaults to `internal`.
+If a modifier is omitted, the visibility defaults to `module`.
 
-The modifier `protected` can be further qualified (see the `package` modifier in D) by
-putting a package name in parenthesis after tha modifier. That denotes the visibility boundary. For example:
-
-Assume the following package and module structure:
-
-    com.myapp
-        main
-        foo/
-            moduleA
-        bar/
-            moduleB
-      
-The following table shows the semantics of the qualified visibility modifier as
-if used within `moduleA`:
-
-|Modifier                  | Visibility                                           |
-|--------------------------|------------------------------------------------------|
-|`protected`               | All code inside com/myapp/foo                        |
-|`protected(com.myapp.foo)`| All code inside com/myapp/foo                        |
-|`protected(com.myapp)`    | All code inside com/myapp, including the bar package |
-                  
 ---
 
 Although applicable, `public` was deliberately not used. This avoids conflicts between
@@ -543,106 +403,46 @@ something else than in D. This wording does not collide with any of the language
 one draws inspiration from.
 
 
-### Interfaces + abstract Classes
+### Interfaces
 
-They work just the same way they do in any OOP language. Default implementations on interfaces are supported.
-
-As in Kotlin, interfaces and abstract classes can defined abstract fields:
+Interfaces declare member functions and member variables without implementing them; a class that
+implements an interface must implement all its member functions. There are no default implementations
+on interfaces and no abstract classes.
 
     interface IntfA {
-        abstract foo: Int
+        fn foo(self) -> S32
     }
 
-    abstract class AbstrCls {
-        abstract foo: String
-    }
+An interface can also be implemented piecemeal by mixing in a class that provides some of the
+member functions; see [docs/inheritance.md](docs/inheritance.md).
 
-### Structs
-
-Data classes from Kotlin are not supported. However, structs from D are supported. While they might not offer any benefit in a JVM backend, they might very well do so on a LLVM backend.
-
-    struct Foo {
-        member: Int
-    }
-
-Struct constructors work as in D. Because Emerge does not know the `new` keyword, there is no syntactical difference in instatiating a class or a struct. However, as in D, the memory layout of a struct must be known at
-compile time.
-
-    struct Foo {
-        member: Int
-
-        constructor(member: Int) {} // Error: Structs cannot have constructors
-    }
-
-To resolve this, the same principle as in D applies, put to life with kotlin syntax:
-
-    struct Foo {
-        member: Int
-        
-        private constructor; // notice the missing () and {}
-
-        static operator fun invoke(member: String) = Foo(Int.parseInt(member)) // OK
-    }
-
-    a = Foo(4) // Error: Constructor of Foo is private
-    a = Foo("4") // OK, calls Foo.invoke("4")
-    
 
 ### Inheritance
 
-Structs have no inheritance.
+Classes cannot inherit from other classes. A class declares its supertype after the `:`, as a single
+type: an interface, or an intersection (`&`) of interfaces. Interfaces can inherit from
+many other interfaces.
 
-A class can only inherit one other class. A class can implement as many Interfaces as desired. Conflicts are resolved as in Kotlin:
+    class MyClass : Printable & Equatable<MyClass> {}
 
-    interface IntfA {
-        fun someMethod() -> Unit {
-        }
-    }
+Diamond problems have to be resolved by the programmer, with mixins and `override`
+(see [docs/inheritance.md](docs/inheritance.md)).
 
-    interface IntfB {
-        fun someMethod() -> Unit {
-        }
-    }
-
-
-    class MyClass : IntfA, IntfB {}
-    // Error: Conflictin inherited method implementations IntfA#someMethod and IntfB#someMethod
-
-    
-    class MyClass : IntfA, IntfB {
-        override fun someMethod() -> Unit {
-            IntfA.this.someMethod()
-        }
-    }
-	// OK
-
-As in Kotlin, overriden methods must be marked with the `override` modifier.
+As in Kotlin, overridden methods must be marked with the `override` modifier.
 
 
 ### Delegation / Decorators
 
-The `alias this` syntax from D is deliberately not used. Instead, a syntax closer to trait imports in PHP is used.
-
-Within a wrapper/decorator class:
-
-    // expose ALL methods and fields from member variable nested:
-    expose * of nested
-
-    // expose only the foo method of member variable nested:
-    expose { foo } of nested
-
-    // expose the foo method with a different name
-    expose { foo as foo2, sthElse } of nested
-
-The declared field must not be nullable:
+The `alias this` syntax from D is deliberately not used. Instead, a member variable can be declared
+`decorates`: all member functions of the decorated member's type can then be invoked on the decorator,
+and the decorator has the mutability of what it decorates
+(see [docs/freezing.md](docs/freezing.md)).
 
     class Wrapper {
-        private nestedA: Type
-        private nestedB: Type?
- 
-        expose * of nestedA // OK
-        expose * of nestedB // Error: Cannot expose members of nullable field
+        decorates nested: PrintStream = init
     }
+
+The decorated member must have a `read` type and be initialized by the constructor (declared `= init`).
 
 ### Operator overloading
 
@@ -672,10 +472,13 @@ overloads the operator. Dispatch is the same as if the function was invoked dire
 |`a == b`      |`equals`          |`a.equals(b)`                    |
 |`a != b`      |`equals`          |`not a.equals(b)`                |
 |`a < b`       |`compareTo`       |`a.compareTo(b) < 0`, same for `<=`, `>`, `>=`|
+|`a in b`      |`contains`        |`b.contains(a)`                   |
 |`a ..< b`     |`rangeToExclusive`|`a.rangeToExclusive(b)`          |
+|`a ..= b`     |`rangeToInclusive`|`a.rangeToInclusive(b)`          |
 |`-a`          |`unaryMinus`      |`a.unaryMinus()`                 |
 |`not a`       |`bitwiseNot`      |`a.bitwiseNot()`                 |
 |`a[i]`        |`getAtIndex`      |`a.getAtIndex(i)`                |
+|`a[i..<j]`    |`slice`           |`a.slice(i..<j)`                 |
 |`set a[i] = b`|`setAtIndex`      |`a.setAtIndex(i, b)`             |
 
 Modifying assignments use the same functions, or ones that change the target in place:

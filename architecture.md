@@ -2,84 +2,91 @@
 
 This document outlines the compilers architecture and its core algorithms.
 
-## Tokenizer
+The overall pipeline:
 
-Source files are split into tokens by a Tokenizer. It discards whitespace except
-for newlines.
+    source file ──lex()──> Array<Token> ──SourceFileRule.match()──> ASTSourceFile
+        ──ASTSourceFile.bindTo(ModuleContext)──> bound entities ("SourceFile")
+        ──SoftwareContext.doSemanticAnalysis()──> phase 1 → phase 2 → phase 3
+        ──SoftwareContext.toBackendIr()──> IR (see backend-api)
+        ──backend.emit(...)──> output code
 
-## Parser (aka lexical analysis)
+## Lexer
+
+Source files are split into tokens by the `lex` function in the `compiler.lexer`
+package. It discards whitespace except for newlines: every newline becomes an
+operator token, and a trailing newline plus an end-of-input token are appended to
+every file. `//` comments are discarded as well. Lexing errors are reported into a
+`Diagnosis` and lexing continues after them.
+
+## Parser
 
 Those tokens are then parsed into an abstract syntax tree (AST). This step
-is performed by the code in the `parser` module:
+is performed by the code in the `compiler.parser` package:
 
-The file `grammar.kt` defines the grammar of the language with kotlin builders,
-e.g.:
+The files in the `compiler.parser.grammar` package define the grammar of the
+language with kotlin builders, e.g.:
 
 ```kotlin
-val ModuleDeclaration = rule {
-    keyword(MODULE)
+val PackageDeclaration = sequence("package declaration") {
+    keyword(Keyword.PACKAGE)
 
-    __matched()
+    ref(ModuleOrPackageName)
 
-    identifier()
-
-    __optimistic()
-
-    atLeast(0) {
-        operator(DOT)
-        identifier()
-    }
-    operator(NEWLINE)
+    operator(Operator.NEWLINE)
 }
 ```
 
-These builders put together a complex tree of `Rule`s that can be matched against
-a `TransactionalSequence` of tokens. Once it is assured that a given sequence of
-tokens matches a particular structure the matched tokens are "post-processed":
-
-The sequence of matched tokens is passed on to a function that uses simple
-divide-and-conquer to turn the tokens into instances of the AST classes.
-See this example for a module declaration (as above):
+These builders put together a tree of `Rule`s that can be matched against an
+`Array<Token>` starting at an index, yielding all possible matches. Once a match
+is picked, the matched tokens are "post-processed": each rule can have an
+`astTransformation` attached, which receives the matched tokens in a
+`TransactionalSequence` and turns them into instances of the AST classes:
 
 ```kotlin
-private fun toAST_moduleDeclaration(tokens: TransactionalSequence<Any, Position>): ModuleDeclaration {
-    val keyword = tokens.next()!! as KeywordToken
-
-    val identifiers = ArrayList<String>()
-
-    while (tokens.hasNext()) {
-        // collect the identifier
-        identifiers.add((tokens.next()!! as IdentifierToken).value)
-
-        // skip the dot, if there
-        tokens.next()
+private val ModuleOrPackageName = ...
+    .astTransformation { tokens ->
+        val identifiers = ArrayList<String>()
+        while (tokens.hasNext()) {
+            identifiers.add((tokens.next()!! as IdentifierToken).value)
+            tokens.next() // skip the dot, if there
+        }
+        AstPackageName(identifiers.toTypedArray())
     }
-
-    return ModuleDeclaration(keyword.sourceLocation, identifiers.toTypedArray())
-}
 ```
 
-By the time the AST is fully constructed there is an AST entity per module and
-top-level element:
+By the time the AST is fully constructed, there is one `ASTSourceFile` per source
+file, holding:
 
-* There is one `ASTModule` for all modules parsed
-* Every `ASTModule` holds references to the AST entities of its declarations:
-  * Top-Level Variables
-  * Top-Level Functions
-  * Data structures and their interfaces:
-    * Classes with member variables and functions
-    * Structs
+* its `ASTPackageDeclaration` (exactly one, and it must be the first declaration
+  in the file; the package must match the file's location in the directory tree)
+* `AstImportDeclaration`s
+* top-level `VariableDeclaration`s
+* top-level `FunctionDeclaration`s
+* base types: classes, interfaces and atoms (optionally qualified `token` or
+  `unique`), with member variables, member functions, constructors and destructors
+* `AstTypeAlias`es
+
+Modules are not declared in source code; they come from the project configuration
+and group packages. A module can only see the packages of the modules it explicitly
+depends on, except that the `emerge.core`, `emerge.std` and `emerge.platform`
+modules are always accessible.
 
 ## Putting the AST into context
 
 Once the AST is constructed it has to be put into context. Every bit of AST needs
 to know in what context it was declared. This context will be the one all semantic
-analysis will be based upon.  
-There will be more info on contexts later. For now it suffices to know that
-`CTContext` means compile-time context.
+analysis is based upon.
+`CTContext` means compile-time context: it knows all available symbols, through
+imports and explicit definition. Contexts in which the order of symbol declaration
+is irrelevant are mutable (`MutableCTContext`); all others, in particular the
+per-function contexts, are immutable. The context hierarchy is:
 
-All AST entities are converted to "Bound" entities (e.g. `ast.Variable` becomes
-`binding.BoundVariable`). The differences are:
+    SoftwareContext → ModuleContext → PackageContext → SourceFileRootContext → ExecutionScopedCTContext
+
+All AST entities are bound via their `bindTo(context)` methods (e.g.
+`ASTSourceFile.bindTo(context: ModuleContext)`), creating the corresponding
+"Bound" entities in the `compiler.binding` package (e.g. `VariableDeclaration`
+becomes `BoundVariable`). The differences are:
 
 * the bound entity holds a reference to its `CTContext`
 * the bound entity has accessors that can provide higher-level, type-checked
@@ -89,69 +96,84 @@ All AST entities are converted to "Bound" entities (e.g. `ast.Variable` becomes
 ## Semantic Analysis
 
 The semantic analysis is split into multiple phases. All those phases are performed
-by the bound AST entities. As much as i hate it: this means that there is a set
-of methods on the bound AST Entities that have to be invoked in a particular
-order (one per phase).
+by the bound AST entities: the `SemanticallyAnalyzable` interface declares one
+method per phase, and `SoftwareContext.doSemanticAnalysis` invokes them in order on
+all entities. As much as i hate it: this means that there is a set of methods on
+the bound AST entities that have to be invoked in a particular order. Each entity
+tracks its phase state in a `SeanHelper` (Sean is short for SEmantic ANalysis),
+which enforces that order and memoizes what is done.
 
 ### Phase 1: Explicit type references
 
-In this phase, all explicit type references on top-level declarations (variables,
+In this phase, all explicit type references on declarations (variables,
 functions, class members) are linked to the corresponding bound AST entity.
 
 Every single mention of a type in the source code is wrapped into its own
-instance of `TypeReference`. For every time a type is mentioned in the propgram,
-there is a corresponding instance of that class.  
-This phase determines the bound AST entities the loose type references point to.
-This resolves imports and type aliases to a fully qualified name. The
-`TypeReferences` are replaced by `BaseTypeReferences`.  
-A `BaseTypeReference` not only holds the name of the type but also a reference to
-the bound AST entity of the type (e.g. a class or a struct).
-
-There is only one kind of type inference in this phase: types inferred from
-literals.  So e.g. `val x = 3` will be inferred to be of type
-`Int`. However, `val x = 3 + 5` will not be inferred: it involves the declaration of
-`Int.opAdd` which might not be available yet.
+instance of `TypeReference`. For every time a type is mentioned in the program,
+there is a corresponding instance of that class.
+This phase resolves those references through `CTContext.resolveType`, which
+resolves imports, type parameters and type aliases to the bound entity of the
+type. The result is a `BoundTypeReference`; the common case,
+`RootResolvedTypeReference`, holds the fully qualified name of the type as well
+as a reference to the bound base type entity (e.g. a class or interface) and the
+resolved type arguments.
 
 ### Phase 2: Type inference
 
-In this phase, all implicit types are resolved. Heavy recursion is used to resolve
-chains:
+In this phase, all implicit types are resolved. This includes the types of
+literals, which are determined here: `a = 3` gives `a` the type `S32`, unless an
+expected type (e.g. from a declared parameter type) says otherwise.
 
-    fun x() = 3
-    fun y() = x() + 2
-    fun z() = y() - 1
-    
-Here, the return type of `x()` will be known from the previous phase. When `z()`
-is to determine its type it will ask the `BinaryExpression` for its return type.
-That expression will then ask the `InvocationExpression` for its type.
+Heavy recursion is used to resolve chains:
 
-`y()` goes through the same precedure and will finally deduce
-its return type from the definition of `Int.opAdd`.
+    fn x() = 3
+    fn y() = x() + 2
+    fn z() = y() - 1
 
-The type goes back up the recursion and the `BinaryExpression` in `z()` will
-deduce its return type from `Int.opSubtract`.
+Here, the return type of `x()` is known from its body. When `z()` is to determine
+its type it will ask the `BoundBinaryExpression` for its return type.
+That expression will then ask the `BoundInvocationExpression` for its type.
+
+`y()` goes through the same procedure and will finally deduce
+its return type from the definition of `S32.plus`.
+
+The type goes back up the recursion and the `BoundBinaryExpression` in `z()` will
+deduce its return type from `S32.minus`.
+
+A function with a full `{ }` body and no declared return type returns `read Unit`.
 
 #### Type inference recursion
 
 A cyclic type inference is a compile-time error:
 
-    fun x() = y()
-    fun y() = x()
+    fn x() = y()
+    fn y() = x()
 
-Every bound AST entity has private member variables in which it keeps what
-phase it currently is in and whether the method that corresponds to that phase
-is currently executing. This allows the detection of recursive type inferences.
-If one of these situations is encountered all types in the cyclic chain will
-be `null` and no further semantic analysis is performed on their basis.
+Recursion is detected by `handleCyclicInvocation`, which tracks the stack frames
+currently doing semantic analysis. If one of these situations is encountered, a
+type deduction error is reported ("... the type inference is cyclic here. Specify
+the type of one element explicitly.") and all types in the cyclic chain remain
+`null`; no further semantic analysis is performed on their basis.
 
 ### Phase 3: Code
 
 The semantic analysis of code requires knowledge about the elements in the
 stackframe and about accessible global/top-level declarations.
 
-Sufficient knowledge about all top-level declarations has been collected in the
-previous phases; that means: the code inside functions can now be analysed.
+Function bodies are bound along with their functions and go through all phases
+like any other code. Everything that relies on full type information being
+present runs in this phase: visibility checking, whether all paths of a function
+return or throw, validation of the `main` signature, and checking that global
+variables are `const`. (`when` exhaustiveness and the requirement that globals
+be initialized are checked in phase 2 and phase 1, respectively.)
 
-.... do i need to go into any details on types?
+## Backend IR
 
-.... TODO: immutable contexts and reference counting
+After semantic analysis, every bound entity can emit its `toBackendIr()`
+counterpart: plain data describing the program, defined in the `backend-api`
+module (`IrSoftwareContext`, `IrModule`, `IrFunction`, ...). Expressions in that
+IR are in SSA form; in particular, all reference counting information is
+explicitly present as `IrCreateStrongReferenceStatement` /
+`IrDropStrongReferenceStatement` nodes (see [refcounting optimizations.md](refcounting optimizations.md)).
+A backend selected by `--target` (e.g. the LLVM backend) turns that IR into
+executable code.
