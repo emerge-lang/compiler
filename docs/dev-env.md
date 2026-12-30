@@ -58,3 +58,15 @@ mvn clean package
 # compile, package and run all tests
 mvn clean verify
 ```
+
+This is a maven reactor project with dependencies between the submodules. So, to build e.g. frontend, maven must
+also have a built version of the [common module](../common). It will not do that by itself; to build the frontend
+with common from the one checkout you have, invoke maven in the toplevel directory with `-pl frontend` so it builds the
+frontend and with `-am` so it also builds dependencies from the reactor.
+
+### Known issues
+
+#### Integration tests under WSL
+
+When you run the integration tests in WSL from a directory that is mapped from your windows filesystem (e.g. `/mnt/c/Users/johndoe/emerge-compiler`),
+the `files` integration test will fail because the filesystem driver in WSL that maps Windows doesn't support the `renameat` syscall.
