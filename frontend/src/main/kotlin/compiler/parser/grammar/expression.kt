@@ -333,7 +333,7 @@ val WhenBranch = sequence("when branch") {
     }
     operator(Operator.RETURNS)
     ref(BracedCodeOrSingleStatement)
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         var next = tokens.next()
@@ -368,7 +368,7 @@ val WhenElseBranch = sequence("else branch") {
     keyword(ELSE)
     operator(Operator.RETURNS)
     ref(BracedCodeOrSingleStatement)
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val elseKeyword = tokens.next() as KeywordToken

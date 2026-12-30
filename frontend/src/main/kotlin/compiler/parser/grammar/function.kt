@@ -25,6 +25,7 @@ import compiler.ast.type.TypeParameter
 import compiler.ast.type.TypeReference
 import compiler.binding.AccessorKind
 import compiler.lexer.*
+import compiler.parser.isSemanticNewline
 import compiler.parser.grammar.dsl.astTransformation
 import compiler.parser.grammar.dsl.eitherOf
 import compiler.parser.grammar.dsl.sequence
@@ -225,9 +226,9 @@ val StandaloneFunctionDeclaration = sequence("function declaration") {
         sequence {
             operator(Operator.ASSIGNMENT)
             ref(Expression)
-            operator(Operator.NEWLINE)
+            ref(SemanticNewline)
         }
-        operator(Operator.NEWLINE)
+        ref(SemanticNewline)
     }
 }
     .astTransformation { tokens ->
@@ -272,8 +273,8 @@ val StandaloneFunctionDeclaration = sequence("function declaration") {
             )
         }
 
-        if (next == OperatorToken(Operator.NEWLINE) || next == null) {
-            // function without body with trailing newline or immediately followed by EOF
+        if (next is OperatorToken && isSemanticNewline(next) || next == null) {
+            // function without body with trailing semantic newline or immediately followed by EOF
             return@astTransformation FunctionDeclaration(
                 annotations,
                 declarationKeyword,

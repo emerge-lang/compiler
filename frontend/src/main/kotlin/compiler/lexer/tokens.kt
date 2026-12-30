@@ -102,7 +102,7 @@ enum class Operator(val text: String, private val _humanReadableName: String? = 
     SAFEDOT               ("?."),
     TIMES                 ("*"),
     COMMA                 (",", "comma"),
-    SEMICOLON             (";"),
+    SEMICOLON             (";", "semicolon"),
     COLON                 (":", "colon"),
     NEWLINE               ("\n", "newline"),
     RETURNS               ("->"),
