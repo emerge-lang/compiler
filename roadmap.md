@@ -37,6 +37,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    * add fix suggestions to diagnostics; this should also make them much more comprehensible
 7. user tooling
    * language server and VSCode plugin
+     * add proper doc comments to the language, so the language server can hand them out
    * think about an assistant, e.g. taking care of these tasks
      * manage installed toolchain versions, at least on linux
      * automate grunt work like
