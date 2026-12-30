@@ -887,7 +887,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export intrinsic fn asF64(self) -> F64
     export intrinsic nothrow fn toF64Lossy(self) -> F64
 
-    export fn toString(self) > String = self.toS64().toString()
+    export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
