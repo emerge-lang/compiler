@@ -32,17 +32,33 @@ class UnresolvableFunctionOverloadDiagnostic(
     val functionDeclaredAtAll: Boolean,
     val inapplicableCandidates: List<InvocationCandidateNotApplicableDiagnostic>,
     val hasUnresolvableImportForFunctionName: Boolean,
+    /** see [isHidden] */
+    determineIsHidden: () -> Boolean = { false },
 ) : Diagnostic(
     if (hasUnresolvableImportForFunctionName) Severity.CONSECUTIVE else Severity.ERROR,
-    if (functionDeclaredAtAll) {
-        "Function ${functionNameReference.value} is not declared for types ${parameterTypes.typeTupleToString()}"
-    } else if (receiverType == null) {
-        "Cannot resolve function or type ${functionNameReference.value}"
-    } else {
-        "Cannot resolve function ${functionNameReference.value} on receiver of type $receiverType"
-    },
+    "Cannot resolve function ${functionNameReference.value}",
     functionNameReference.span,
 ) {
+    /**
+     * Whether the type of the receiver has such a function, but it is not exported from a module that is compiled already.
+     *
+     * Finding that out reads a file, and that is recorded as an input of the compilation. But many of these diagnostics are
+     * created and discarded while trying out what an expression means. So this has to wait until it's really needed.
+     */
+    val isHidden: Boolean by lazy(determineIsHidden)
+
+    override val message: String by lazy {
+        if (functionDeclaredAtAll) {
+            "Function ${functionNameReference.value} is not declared for types ${parameterTypes.typeTupleToString()}"
+        } else if (receiverType == null) {
+            "Cannot resolve function or type ${functionNameReference.value}"
+        } else if (isHidden) {
+            "Function ${functionNameReference.value} of $receiverType is not exported, it cannot be accessed from other modules"
+        } else {
+            "Cannot resolve function ${functionNameReference.value} on receiver of type $receiverType"
+        }
+    }
+
     init {
         check(inapplicableCandidates.isEmpty() || inapplicableCandidates.size > 1) {
             "in this case, we should be having just that single inapplicable diagnostic"

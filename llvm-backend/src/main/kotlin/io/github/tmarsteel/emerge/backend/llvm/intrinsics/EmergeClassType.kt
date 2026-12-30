@@ -1,5 +1,6 @@
 package io.github.tmarsteel.emerge.backend.llvm.intrinsics
 
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import com.google.common.collect.MapMaker
 import io.github.tmarsteel.emerge.backend.api.CodeGenerationException
 import io.github.tmarsteel.emerge.backend.api.ir.*
@@ -328,7 +329,7 @@ internal class EmergeClassType private constructor(
                 override val declaresReceiver = true
                 override val returnType = IrSimpleTypeImpl(context.reifiedNamedTypeClass.irClass, IrTypeMutability.IMMUTABLE, false)
                 override val isNothrow = true
-                override val isExternalC = false
+                override val implementation = IrFunction.Implementation.INTRINSIC
                 override val externalSymbolName: String? = null
                 override val typeParameters = emptyList<IrBaseType.Parameter>()
                 override val body = null
@@ -517,36 +518,53 @@ internal class EmergeInterfaceTypeinfoHolder(
     private val valuesByContext: MutableMap<EmergeLlvmContext, LlvmGlobal<TypeinfoType>> = MapMaker().weakKeys().makeMap()
 
     fun getTypeinfoInContext(context: EmergeLlvmContext): LlvmGlobal<TypeinfoType> {
-        return valuesByContext.computeIfAbsent(context) { context ->
-            val canonicalName = emergeInterface.canonicalName.toString()
-            val namePtr = context.emergeStringLiteral(canonicalName)
+        valuesByContext[context]?.let { return it }
 
-            val tArrayOfTypeinfoPtr = PointerToEmergeArrayOfPointersToTypeInfoType.pointed
-            val supertypesArrayPtr = context.addGlobal(
-                tArrayOfTypeinfoPtr.buildConstantIn(
-                    context,
-                    emergeInterface.allDistinctSupertypesExceptAny,
-                    context.staticReifiedType(IrSimpleTypeImpl(context.rawReflectionBaseTypeClazz, IrTypeMutability.IMMUTABLE, false)),
-                ) {
-                    it.typeinfoHolder.getTypeinfoInContext(context)
-                },
-                LlvmThreadLocalMode.NOT_THREAD_LOCAL,
-            ).reinterpretAs(pointerTo(LlvmVoidType))
+        // the address identifies the type at runtime, so there must be only one instance in the program
+        val symbolName = "typeinfo_${emergeInterface.canonicalName}_interface"
+        if (!context.ownership.isOwned(emergeInterface.canonicalName)) {
+            return context.declareGlobal(TypeinfoType.GENERIC, LlvmThreadLocalMode.NOT_THREAD_LOCAL, symbolName)
+                .also { valuesByContext[context] = it }
+        }
 
-            val constant = TypeinfoType.GENERIC.buildConstantIn(context) {
-                setValue(TypeinfoType.GENERIC.supertypes, supertypesArrayPtr)
-                setValue(TypeinfoType.GENERIC.supertypeTemplates, context.staticSupertypeTemplates(emergeInterface))
-                setValue(TypeinfoType.GENERIC.anyValueVirtuals, context.poisonValue(EmergeAnyValueVirtualsType))
-                setNull(TypeinfoType.GENERIC.dynamicTypeInfoPtr)
-                setValue(TypeinfoType.GENERIC.canonicalNamePtr, namePtr)
-                setValue(TypeinfoType.GENERIC.arrayElementLayoutKind, context.uWord(ArrayElementLayoutKind.REFERENCE.code))
-                setValue(TypeinfoType.GENERIC.isConst, context.i1(emergeInterface.isConst))
-                setValue(TypeinfoType.GENERIC.isNonToken, context.i1(emergeInterface.isNonToken))
-                setValue(TypeinfoType.GENERIC.isClass, context.i1(false))
-                setValue(TypeinfoType.GENERIC.vtable, context.poisonValue(VTableType(0)))
-            }
+        val global = context.addGlobal(
+            context.undefValue(TypeinfoType.GENERIC),
+            LlvmThreadLocalMode.NOT_THREAD_LOCAL,
+            symbolName,
+            LlvmLinkage.EXTERNAL,
+        )
+        // register now to break loops: the supertypes can mention the interface itself, e.g. `interface I : Comparable<I>`
+        valuesByContext[context] = global
+        Llvm.LLVMSetInitializer(global.raw, buildTypeinfo(context).raw)
+        return global
+    }
 
-            context.addGlobal(constant, LlvmThreadLocalMode.NOT_THREAD_LOCAL, "typeinfo_${canonicalName}_interface")
+    private fun buildTypeinfo(context: EmergeLlvmContext): LlvmConstant<TypeinfoType> {
+        val namePtr = context.emergeStringLiteral(emergeInterface.canonicalName.toString())
+
+        val tArrayOfTypeinfoPtr = PointerToEmergeArrayOfPointersToTypeInfoType.pointed
+        val supertypesArrayPtr = context.addGlobal(
+            tArrayOfTypeinfoPtr.buildConstantIn(
+                context,
+                emergeInterface.allDistinctSupertypesExceptAny,
+                context.staticReifiedType(IrSimpleTypeImpl(context.rawReflectionBaseTypeClazz, IrTypeMutability.IMMUTABLE, false)),
+            ) {
+                it.typeinfoHolder.getTypeinfoInContext(context)
+            },
+            LlvmThreadLocalMode.NOT_THREAD_LOCAL,
+        ).reinterpretAs(pointerTo(LlvmVoidType))
+
+        return TypeinfoType.GENERIC.buildConstantIn(context) {
+            setValue(TypeinfoType.GENERIC.supertypes, supertypesArrayPtr)
+            setValue(TypeinfoType.GENERIC.supertypeTemplates, context.staticSupertypeTemplates(emergeInterface))
+            setValue(TypeinfoType.GENERIC.anyValueVirtuals, context.poisonValue(EmergeAnyValueVirtualsType))
+            setNull(TypeinfoType.GENERIC.dynamicTypeInfoPtr)
+            setValue(TypeinfoType.GENERIC.canonicalNamePtr, namePtr)
+            setValue(TypeinfoType.GENERIC.arrayElementLayoutKind, context.uWord(ArrayElementLayoutKind.REFERENCE.code))
+            setValue(TypeinfoType.GENERIC.isConst, context.i1(emergeInterface.isConst))
+            setValue(TypeinfoType.GENERIC.isNonToken, context.i1(emergeInterface.isNonToken))
+            setValue(TypeinfoType.GENERIC.isClass, context.i1(false))
+            setValue(TypeinfoType.GENERIC.vtable, context.poisonValue(VTableType(0)))
         }
     }
 }

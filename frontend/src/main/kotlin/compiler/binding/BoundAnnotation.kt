@@ -143,7 +143,7 @@ class BoundAnnotation(
      */
     private fun validateSelfType(diagnosis: Diagnosis): Boolean {
         val localType = expression.type
-        if (localType !is RootResolvedTypeReference || !localType.baseType.annotations.anyOfType(EmergeConstants.CoreModule.ANNOTATABLE_TYPE_NAME)) {
+        if (localType !is RootResolvedTypeReference || !localType.baseType.isDeclaredAnnotatable) {
             diagnosis.valueNotAnnotatable(this@BoundAnnotation)
             return false
         }

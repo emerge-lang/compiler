@@ -23,6 +23,12 @@ class TestEnvironment private constructor(
     /** whether the target can load executables at a fixed address */
     val supportsFixedAddressExecutables: Boolean get() = target != ANDROID_TARGET
 
+    /**
+     * How many programs to compile and run at the same time. The compiler keeps about two processors busy. All programs
+     * are put into the same place on an android device, so there it is one at a time.
+     */
+    val parallelism: Int get() = if (executor == Executor.ADB) 1 else (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+
     /** How to run a binary for [target] from this machine */
     enum class Executor {
         NATIVE {

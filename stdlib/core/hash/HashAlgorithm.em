@@ -19,10 +19,10 @@ export class PolynomialRollingHash : HashAlgorithm<UWord> {
 
     private nothrow constructor {}
 
-    export override fn newState(self) = PolynomialRollingHashState(self.initial, self.factor)
+    export override fn newState(self) -> own PolynomialRollingHashState = PolynomialRollingHashState(self.initial, self.factor)
 
-    export fn default() = PolynomialRollingHash(1, 59)
-    export fn newState(self, initial: UWord, factor: UWord) = PolynomialRollingHashState(initial, factor)
+    export fn default() -> own PolynomialRollingHash = PolynomialRollingHash(1, 59)
+    export fn newState(self, initial: UWord, factor: UWord) -> own PolynomialRollingHashState = PolynomialRollingHashState(initial, factor)
 }
 
 export class PolynomialRollingHashState : HashState<UWord> {

@@ -45,6 +45,16 @@ class SourceQuoteWidget(
     override fun render(canvas: MonospaceCanvas) {
         canvas.assureOnBlankLine()
 
+        val hints = singleLineHints.values.flatten() + multiLineHints
+        if (hints.any { it.span.toLineNumber > lines.size.toUInt() }) {
+            // the source code is not available, e.g. of a module that is compiled already
+            hints.sortedBy { it.span.fromLineNumber }.forEach {
+                canvas.assureOnBlankLine()
+                canvas.append(TextSpan(listOfNotNull(it.span.fileLineColumnText, it.description).joinToString(": ")))
+            }
+            return
+        }
+
         canvas.append(TextSpan("$file:"))
 
         val quoteCanvas = canvas.createViewAppendingToBlankLine()

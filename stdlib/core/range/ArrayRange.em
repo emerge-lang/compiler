@@ -8,7 +8,7 @@ export class ArrayRange<^m, Element> : SizedRange<^m Element> & RandomAccessRang
     var frontIndex: UWord = 0
     var backIndexPlus1: UWord = self.array.size
 
-    export override get fn size(self) = self.backIndexPlus1 - self.frontIndex
+    export override get fn size(self) -> UWord = self.backIndexPlus1 - self.frontIndex
 
     export override get fn front(self) -> ^m Element {
         if self.isEmpty {

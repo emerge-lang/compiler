@@ -42,7 +42,7 @@ private val weakArrayBoxRuntimeTypeGetter = KotlinLlvmFunction.define<EmergeLlvm
     }
 }
 
-private val weakArrayBoxTypeinfo = StaticAndDynamicTypeInfo.defineRaw(
+internal val weakArrayBoxTypeinfo = StaticAndDynamicTypeInfo.defineRaw(
     { _ -> "emerge.platform.WeakArrayBox" },
     emptyList(),
     { ctx -> ctx.registerIntrinsic(weakArrayBoxFinalizer) },

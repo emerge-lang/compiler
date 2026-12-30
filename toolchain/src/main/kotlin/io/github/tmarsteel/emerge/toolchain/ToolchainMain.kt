@@ -11,13 +11,13 @@ import io.github.tmarsteel.emerge.toolchain.config.ToolchainConfig
 import io.github.tmarsteel.emerge.toolchain.config.parseAsConfig
 import java.nio.file.Path
 
-object ToolchainMain : CliktCommand() {
+class ToolchainMain : CliktCommand(name = "toolchain-main") {
     private val toolchainConfigFile: Path by option("--toolchain-config", help = "Configuration file for the toolchain; created during setup")
         .path(mustExist = true, canBeFile = true, canBeDir = false, mustBeReadable = true, canBeSymlink = true)
         .required()
 
     init {
-        subcommands(ProjectCommand)
+        subcommands(CompileProjectCommand(), CompileModuleCommand(), LinkCommand())
     }
 
     override fun run() {
@@ -32,5 +32,5 @@ object ToolchainMain : CliktCommand() {
 }
 
 fun main(args: Array<String>) {
-    ToolchainMain.main(args)
+    ToolchainMain().main(args)
 }

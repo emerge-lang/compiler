@@ -297,9 +297,8 @@ class BoundIdentifierExpression(
 
         override val isCompileTimeConstant: Boolean
             get() {
-                val isInitializedToCompileTimeConstant = variable.initializerExpression?.isCompileTimeConstant == true
                 val typeIsImmutable = (variable.typeAtDeclarationTime?.mutability ?: TypeMutability.IMMUTABLE) == TypeMutability.IMMUTABLE
-                return !variable.isReAssignable && isInitializedToCompileTimeConstant && typeIsImmutable
+                return !variable.isReAssignable && variable.isInitializedToCompileTimeConstant && typeIsImmutable
             }
     }
     inner class ReferringType(val reference: BoundTypeReference) : Referral {

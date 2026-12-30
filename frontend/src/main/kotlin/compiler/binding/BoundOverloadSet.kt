@@ -76,7 +76,10 @@ class BoundOverloadSet<out Fn : BoundFunction>(
             }
         assert(overloads.all { it.parameters.parameters.size == parameterCount })
 
-        return IrOverloadGroupImpl(canonicalName, parameterCount, overloads)
+        // The backend tells apart functions of the same symbol name by their order. Other modules see only the exported
+        // ones, so these come first
+        val exportedFirst = overloads.sortedByDescending { it.visibility is BoundVisibility.ExportedScope }
+        return IrOverloadGroupImpl(canonicalName, parameterCount, exportedFirst)
     }
 
     companion object {

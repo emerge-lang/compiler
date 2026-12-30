@@ -131,18 +131,28 @@ It should output something like this:
 
 ```
 INFO: Analyzed target //:my_binary (84 packages loaded, 385 targets configured).
-INFO: From Compiling binary bazel-out/k8-fastbuild/bin/x86_64-pc-linux-gnu/runnable; 1 emerge module: ["com.acme.frobnicator"]:
+INFO: From Compiling the emerge standard library for x86_64-pc-linux-gnu:
+Errors: 0, Warnings: 0
+...
+INFO: From Compiling emerge module com.acme.frobnicator:
+Errors: 0, Warnings: 0
 ----------
-lexical analysis: 587.087ms
-semantic analysis: 302.676ms
-backend: 2.204s
-total time: 3.111s
+loading interfaces: 196.016ms
+lexical analysis: 129.014ms
+semantic analysis: 596.475ms
+backend: 889.668ms
+writing the interface: 3.286ms
+total time: 2.688s
+INFO: From Linking emerge binary bazel-out/k8-fastbuild/bin/x86_64-pc-linux-gnu/runnable:
+----------
+linking: 116.333ms
+total time: 884.128ms
 INFO: Found 1 target...
 Target //:my_binary up-to-date:
   bazel-bin/x86_64-pc-linux-gnu/runnable
-INFO: Elapsed time: 5.532s, Critical Path: 4.97s
-INFO: 3 processes: 2 internal, 1 linux-sandbox.
-INFO: Build completed successfully, 3 total actions
+INFO: Elapsed time: 16.503s, Critical Path: 16.11s
+INFO: 4 processes: 1 internal, 3 linux-sandbox.
+INFO: Build completed successfully, 4 total actions
 ````
 
 _If you get an error about a missing toolchian, double check whether you installed the emerge toolchain properly._
@@ -181,6 +191,28 @@ emerge_module(
 
 You can now refactor your code to move the core logic into the `lib` subdirectory and keep IO/UI related code in
 `src`.
+
+A module can only access the modules listed in its own `uses`, not the ones that these use in turn.
+
+### What gets compiled again
+
+Bazel compiles each module on its own, and the standard library once for each platform. After a change to a module, it
+compiles only that one again, and links the executable. The modules that use it, directly or indirectly, are compiled
+again only if something changed that they can notice: exported declarations, or the member variables of exported classes.
+So splitting a program into modules makes builds faster.
+
+## Multiple executables
+
+All executables are called `runnable` by default. If there is more than one `emerge_binary` in a `BUILD` file, give them
+different names:
+
+```python
+emerge_binary(
+    name = "my_other_binary",
+    root_module = "//:com.acme.frobnicator",
+    executable_name = "frobnicator",       # results in bazel-bin/x86_64-pc-linux-gnu/frobnicator
+)
+```
 
 ## Cross-compilation
 

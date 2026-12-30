@@ -117,6 +117,13 @@ data class FunctionDeclaration(
             }
         }
 
+        /** There is a body, but the module that the function is in has been compiled already */
+        data object CompiledElsewhere : Body {
+            override fun bindTo(context: ExecutionScopedCTContext): BoundDeclaredFunction.Body {
+                return BoundDeclaredFunction.Body.CompiledElsewhere(AstCodeChunk(emptyList()).bindTo(context))
+            }
+        }
+
         class Full(val code: AstCodeChunk) : Body {
             override fun bindTo(context: ExecutionScopedCTContext): BoundDeclaredFunction.Body {
                 return BoundDeclaredFunction.Body.Full(code.bindTo(context))

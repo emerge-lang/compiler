@@ -349,7 +349,15 @@ class BoundBaseType(
         }
     }
 
+    /** Whether this type is in a module that is compiled already. There is no code in it then. */
+    val isCompiledElsewhere: Boolean get() = declaration.compiledElsewhere != null
+
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
+        if (isCompiledElsewhere) {
+            // this phase is about the code
+            return seanHelper.phase3(diagnosis) {}
+        }
+
         return seanHelper.phase3(diagnosis, runIfErrorsPreviously = false) {
             annotations.semanticAnalysisPhase3(diagnosis)
 
@@ -443,11 +451,25 @@ class BoundBaseType(
         (typeParameters ?: emptyList()).associateWith { allocateField(fieldType) }
     }
 
-    private val backendIr by lazy {
+    /**
+     * Allocates the fields for the member variables and the type parameters. These have to come before all others, so
+     * that code in other modules knows where they are without having to know about the others (e.g. of mixins).
+     */
+    private fun assureDeclaredFieldsAllocated() {
         memberVariables.forEach {
             it.assureFieldAllocated()
         }
         typeParameterFields
+    }
+
+    /** Allocates a field that only the code of this very type accesses, e.g. to hold a mixin. */
+    fun allocateInternalField(type: BoundTypeReference): BaseTypeField {
+        assureDeclaredFieldsAllocated()
+        return allocateField(type)
+    }
+
+    private val backendIr by lazy {
+        assureDeclaredFieldsAllocated()
         kind.toBackendIr(this)
     }
     fun toBackendIr(): IrBaseType = backendIr
@@ -511,7 +533,11 @@ class BoundBaseType(
      * [compiler.binding.AnnotationSubject.annotationTarget]. `null` if this type doesn't have a valid `Annotatable`
      * annotation. Available after phase 2.
      */
-    val annotationTargets: Set<CanonicalElementName.BaseType>? get() = annotations.annotationTargets
+    val annotationTargets: Set<CanonicalElementName.BaseType>? get() = declaration.compiledElsewhere?.annotationTargets ?: annotations.annotationTargets
+
+    /** Whether there is an `Annotatable` annotation on this type, be it valid or not. Available after phase 2. */
+    val isDeclaredAnnotatable: Boolean get() = declaration.compiledElsewhere?.annotationTargets != null
+        || annotations.anyOfType(EmergeConstants.CoreModule.ANNOTATABLE_TYPE_NAME)
 
     /**
      * Whether the instances of this type are tokens: it is declared `token`, or a subtype of a type that is (which

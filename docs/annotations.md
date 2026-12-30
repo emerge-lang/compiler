@@ -46,7 +46,7 @@ error.
 
 ## Suppressing warnings
 
-`emerge.core.annotations.Suppress` silences a warning in the annotated statement, including all code nested in it:
+`emerge.core.annotations.Suppress` silences a warning in the annotated statement, function, global or member variable, including all code nested in it:
 
 ```
 import emerge.core.annotations.*
@@ -68,5 +68,10 @@ The warnings that can be suppressed are the atoms in `emerge.core.annotations.Co
 | Atom                    | Warning                                                                            |
 |-------------------------|------------------------------------------------------------------------------------|
 | `SideEffectInCondition` | the condition of an `if`, `while`, `do-while` or `when` branch mutates state       |
+| `InferredExportedType`  | an exported function, global or member variable doesn't declare its type            |
+
+`InferredExportedType` is about compatibility between versions of a library: when the type is inferred, a change to the
+implementation can change it without anybody noticing. Code that uses the function or variable might not compile with the
+next version then. A function with a `{}` body and without a return type always returns `Unit`, so there is no warning.
 
 To suppress more than one warning, repeat the annotation. Errors cannot be suppressed.

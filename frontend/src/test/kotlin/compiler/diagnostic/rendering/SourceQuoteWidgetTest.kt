@@ -34,6 +34,15 @@ class SourceQuoteWidgetTest : FreeSpec({
         gutterOfQuoteWithHintsAt(3u, 4u) shouldBe listOf("2", "3", "", "4", "", "5")
     }
 
+    "without the source code, only the location is shown" {
+        val missingFile = MemoryLexerSourceFile("missing.em", CanonicalElementName.Package(listOf("testmodule")), "")
+        val widget = SourceQuoteWidget(missingFile)
+        widget.addHint(SourceHint(Span(missingFile, 12u, 3u, 12u, 5u), "declared here"))
+        val canvas = createBufferedMonospaceCanvas()
+        widget.render(canvas)
+        canvas.toString().trim() shouldBe "${Span(missingFile, 12u, 3u, 12u, 5u).fileLineColumnText}: declared here"
+    }
+
     "a single section has no separator" {
         gutterOfQuoteWithHintsAt(10u) shouldBe listOf("9", "10", "", "11")
     }

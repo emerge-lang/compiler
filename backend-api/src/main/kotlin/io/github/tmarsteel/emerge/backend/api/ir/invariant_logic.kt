@@ -86,7 +86,7 @@ private fun IrType.independentToString(insideBound: Boolean): String {
         is IrGenericTypeReference -> if (insideBound) this.parameter.name else {
             "${this.parameter.name} : ${this.effectiveBound.independentToString(insideBound = true)}"
         }
-        is IrIntersectionType -> components.joinToString(separator = " & ")
+        is IrIntersectionType -> components.joinToString(separator = " & ") { it.independentToString(insideBound) }
         is IrUnionType -> components.joinToString(separator = " | ") { if (it is IrIntersectionType) "(${it.independentToString(insideBound)})" else it.independentToString(insideBound) }
     }
 }

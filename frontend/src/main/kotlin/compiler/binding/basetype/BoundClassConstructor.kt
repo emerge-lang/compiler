@@ -1,5 +1,8 @@
 package compiler.binding.basetype
 
+import compiler.InternalCompilerError
+import compiler.binding.type.TypeUseSite
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.binding.context.effect.SingletonEphemeralStateClass.Companion.getEphemeralState
 import compiler.util.mapToBackendIrWithDebugLocations
 import compiler.binding.context.effect.CallFrameExit
@@ -140,6 +143,7 @@ class BoundClassConstructor(
             annotations.semanticAnalysisPhase2(diagnosis)
             selfVariableForInitCode.semanticAnalysisPhase2(diagnosis)
             parameters.parameters.forEach { it.semanticAnalysisPhase2(diagnosis) }
+            validateTypesOfHiddenMembersNotExposed(diagnosis)
             boundInitCode.semanticAnalysisPhase2(diagnosis)
             boundBody.semanticAnalysisPhase2(diagnosis)
 
@@ -147,6 +151,25 @@ class BoundClassConstructor(
             val nothrowBoundary = NothrowViolationDiagnostic.SideEffectBoundary.Function(this)
             boundInitCode.setNothrow(nothrowBoundary)
             boundBody.setNothrow(nothrowBoundary)
+        }
+    }
+
+    /**
+     * The types of the member variables are checked there. But the constructor can be more visible than a member variable
+     * it takes the initial value for.
+     */
+    private fun validateTypesOfHiddenMembersNotExposed(diagnosis: Diagnosis) {
+        if (visibility.isStrictlyBroaderThan(classDef.visibility)) {
+            // code that cannot see the class cannot call the constructor either
+            return
+        }
+        for (parameter in parameters.parameters) {
+            val member = classDef.resolveMemberVariable(parameter.name) ?: continue
+            if (visibility.isPossiblyBroaderThan(member.visibility)) {
+                parameter.typeAtDeclarationTime?.let {
+                    it.validate(TypeUseSite.Irrelevant(it.span, this), diagnosis)
+                }
+            }
         }
     }
 
@@ -197,6 +220,10 @@ class BoundClassConstructor(
     }
 
     private val backendIr by lazy {
+        if (classDef.isCompiledElsewhere) {
+            return@lazy IrDefaultConstructorImpl(this, null)
+        }
+
         val initIr = ArrayList<IrExecutable>()
         initIr.add(IrUpdateSourceLocationStatementImpl(declaredAt))
         val selfTemporary = IrCreateTemporaryValueImpl(IrAllocateObjectExpressionImpl(classDef))
@@ -293,7 +320,7 @@ class BoundClassConstructor(
                 private lateinit var field: BaseTypeField
                 override fun obtainField(): BaseTypeField {
                     if (!this::field.isInitialized) {
-                        field = getClassDef().allocateField(type)
+                        field = getClassDef().allocateInternalField(type)
                     }
 
                     return field
@@ -319,14 +346,16 @@ private class IrClassSimpleType(
 
 private class IrDefaultConstructorImpl(
     private val ctor: BoundClassConstructor,
-    override val body: IrCodeChunk,
+    /** null if compiled elsewhere */
+    private val code: IrCodeChunk?,
 ) : IrConstructor {
+    override val body: IrCodeChunk get() = code ?: throw InternalCompilerError("The code of $canonicalName is in another module")
     override val canonicalName = ctor.canonicalName
     override val parameters = ctor.parameters.parameters.map { it.backendIrDeclaration }
     override val typeParameters by lazy { ctor.declaredTypeParameters.map { it.toBackendIr() } }
     override val declaresReceiver = false
     override val returnType = IrClassSimpleType(ctor.classDef, IrTypeMutability.OWN)
-    override val isExternalC = false
+    override val implementation = IrFunction.Implementation.EMERGE
     override val externalSymbolName: String? = null
     override val isNothrow = ctor.attributes.isDeclaredNothrow
     override val ownerBaseType get() = ctor.classDef.toBackendIr()

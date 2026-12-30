@@ -18,6 +18,8 @@
 
 package compiler.binding.basetype
 
+import compiler.binding.warnIfInferredTypeIsExported
+import compiler.diagnostic.DiagnosticSuppression
 import compiler.ast.BaseTypeMemberDeclaration
 import compiler.ast.BaseTypeMemberVariableDeclaration
 import compiler.ast.type.TypeMutability
@@ -133,6 +135,12 @@ class BoundBaseTypeMemberVariable(
         seanHelper.phase3(diagnosis) {
             annotations.semanticAnalysisPhase3(diagnosis)
             // the initializer expression is being analyzed by the ctor
+
+            if (entryDeclaration.variableDeclaration.type == null && !missesDeclaredType) {
+                val suppression = DiagnosticSuppression()
+                suppression.setSuppressedTypesAndDrain(annotations.suppressedDiagnosticTypes)
+                warnIfInferredTypeIsExported(visibility, getTypeDef(), this, type, declaredAt, suppression.wrap(diagnosis))
+            }
         }
     }
 

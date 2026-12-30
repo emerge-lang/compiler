@@ -14,6 +14,9 @@ data class LlvmFunction<out R : LlvmType>(
         return String(nameBytes)
     }
 
+    /** whether anything in the module refers to this function */
+    val isUsed: Boolean get() = Llvm.LLVMGetFirstUse(address.raw) != null
+
     fun addAttributeToFunction(attribute: LlvmFunctionAttribute) {
         val contextRef = Llvm.LLVMGetTypeContext(Llvm.LLVMTypeOf(address.raw))
         val attrRef = attribute.getRawInContext(contextRef)

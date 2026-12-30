@@ -7,8 +7,10 @@ import com.fasterxml.jackson.databind.DeserializationContext
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonDeserializer
 import com.fasterxml.jackson.databind.JsonMappingException
+import com.fasterxml.jackson.databind.KeyDeserializer
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.deser.std.StringDeserializer
+import com.fasterxml.jackson.databind.exc.MismatchedInputException
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException
 import com.fasterxml.jackson.databind.module.SimpleModule
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper
@@ -18,7 +20,6 @@ import com.github.ajalt.mordant.rendering.Whitespace
 import com.github.ajalt.mordant.terminal.Terminal
 import compiler.diagnostic.CollectingDiagnosis
 import compiler.diagnostic.Diagnostic
-import compiler.diagnostic.ReportingException
 import compiler.lexer.DiskLexerSourceFile
 import compiler.lexer.MemoryLexerSourceFile
 import compiler.lexer.SourceSet
@@ -59,25 +60,56 @@ private object ConfigModule : SimpleModule("EmergeToolchainConfigs") {
             override fun deserialize(p: JsonParser, ctxt: DeserializationContext): CanonicalElementName.Package {
                 val location = p.currentTokenLocation()
                 val asString = StringDeserializer.instance.deserialize(p, ctxt)
-                val sourceFile = MemoryLexerSourceFile("json input", CanonicalElementName.Package(listOf("cli")), asString)
-                val lexDiagnosis = CollectingDiagnosis()
-                val tokens = lex(sourceFile, lexDiagnosis)
-                lexDiagnosis.findings.firstOrNull { it.severity >= Diagnostic.Severity.ERROR }?.let { lexError ->
-                    throw JsonParseException(p, lexError.message, location, ReportingException(lexError))
-                }
-                val parseResult = matchAgainst(tokens, ModuleOrPackageName)
-                when (parseResult) {
-                    is MatchingResult.Error -> throw JsonParseException(
-                        p,
-                        parseResult.diagnostic.message,
-                        location,
-                        ReportingException(parseResult.diagnostic),
-                    )
-                    is MatchingResult.Success -> return CanonicalElementName.Package(parseResult.item.names.map { it.value })
+                try {
+                    return parseModuleName(asString)
+                } catch (ex: InvalidModuleNameException) {
+                    throw JsonParseException(p, ex.message, location, ex)
                 }
             }
         })
+        addKeyDeserializer(CanonicalElementName.Package::class.java, object : KeyDeserializer() {
+            override fun deserializeKey(key: String, ctxt: DeserializationContext): Any = try {
+                parseModuleName(key)
+            } catch (ex: InvalidModuleNameException) {
+                throw JsonMappingException.from(ctxt, ex.message, ex)
+            }
+        })
     }
+}
+
+class InvalidModuleNameException(name: String, reason: Diagnostic?) : RuntimeException(
+    "$name is not a valid name for a module" + (reason?.let { ": ${it.message}" } ?: "")
+)
+
+/** @throws InvalidModuleNameException */
+fun parseModuleName(name: String): CanonicalElementName.Package {
+    val sourceFile = MemoryLexerSourceFile("module name", CanonicalElementName.Package(listOf("cli")), name)
+    val lexDiagnosis = CollectingDiagnosis()
+    val tokens = lex(sourceFile, lexDiagnosis)
+    lexDiagnosis.findings.firstOrNull { it.severity >= Diagnostic.Severity.ERROR }?.let { throw InvalidModuleNameException(name, it) }
+    when (val parseResult = matchAgainst(tokens, ModuleOrPackageName)) {
+        is MatchingResult.Error -> throw InvalidModuleNameException(name, parseResult.diagnostic)
+        is MatchingResult.Success -> return CanonicalElementName.Package(parseResult.item.names.map { it.value })
+            // the parser stops after the name, without an error if there is more
+            .takeIf { it.toString() == name }
+            ?: throw InvalidModuleNameException(name, null)
+    }
+}
+
+/**
+ * @param options with the names and values that they have in a config file
+ * @throws JsonMappingException if [cclass] doesn't have one of the options, or the value isn't valid
+ */
+fun <C : Any> parseOptionsAsConfig(options: Map<String, String>, cclass: KClass<C>): C {
+    lateinit var config: C
+    try {
+        ScopedValue.where(ConfigModule.pathsRelativeTo, Path.of("").toAbsolutePath()).run {
+            config = configObjectMapper.convertValue(options, cclass.java)
+        }
+    } catch (ex: IllegalArgumentException) {
+        throw ex.cause as? JsonMappingException ?: ex
+    }
+    return config
 }
 
 fun <C : Any> Path.parseAsConfig(cclass: KClass<C>): C {
@@ -123,6 +155,10 @@ class ConfigParseException(
             is UnrecognizedPropertyException -> {
                 pathRef = localCause.path
                 message = "Unknown property ${localCause.path.last().fieldName}; ${localCause.messageSuffix}"
+            }
+            is MismatchedInputException if localCause.targetType?.let(Map::class.java::isAssignableFrom) == true -> {
+                pathRef = localCause.path
+                message = "Expected names with a value for each (name: value)"
             }
             is JsonMappingException -> {
                 pathRef = localCause.path

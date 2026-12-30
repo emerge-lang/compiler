@@ -24,6 +24,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrTypeVariance
 import io.github.tmarsteel.emerge.backend.api.ir.IrUnionType
 import io.github.tmarsteel.emerge.backend.llvm.Autoboxer
 import io.github.tmarsteel.emerge.backend.llvm.IrSimpleTypeImpl
+import io.github.tmarsteel.emerge.backend.llvm.ModuleOwnership
 import io.github.tmarsteel.emerge.backend.llvm.associateByErrorOnDuplicate
 import io.github.tmarsteel.emerge.backend.llvm.autoboxer
 import io.github.tmarsteel.emerge.backend.llvm.bodyDefined
@@ -54,6 +55,7 @@ import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmGlobal
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType.Companion.pointerTo
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmTarget
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS8Type
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmValue
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmVoidType
@@ -88,8 +90,9 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.stdlib.typeOfTypeArgum
 import io.github.tmarsteel.emerge.backend.llvm.isNothing
 import io.github.tmarsteel.emerge.backend.llvm.isUnit
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmDwarfEmissionKind
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
-import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmModuleFlagBehavior
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmLinkage
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmThreadLocalMode
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmUnnamedAddr
 import io.github.tmarsteel.emerge.backend.llvm.jna.NativeI32FlagGroup
@@ -101,6 +104,7 @@ import io.github.tmarsteel.emerge.backend.llvm.rawLlvmRef
 import io.github.tmarsteel.emerge.backend.llvm.receivesReifiedTypeArguments
 import io.github.tmarsteel.emerge.backend.llvm.reifiedTypeArgumentValues
 import io.github.tmarsteel.emerge.backend.llvm.representativeComponent
+import io.github.tmarsteel.emerge.backend.llvm.typeinfoHolder
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import java.util.Collections
@@ -109,6 +113,13 @@ import java.util.IdentityHashMap
 class EmergeLlvmContext(
     target: LlvmTarget,
     val emitDebugInfo: Boolean,
+    val ownership: ModuleOwnership = ModuleOwnership.EVERYTHING,
+    /**
+     * The module whose `main` function starts the program, if the entire program is compiled at once; null if the
+     * modules are compiled separately. Then every module brings what is needed to call its own `main`, and which one
+     * starts the program is decided when linking.
+     */
+    val entrypointModule: CanonicalElementName.Package? = null,
 ) : LlvmContext(target) {
     /**
      * The function that allocates heap memory. Semantically equivalent to libcs
@@ -132,10 +143,17 @@ class EmergeLlvmContext(
     lateinit var exitFunction: LlvmFunction<LlvmVoidType>
 
     /**
-     * The main function of the program. `fun main() -> Unit`
-     * Set by [registerIntrinsic].
+     * The main function that starts the program, if it is in one of the modules that are being compiled: the one named
+     * `main` in [entrypointModule], or, if the modules are compiled separately, the one in the module being compiled.
+     * `fun main() -> Unit`. Set by [registerFunction].
      */
     internal lateinit var mainFunction: LlvmFunction<*>
+
+    val hasMainFunction: Boolean get() = this::mainFunction.isInitialized
+
+    /** The module that [mainFunction] is declared in; set along with it */
+    internal lateinit var mainFunctionModule: CanonicalElementName.Package
+        private set
 
     /** whether [mainFunction] takes the root token (`emerge.platform.World`) as its only parameter */
     internal var mainFunctionTakesWorld: Boolean = false
@@ -279,9 +297,12 @@ class EmergeLlvmContext(
 
     private val atomInstances = LinkedHashMap<EmergeClassType, LlvmGlobal<EmergeClassType>>()
 
-    /** the one static instance of the atom [atom], initialized in [complete] */
+    /**
+     * the one static instance of the atom [atom], initialized in [complete]. Every object file that uses the atom
+     * brings the instance, and the linker keeps one of them.
+     */
     internal fun getAtomInstance(atom: IrClass): LlvmGlobal<EmergeClassType> = atomInstances.getOrPut(atom.llvmType) {
-        val global = addGlobal(undefValue(atom.llvmType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "atom_${atom.canonicalName}")
+        val global = addGlobal(undefValue(atom.llvmType), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "atom_${atom.canonicalName}", LlvmLinkage.LINK_ONCE_ODR)
         // atoms compare by identity (their equals), so their address is significant: LLVM must not merge them with
         // other globals of the same content
         Llvm.LLVMSetUnnamedAddress(global.raw, LlvmUnnamedAddr.NO_UNNAMED_ADDR)
@@ -298,29 +319,61 @@ class EmergeLlvmContext(
      * to these slots; [threadInitializerFn] fills them before anything else runs on the thread.
      */
     internal val runtimeStackTraceCollectorSlot: LlvmGlobal<LlvmPointerType<out EmergeHeapAllocated>> by lazy {
-        addGlobal(nullValue(PointerToAnyEmergeValue), LlvmThreadLocalMode.LOCAL_DYNAMIC, "_emerge_runtime_stack_trace_collector")
+        runtimeSlot("_emerge_runtime_stack_trace_collector")
     }
     internal val runtimePanicStreamSlot: LlvmGlobal<LlvmPointerType<out EmergeHeapAllocated>> by lazy {
-        addGlobal(nullValue(PointerToAnyEmergeValue), LlvmThreadLocalMode.LOCAL_DYNAMIC, "_emerge_runtime_panic_stream")
+        runtimeSlot("_emerge_runtime_panic_stream")
     }
+    private fun runtimeSlot(name: String): LlvmGlobal<LlvmPointerType<out EmergeHeapAllocated>> {
+        if (!ownership.ownsRuntime) {
+            return declareGlobal(PointerToAnyEmergeValue, LlvmThreadLocalMode.LOCAL_DYNAMIC, name)
+        }
+        return addGlobal(nullValue(PointerToAnyEmergeValue), LlvmThreadLocalMode.LOCAL_DYNAMIC, name, LlvmLinkage.EXTERNAL)
+    }
+
     /** an `emerge.core.reflection.Type` of itself */
     internal val metaReifiedTypeGlobal: LlvmGlobal<EmergeClassType> by lazy {
         addGlobal(undefValue(reifiedNamedTypeClass), LlvmThreadLocalMode.NOT_THREAD_LOCAL, "meta_reified_type")
     }
 
     private val emergeStructs = ArrayList<EmergeClassType>()
-    private val kotlinLlvmFunctions: MutableMap<KotlinLlvmFunction<in EmergeLlvmContext, *>, KotlinLlvmFunction.DeclaredInContext<in EmergeLlvmContext, *>> = IdentityHashMap()
+    private val emergeInterfaces = ArrayList<IrInterface>()
+    // these are iterated over, so the order must not be random; the keys are equal only if they are identical
+    private val kotlinLlvmFunctions: MutableMap<KotlinLlvmFunction<in EmergeLlvmContext, *>, KotlinLlvmFunction.DeclaredInContext<in EmergeLlvmContext, *>> = LinkedHashMap()
 
-    private var diBuilderCache = IdentityHashMap<IrSourceFile, DiBuilder>()
+    private var diBuilderCache = LinkedHashMap<IrSourceFile, DiBuilder>()
     private val IrSourceFile.diBuilder: DiBuilder get() {
         return diBuilderCache.computeIfAbsent(this) { location ->
             DiBuilder(this@EmergeLlvmContext, module, location.path)
         }
     }
-    
+
+    /**
+     * For types from modules that another object file holds. They have to be described when code refers to them, but
+     * the source files they are declared in are not among those that this object file is compiled from.
+     */
+    private val foreignTypesDiBuilderCache = LinkedHashMap<IrSourceFile, DiBuilder>()
+    private fun getForeignTypesDiBuilder(file: IrSourceFile): DiBuilder {
+        return foreignTypesDiBuilderCache.computeIfAbsent(file) {
+            DiBuilder(this, module, it.path, LlvmDwarfEmissionKind.None)
+        }
+    }
+
+    private val nSymbolsByDesiredName = HashMap<String, Int>()
+    /**
+     * Different functions can have the same mangled name, e.g. when they differ only in the bounds of their type
+     * parameters. For such, this method returns distinct names. It returns the same ones in all object files that refer to
+     * the functions, because elements of the same package are always registered in the same order.
+     */
+    private fun uniqueSymbolName(desiredName: String): String {
+        val nth = nSymbolsByDesiredName.merge(desiredName, 1, Int::plus)!!
+        return if (nth == 1) desiredName else "$desiredName.$nth"
+    }
+
     fun registerBaseType(type: IrBaseType) {
         when (type) {
             is IrInterface -> {
+                emergeInterfaces.add(type)
                 when (type.canonicalName) {
                     EmergeConstants.CoreModule.THROWABLE_TYPE_NAME -> throwableClazz = type
                     EmergeConstants.ReflectionModule.TYPE_TYPE_NAME -> reifiedTypeInterface = type
@@ -410,7 +463,8 @@ class EmergeLlvmContext(
 
     fun defineClassStructure(clazz: IrClass) {
         clazz.llvmType.assureLlvmStructMembersDefined()
-        clazz.llvmType.fillDiStructType(clazz.declaredAt.file.diBuilder)
+        val file = clazz.declaredAt.file
+        clazz.llvmType.fillDiStructType(if (ownership.isOwned(clazz.canonicalName)) file.diBuilder else getForeignTypesDiBuilder(file))
     }
 
     private val emergeClassesByIrTypeCache: MutableMap<CanonicalElementName.BaseType, EmergeClassType> = MapMaker().weakValues().makeMap()
@@ -519,15 +573,20 @@ class EmergeLlvmContext(
             unimplementedIntrinsics.add(fn)
         }
 
-        if (fn is IrMemberFunction && fn.body == null) {
-            // abstract member fn is not relevant to LLVM
+        if (fn.implementation == IrFunction.Implementation.ABSTRACT || fn.isAlwaysReplacedOnInvocation) {
+            // there is nothing to call
             return null
         }
 
         if (symbolNameOverride != null) {
             fn.llvmName = symbolNameOverride
+        } else if (!fn.isExternalC) {
+            fn.llvmName = uniqueSymbolName(fn.llvmName)
         }
         val rawRef = Llvm.LLVMAddFunction(module, fn.llvmName, functionType.getRawInContext(this))
+        if (!fn.isExternalC) {
+            assureHasSymbolName(rawRef, fn.llvmName)
+        }
         fn.llvmRef = LlvmFunction(
             LlvmConstant(rawRef, LlvmFunctionAddressType),
             functionType,
@@ -536,8 +595,9 @@ class EmergeLlvmContext(
         fn.llvmRef!!.addAttributeToFunction(LlvmFunctionAttribute.UnwindTableAsync)
         fn.llvmRef!!.addAttributeToFunction(LlvmFunctionAttribute.NoUnwind) // emerge doesn't use unwinding as of now
 
-        val diBuilder = fn.declaredAt.file.diBuilder
-        if (!fn.isExternalC) {
+        // LLVM allows this only on functions that have a body in this module
+        if (!fn.isExternalC && ownership.isOwned(fn.canonicalName)) {
+            val diBuilder = fn.declaredAt.file.diBuilder
             // this is necessary even without full debuginfo because the source locations need a scope to attach to
             // however, the subroutine type is unnecessary for that
             val subroutinetype = if (emitDebugInfo) {
@@ -585,9 +645,11 @@ class EmergeLlvmContext(
             withGivenMutabilityFn = fn
         }
 
-        if (fn.canonicalName.simpleName == "main") {
-            if (this::mainFunction.isInitialized) {
-                throw CodeGenerationException("Found multiple main functions!")
+        val moduleOfMain = (fn.canonicalName.parent as? CanonicalElementName.Package)
+            ?.let { packageOfFn -> ownership.ownedModules.firstOrNull { it.name.containsOrEquals(packageOfFn) }?.name }
+        if (fn.canonicalName.simpleName == "main" && fn !is IrMemberFunction && moduleOfMain != null && (entrypointModule == null || moduleOfMain == entrypointModule)) {
+            if (hasMainFunction) {
+                throw CodeGenerationException("Found multiple main functions in $moduleOfMain!")
             }
             if (fn.parameters.size > 1) {
                 throw CodeGenerationException("Main function must declare no parameter, or one of type ${EmergeConstants.PlatformModule.WORLD_TYPE_NAME}")
@@ -599,6 +661,7 @@ class EmergeLlvmContext(
 
             @Suppress("UNCHECKED_CAST")
             this.mainFunction = fn.llvmRef as LlvmFunction<*>
+            mainFunctionModule = moduleOfMain
         }
 
         if (fn.canonicalName.parent.toString() == "emerge.platform") {
@@ -629,28 +692,48 @@ class EmergeLlvmContext(
 
     /**
      * the functions that assure the initialization of the global variables that need code to be initialized,
-     * in the order the variables were registered.
+     * by the package of the variable and in the order the variables were registered. Doesn't include the variables that
+     * are defined in another object file.
      */
-    private val globalVariableInitializers = ArrayList<KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType>>()
+    private val globalVariableInitializers = LinkedHashMap<CanonicalElementName.Package, MutableList<KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType>>>()
+
+    private fun <T : LlvmType> defineOrDeclareThreadLocal(
+        owner: IrGlobalVariable,
+        name: String,
+        type: T,
+        initialValue: () -> LlvmValue<*>,
+    ): LlvmGlobal<T> {
+        if (!ownership.isOwned(owner.name)) {
+            return declareGlobal(type, LlvmThreadLocalMode.LOCAL_DYNAMIC, name)
+        }
+        return addGlobal(LlvmConstant(initialValue().raw, type), LlvmThreadLocalMode.LOCAL_DYNAMIC, name, LlvmLinkage.EXTERNAL)
+    }
 
     /**
      * Global variables that are initialized to a literal need no code, they are initialized by the loader.
      * All others are initialized on first access: the initializer of a global variable can depend on any other
      * global variable (also through the functions it calls), so there is no order that could be determined upfront.
-     * [threadInitializerFn] accesses all of them, so all globals are initialized by the time `main` runs.
+     * The thread initializer accesses all of them, so all globals are initialized by the time `main` runs.
      */
     fun registerGlobal(global: IrGlobalVariable) {
         val globalType = getReferenceSiteType(global.declaration.type)
-        val name = global.name.toString()
+        val name = uniqueSymbolName(global.name.toString())
 
-        val literalInitializer = literalConstant(global.initializer)
-            ?.takeIf { it.type.getRawInContext(this).pointer == globalType.getRawInContext(this).pointer }
-        if (literalInitializer != null) {
-            val allocation = addGlobal(
-                LlvmConstant(literalInitializer.raw, globalType),
-                LlvmThreadLocalMode.LOCAL_DYNAMIC,
-                name,
-            )
+        if (!global.needsCodeToInitialize) {
+            val allocation = defineOrDeclareThreadLocal(global, name, globalType) {
+                val literal = literalConstant(global.initializer)
+                    ?: throw CodeGenerationException(
+                        "The frontend says that the global variable $name needs no code to be initialized, " +
+                            "but its initializer is not a literal: ${global.initializer}. This is a bug in the compiler."
+                    )
+                if (literal.type.getRawInContext(this).pointer != globalType.getRawInContext(this).pointer) {
+                    throw CodeGenerationException(
+                        "The initializer of the global variable $name is of type ${literal.type}, but the variable is of type $globalType. " +
+                            "This is a bug in the compiler."
+                    )
+                }
+                literal
+            }
             global.declaration.emitRead = {
                 allocation.dereference()
             }
@@ -660,9 +743,43 @@ class EmergeLlvmContext(
             return
         }
 
-        val allocation = addGlobal(nullValue(globalType), LlvmThreadLocalMode.LOCAL_DYNAMIC, name)
-        val initState = addGlobal(s8(GLOBAL_INIT_STATE_UNINITIALIZED), LlvmThreadLocalMode.LOCAL_DYNAMIC, "$name\$initState")
+        val allocation = defineOrDeclareThreadLocal(global, name, globalType) { nullValue(globalType) }
+        val initState = defineOrDeclareThreadLocal(global, "$name\$initState", LlvmS8Type) { s8(GLOBAL_INIT_STATE_UNINITIALIZED) }
+        val assureInitializedFn = if (ownership.isOwned(global.name)) {
+            defineGlobalInitializer(global, name, allocation, initState)
+        } else {
+            declareFunction("$name\$init", LlvmFunctionType(LlvmVoidType, emptyList()))
+        }
 
+        val emitAssureInitialized: BasicBlockBuilder<EmergeLlvmContext, *>.() -> Unit = {
+            conditionalBranch(
+                condition = icmp(initState.dereference(), LlvmIntPredicate.NOT_EQUAL, context.s8(GLOBAL_INIT_STATE_INITIALIZED)),
+                ifTrue = {
+                    call(assureInitializedFn, emptyList())
+                    concludeBranch()
+                },
+            )
+        }
+        global.declaration.emitRead = {
+            emitAssureInitialized()
+            allocation.dereference()
+        }
+        global.declaration.emitWrite = { newValue ->
+            // otherwise the initializer would overwrite the value written here, later
+            emitAssureInitialized()
+            store(newValue, allocation)
+        }
+    }
+
+    /**
+     * @return a function that evaluates the initializer of [global], unless that has already happened on the current thread
+     */
+    private fun defineGlobalInitializer(
+        global: IrGlobalVariable,
+        name: String,
+        allocation: LlvmGlobal<LlvmType>,
+        initState: LlvmGlobal<LlvmS8Type>,
+    ): LlvmFunction<LlvmVoidType> {
         val runInitializerFn = KotlinLlvmFunction.define<EmergeLlvmContext, EmergeFallibleCallResult.OfVoid>(
             "$name\$initializer",
             EmergeFallibleCallResult.OfVoid,
@@ -689,6 +806,7 @@ class EmergeLlvmContext(
         val assureInitializedFn = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmVoidType>(
             "$name\$init",
             LlvmVoidType,
+            LlvmLinkage.EXTERNAL,
         ) {
             body {
                 val stateOnEntry = initState.dereference()
@@ -721,30 +839,37 @@ class EmergeLlvmContext(
                 retVoid()
             }
         }
-        val assureInitializedFnInContext = registerIntrinsic(assureInitializedFn)
-        globalVariableInitializers.add(assureInitializedFn)
-
-        val emitAssureInitialized: BasicBlockBuilder<EmergeLlvmContext, *>.() -> Unit = {
-            conditionalBranch(
-                condition = icmp(initState.dereference(), LlvmIntPredicate.NOT_EQUAL, context.s8(GLOBAL_INIT_STATE_INITIALIZED)),
-                ifTrue = {
-                    call(assureInitializedFnInContext, emptyList())
-                    concludeBranch()
-                },
-            )
-        }
-        global.declaration.emitRead = {
-            emitAssureInitialized()
-            allocation.dereference()
-        }
-        global.declaration.emitWrite = { newValue ->
-            // otherwise the initializer would overwrite the value written here, later
-            emitAssureInitialized()
-            store(newValue, allocation)
-        }
+        globalVariableInitializers.computeIfAbsent(global.name.parent) { ArrayList() }.add(assureInitializedFn)
+        return registerIntrinsic(assureInitializedFn)
     }
 
+    private val EmergeClassType.hasConstructorAndDestructor: Boolean
+        get() = irClass.autoboxer?.omitConstructorAndDestructor != true && irClass.canonicalName.toString() != "emerge.core.Array"
+
     private var structConstructorsRegistered: Boolean = false
+    private fun assureStructConstructorsRegistered() {
+        if (structConstructorsRegistered) {
+            return
+        }
+        structConstructorsRegistered = true
+        emergeStructs
+            .asSequence()
+            .filter { it.hasConstructorAndDestructor }
+            .forEach {
+                // TODO: this handling is wonky, needs more conceptual work
+                // the code will convert a return value of Unit to LLvmVoidType. That is correct except for this one
+                // function -> adapt
+                val returnTypeOverride = if (it == unitType) PointerToAnyEmergeValue else null
+                val ref = registerFunction(it.irClass.constructor, returnTypeOverride)
+                it.irClass.constructor.llvmRef = ref
+
+                registerFunction(it.irClass.destructor)
+                if (ownership.isOwned(it.irClass.canonicalName)) {
+                    defineFunctionBody(it.irClass.destructor)
+                }
+            }
+    }
+
     fun defineFunctionBody(fn: IrFunction) {
         if (getIntrinsic(fn) != null) {
             return
@@ -760,23 +885,7 @@ class EmergeLlvmContext(
             throw CodeGenerationException("Cannot define body for function ${fn.canonicalName} multiple times!")
         }
 
-        if (!structConstructorsRegistered) {
-            structConstructorsRegistered = true
-            emergeStructs
-                .asSequence()
-                .filter { it.irClass.autoboxer?.omitConstructorAndDestructor != true && it.irClass.canonicalName.toString() !in setOf("emerge.core.Array") }
-                .forEach {
-                    // TODO: this handling is wonky, needs more conceptual work
-                    // the code will convert a return value of Unit to LLvmVoidType. That is correct except for this one
-                    // function -> adapt
-                    val returnTypeOverride = if (it == unitType) PointerToAnyEmergeValue else null
-                    val ref = registerFunction(it.irClass.constructor, returnTypeOverride)
-                    it.irClass.constructor.llvmRef = ref
-
-                    registerFunction(it.irClass.destructor)
-                    defineFunctionBody(it.irClass.destructor)
-                }
-        }
+        assureStructConstructorsRegistered()
 
         val diBuilder = fn.declaredAt.file.diBuilder
         typeEnvironmentStack.addLast(TypeEnvironment(fn))
@@ -820,13 +929,78 @@ class EmergeLlvmContext(
         }
     }
 
-    lateinit var globalInitializerFn: KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType>
     /**
      * Initializes all global variables of the current thread that are not initialized yet. Panics if an
      * initializer throws.
      */
-    internal lateinit var threadInitializerFn: KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType>
-        private set
+    internal val threadInitializerFn: KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType> = KotlinLlvmFunction.define(
+        "_emerge_thread_init",
+        LlvmVoidType,
+    ) {
+        body {
+            // first, so that the initializers of the global variables can throw and panic
+            fun construct(type: EmergeClassType, arguments: List<LlvmValue<*>>): LlvmValue<LlvmPointerType<out EmergeHeapAllocated>> {
+                val result = call(type.irClass.constructor.llvmRef!!, arguments)
+                val instance = if (result.type is EmergeFallibleCallResult<*>) {
+                    @Suppress("UNCHECKED_CAST")
+                    (result as LlvmValue<EmergeFallibleCallResult<LlvmType>>).abortOnException { exceptionPtr ->
+                        callIntrinsic(panicOnThrowable, listOf(exceptionPtr))
+                        unreachable()
+                    }
+                } else result
+                return instance.reinterpretAs(PointerToAnyEmergeValue)
+            }
+            store(construct(stackTraceCollectorType, emptyList()), runtimeStackTraceCollectorSlot)
+            store(construct(fileDescriptorPrintStreamType, listOf(s32(2))), runtimePanicStreamSlot)
+
+            call(context.declareFunction(RuntimeSymbols.INITIALIZE_ALL_MODULES, LlvmFunctionType(LlvmVoidType, emptyList())), emptyList())
+            retVoid()
+        }
+    }
+
+    /**
+     * Defines the functions that the object file generated for linking calls, see [RuntimeSymbols.INITIALIZE_ALL_MODULES]
+     */
+    private fun defineModuleInitializers() {
+        for (module in ownership.ownedModules) {
+            val initializers = module.packages.flatMap { globalVariableInitializers[it.name] ?: emptyList() }
+            registerIntrinsic(KotlinLlvmFunction.define<EmergeLlvmContext, _>(
+                RuntimeSymbols.moduleInitializer(module.name),
+                LlvmVoidType,
+                LlvmLinkage.EXTERNAL,
+            ) {
+                body {
+                    for (assureInitializedFn in initializers) {
+                        callIntrinsic(assureInitializedFn, emptyList())
+                    }
+                    retVoid()
+                }
+            })
+        }
+    }
+
+    /**
+     * Other object files refer to the typeinfo of the types that this one owns, so all of it has to be there, whether
+     * it is used here or not.
+     */
+    private fun defineOwnedTypeinfo() {
+        emergeStructs
+            .filter { ownership.isOwned(it.irClass.canonicalName) }
+            .forEach {
+                if (it.irClass.autoboxer is Autoboxer.CFfiPointerType) {
+                    // an intrinsic; assureStructConstructorsRegistered skips it
+                    registerFunction(it.irClass.destructor)
+                }
+                typeinfoPointerOf(it.irClass)
+            }
+        emergeInterfaces
+            .filter { ownership.isOwned(it.canonicalName) }
+            .forEach { it.typeinfoHolder.getTypeinfoInContext(this) }
+        if (ownership.ownsRuntime) {
+            runtimeTypeinfo.forEach { it.provide(this) }
+        }
+    }
+
     private var completed = false
     fun complete() {
         if (completed) {
@@ -834,15 +1008,13 @@ class EmergeLlvmContext(
         }
         completed = true
 
-        emergeStructs.forEach {
-            if (it.irClass.autoboxer?.omitConstructorAndDestructor != true && it.irClass.canonicalName.toString() != "emerge.core.Array") {
-                defineFunctionBody(it.irClass.constructor)
-            }
-        }
+        assureStructConstructorsRegistered()
+        emergeStructs
+            .filter { it.hasConstructorAndDestructor && ownership.isOwned(it.irClass.canonicalName) }
+            .forEach { defineFunctionBody(it.irClass.constructor) }
 
-        atomInstances.forEach { (atomType, global) ->
-            Llvm.LLVMSetInitializer(global.raw, atomType.buildStaticConstant(emptyMap()).raw)
-        }
+        defineOwnedTypeinfo()
+        defineModuleInitializers()
 
         val metaReifiedTypeArgs = addGlobal(
             EmergeReferenceArrayType.buildConstantIn(
@@ -861,82 +1033,42 @@ class EmergeLlvmContext(
             reifiedNamedTypeClass.irClass.fieldOfMemberVariable("arguments") to buildConstantSliceOf(metaReifiedTypeArgs, 0),
         )).raw)
 
-        // todo: move to llvm global_ctors
-        // this doesn't work as of now because for some reason, llc doesn't emit them into the .init_array.X sections of the object file
-        globalInitializerFn = KotlinLlvmFunction.define(
-            "_emerge_static_init",
-            LlvmVoidType,
-        ) {
-            body {
-                // currently nothing to do here :)
-                retVoid()
-            }
-        }
-
-        threadInitializerFn = KotlinLlvmFunction.define(
-            "_emerge_thread_init",
-            LlvmVoidType,
-        ) {
-            body {
-                // first, so that the initializers of the global variables can throw and panic
-                fun construct(type: EmergeClassType, arguments: List<LlvmValue<*>>): LlvmValue<LlvmPointerType<out EmergeHeapAllocated>> {
-                    val result = call(type.irClass.constructor.llvmRef!!, arguments)
-                    val instance = if (result.type is EmergeFallibleCallResult<*>) {
-                        @Suppress("UNCHECKED_CAST")
-                        (result as LlvmValue<EmergeFallibleCallResult<LlvmType>>).abortOnException { exceptionPtr ->
-                            callIntrinsic(panicOnThrowable, listOf(exceptionPtr))
-                            unreachable()
-                        }
-                    } else result
-                    return instance.reinterpretAs(PointerToAnyEmergeValue)
-                }
-                store(construct(stackTraceCollectorType, emptyList()), runtimeStackTraceCollectorSlot)
-                store(construct(fileDescriptorPrintStreamType, listOf(s32(2))), runtimePanicStreamSlot)
-
-                for (assureInitializedFn in globalVariableInitializers) {
-                    callIntrinsic(assureInitializedFn, emptyList())
-                }
-                retVoid()
-            }
-        }
-
         // each intrinsic can introduce new ones that it references, loop until all are known
         val defined: MutableSet<KotlinLlvmFunction<*, *>> = Collections.newSetFromMap(IdentityHashMap())
         while (true) {
-            val allInstrinsics = kotlinLlvmFunctions.entries.toList()
-            var anyNewDefined = false
-            for (intrinsic in allInstrinsics) {
-                if (intrinsic.key in defined) {
-                    continue
-                }
-                intrinsic.value.defineBody()
-                defined.add(intrinsic.key)
-                anyNewDefined = true
+            // registering the functions of other modules declares all the intrinsics among them; only some are needed here
+            // toList: the entries of the map become invalid when functions get added while the bodies are generated
+            val newlyNeeded = kotlinLlvmFunctions.toList().filter { (intrinsic, inContext) ->
+                intrinsic !in defined && (intrinsic.linkage == LlvmLinkage.EXTERNAL || inContext.function.isUsed)
             }
-            if (!anyNewDefined) {
+            if (newlyNeeded.isEmpty()) {
                 break
             }
+            for ((intrinsic, inContext) in newlyNeeded) {
+                inContext.defineBody()
+                defined.add(intrinsic)
+            }
+        }
+        // only now all the atoms that are in use are known; the bodies of intrinsics can refer to further ones
+        atomInstances.forEach { (atomType, global) ->
+            Llvm.LLVMSetInitializer(global.raw, atomType.buildStaticConstant(emptyMap()).raw)
         }
 
-        addModuleFlag(
-            LlvmModuleFlagBehavior.ERROR,
-            "Debug Info Version",
-            this.s32(Llvm.LLVMDebugMetadataVersion()).toMetadata(),
-        )
-        // the linux platform reads the line tables at runtime to print source locations in stack traces
-        // (emerge-platform-linux/sourcelocations.em). It reads exactly this version.
-        addModuleFlag(
-            LlvmModuleFlagBehavior.ERROR,
-            "Dwarf Version",
-            this.s32(4).toMetadata(),
-        )
+        kotlinLlvmFunctions.entries
+            .filter { (intrinsic, _) -> intrinsic !in defined }
+            .forEach { (_, inContext) -> Llvm.LLVMDeleteFunction(inContext.function.address.raw) }
+
+        addDebugInfoModuleFlags()
 
         diBuilderCache.values.forEach { it.diFinalize() }
+        foreignTypesDiBuilderCache.values.forEach { it.diFinalize() }
     }
 
     override fun close() {
         diBuilderCache.values.forEach { it.close() }
         diBuilderCache.clear()
+        foreignTypesDiBuilderCache.values.forEach { it.close() }
+        foreignTypesDiBuilderCache.clear()
         super.close()
     }
 
@@ -1127,7 +1259,7 @@ class EmergeLlvmContext(
             }
         }
 
-        if (intrinsic == null && fn is IrBaseTypeFunction && fn.body == null && fn.canonicalName.simpleName == "fromString") {
+        if (intrinsic == null && fn is IrBaseTypeFunction && fn.implementation == IrFunction.Implementation.INTRINSIC && fn.canonicalName.simpleName == "fromString") {
             intrinsic = getWordFromStringImplementation(fn)
         }
 
@@ -1143,7 +1275,7 @@ class EmergeLlvmContext(
             }
         }
 
-        if (intrinsic == null && fn.body == null) {
+        if (intrinsic == null && fn.implementation != IrFunction.Implementation.EMERGE) {
             // overloads share the canonical name, e.g. the intrinsic Array::getAtIndex(UWord) and Array::getAtIndex(UWordRange)
             intrinsic = intrinsicFunctions[fn.canonicalName.toString()]?.let {
                 this.registerIntrinsic(it as KotlinLlvmFunction<in EmergeLlvmContext, *>)
@@ -1154,8 +1286,14 @@ class EmergeLlvmContext(
     }
 
     companion object {
-        fun createDoAndDispose(target: LlvmTarget, emitDebugInfo: Boolean, action: (EmergeLlvmContext) -> Unit) {
-            return EmergeLlvmContext(target, emitDebugInfo).use(action)
+        fun createDoAndDispose(
+            target: LlvmTarget,
+            emitDebugInfo: Boolean,
+            ownership: ModuleOwnership = ModuleOwnership.EVERYTHING,
+            entrypointModule: CanonicalElementName.Package? = null,
+            action: (EmergeLlvmContext) -> Unit,
+        ) {
+            return EmergeLlvmContext(target, emitDebugInfo, ownership, entrypointModule).use(action)
         }
     }
 }
@@ -1239,12 +1377,7 @@ fun <T : LlvmType> BasicBlockBuilder<EmergeLlvmContext, *>.heapAllocate(type: T,
  * Whether this is an intrinsic function that needs an implementation from the backend. Assumes that none was found.
  */
 internal val IrFunction.isIntrinsicWithoutImplementation: Boolean get() {
-    if (body != null || isExternalC || isAlwaysReplacedOnInvocation) {
-        return false
-    }
-
-    val isAbstract = this is IrMemberFunction && supportsDynamicDispatch && ownerBaseType is IrInterface
-    return !isAbstract
+    return implementation == IrFunction.Implementation.INTRINSIC && !isAlwaysReplacedOnInvocation
 }
 
 private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {

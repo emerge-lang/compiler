@@ -8,6 +8,7 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.missingVirtualFunction
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.EmergeConstants
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import java.nio.file.Paths
@@ -53,7 +54,7 @@ class VTableAlgorithmTest : FreeSpec({
                                     override val declaresReceiver = true
                                     override val returnType = IrSimpleTypeImpl(MockIrUnit, IrTypeMutability.READONLY, false)
                                     override val isNothrow = false
-                                    override val isExternalC = false
+                                    override val implementation = IrFunction.Implementation.ABSTRACT
                                     override val externalSymbolName: String? = null
                                     override val body: IrCodeChunk? = null
                                     override val declaredAt = MockSourceLocation
@@ -108,7 +109,7 @@ class VTableAlgorithmTest : FreeSpec({
                                     override val declaresReceiver = true
                                     override val returnType = superFn.returnType
                                     override val isNothrow = superFn.isNothrow
-                                    override val isExternalC = superFn.isExternalC
+                                    override val implementation = IrFunction.Implementation.EMERGE
                                     override val externalSymbolName: String? = null
                                     override val body: IrCodeChunk = object : IrCodeChunk {
                                         override val components = emptyList<IrExecutable>()
@@ -167,6 +168,60 @@ class VTableAlgorithmTest : FreeSpec({
                 }
             }
         }
+    }
+
+    "the hash of a function does not depend on the rest of the program" {
+        // modules are compiled separately, and each compilation sees only the modules that it depends on
+        fun mockInterface(typeName: String): IrInterface {
+            val mockedInterface = mockk<IrInterface>()
+            val name = CanonicalElementName.BaseType(CanonicalElementName.Package(listOf("hashtest")), typeName)
+            every { mockedInterface.canonicalName } returns name
+            every { mockedInterface.supertypes } returns emptySet()
+            val functions = listOf("foo", "bar").map { functionName ->
+                val function = mockk<IrMemberFunction>()
+                every { function.canonicalName } returns CanonicalElementName.Function(name, functionName)
+                every { function.ownerBaseType } returns mockedInterface
+                every { function.parameters } returns emptyList()
+                every { function.overrides } returns emptySet()
+                SingletonIrOverloadGroup(function)
+            }
+            every { mockedInterface.memberFunctions } returns functions
+            return mockedInterface
+        }
+
+        fun hashesInProgramOf(vararg interfaceNames: String): Map<String, ULong> {
+            val mockedInterfaces = interfaceNames.map(::mockInterface).toSet()
+            val implementation = mockk<IrClass> {
+                every { canonicalName } returns CanonicalElementName.BaseType(CanonicalElementName.Package(listOf("hashtest")), "Implementation")
+                every { supertypes } returns mockedInterfaces
+            }
+            val program = mockk<IrSoftwareContext> {
+                every { modules } returns setOf(mockk {
+                    every { packages } returns setOf(
+                        mockk {
+                            every { name } returns CanonicalElementName.Package(listOf("hashtest"))
+                            every { classes } returns setOf(implementation)
+                            every { interfaces } returns mockedInterfaces
+                        },
+                        mockk {
+                            every { name } returns EmergeConstants.CoreModule.NAME
+                            every { classes } returns setOf(object : MockCoreType("Array") {})
+                            every { interfaces } returns emptySet()
+                        },
+                    )
+                })
+            }
+            program.assignVirtualFunctionHashes()
+            return mockedInterfaces
+                .flatMap { it.memberFunctions }
+                .flatMap { it.overloads }
+                .associate { it.canonicalName.toString() to it.rootSignatureHash }
+        }
+
+        val inSmallProgram = hashesInProgramOf("B")
+        val inLargerProgram = hashesInProgramOf("A", "B", "C")
+        inLargerProgram.values.toSet().size shouldBe 6
+        inLargerProgram.filterKeys { it in inSmallProgram } shouldBe inSmallProgram
     }
 })
 

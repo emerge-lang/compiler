@@ -1,5 +1,6 @@
 package compiler.binding.basetype
 
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.InternalCompilerError
 import compiler.ast.*
 import compiler.ast.type.*
@@ -147,6 +148,10 @@ class BoundClassDestructor(
     }
 
     private val backendIr by lazy {
+        if (classDef.isCompiledElsewhere) {
+            return@lazy IrDestructorImpl(this, null)
+        }
+
         val selfTemporary = IrCreateTemporaryValueImpl(
             IrVariableAccessExpressionImpl(parameters.parameters.single().backendIrDeclaration)
         )
@@ -226,14 +231,16 @@ typealias DestructorCodeGenerator = (self: IrCreateTemporaryValue) -> IrExecutab
 
 private class IrDestructorImpl(
     val dtor: BoundClassDestructor,
-    override val body: IrCodeChunk,
+    /** null if compiled elsewhere */
+    private val code: IrCodeChunk?,
 ) : IrMemberFunction {
+    override val body: IrCodeChunk get() = code ?: throw InternalCompilerError("The code of $canonicalName is in another module")
     override val canonicalName = dtor.canonicalName
     override val parameters = dtor.parameters.parameters.map { it.backendIrDeclaration }
     override val typeParameters = emptyList<IrBaseType.Parameter>()
     override val declaresReceiver = true
     override val returnType = dtor.returnType.toBackendIr()
-    override val isExternalC = false
+    override val implementation = IrFunction.Implementation.EMERGE
     override val externalSymbolName: String? = null
     override val isNothrow = dtor.attributes.isDeclaredNothrow
     override val ownerBaseType get() = dtor.classDef.toBackendIr()

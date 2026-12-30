@@ -26,15 +26,17 @@ class UnimplementedIntrinsicsTest : FreeSpec({
 
     fun toplevel(hasBody: Boolean = false, isExternalC: Boolean = false) = mockk<IrFunction> {
         every { canonicalName } returns CanonicalElementName.Function(testPackage, "magic")
-        every { body } returns if (hasBody) mockk() else null
-        every { this@mockk.isExternalC } returns isExternalC
+        every { implementation } returns when {
+            hasBody -> IrFunction.Implementation.EMERGE
+            isExternalC -> IrFunction.Implementation.EXTERNAL_C
+            else -> IrFunction.Implementation.INTRINSIC
+        }
     }
 
     fun member(owner: IrBaseType, name: String, isStatic: Boolean, nParameters: Int) = mockk<IrMemberFunction> {
         every { canonicalName } returns CanonicalElementName.Function(owner.canonicalName, name)
         every { ownerBaseType } returns owner
-        every { body } returns null
-        every { isExternalC } returns false
+        every { implementation } returns if (owner is IrInterface && !isStatic) IrFunction.Implementation.ABSTRACT else IrFunction.Implementation.INTRINSIC
         every { declaresReceiver } returns !isStatic
         every { supportsDynamicDispatch } returns !isStatic
         every { parameters } returns List(nParameters) { mockk() }

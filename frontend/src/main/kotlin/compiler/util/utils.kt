@@ -37,29 +37,40 @@ fun <T : Any> Iterable<T>.mapNullableBoolReduceOr(onEmpty: Boolean?, map: (T) ->
  * Arranges the given elements such that for any element `e` its index `i` in the output is greater than the index
  * of all of its dependencies according to `dependsOn`.
  * @param dependsOn first argument is `element`, the second is `dependency`. Returns `true` when `dependency` is a dependency of `element`, false otherwise.
+ * Which one of the possible orders that is depends only on the order of the input.
  * @throws CircularDependencyException
+ * @throws IllegalArgumentException if an element is given more than once; the output would have to list it twice
  */
 fun <T : Any> Iterable<T>.sortedTopologically(dependsOn: (element: T, dependency: T) -> Boolean): List<T> {
+    val seen = java.util.Collections.newSetFromMap(IdentityHashMap<T, Boolean>())
+    val duplicates = LinkedHashSet<T>()
+    this.forEach { if (!seen.add(it)) duplicates.add(it) }
+    require(duplicates.isEmpty()) { "Cannot sort elements that are given more than once: ${duplicates.joinToString()}" }
+
     val elementsToSort: MutableMap<T, List<T>> = this.associateWithTo(IdentityHashMap()) { element ->
         this.filter { possibleDependency -> possibleDependency !== element && dependsOn(element, possibleDependency) }
     }
 
+    // the order of the map is random
+    val remaining = this.toMutableList()
     val sorted = ArrayList<T>(elementsToSort.size)
-    while (elementsToSort.isNotEmpty()) {
+    while (remaining.isNotEmpty()) {
         var anyRemoved = false
-        val elementsIterator = elementsToSort.iterator()
+        val elementsIterator = remaining.iterator()
         while (elementsIterator.hasNext()) {
-            val (element, dependencies) = elementsIterator.next()
+            val element = elementsIterator.next()
+            val dependencies = elementsToSort.getValue(element)
             if (dependencies.none { it in elementsToSort }) {
                 // no dependency to be sorted -> all are sorted
                 sorted.add(element)
                 elementsIterator.remove()
+                elementsToSort.remove(element)
                 anyRemoved = true
             }
         }
 
         if (!anyRemoved) {
-            throw CircularDependencyException(elementsToSort.firstNotNullOf { it.key })
+            throw CircularDependencyException(remaining.first())
         }
     }
 

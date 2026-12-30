@@ -54,7 +54,7 @@ class BoundTopLevelFunction(
 
     /**
      * The entry point of a program takes no parameter, or the root token as its only one. The platform has nothing
-     * else to pass.
+     * else to pass. It returns nothing: there is nobody to receive a value once the program ends.
      */
     private fun validateMainSignature(diagnosis: Diagnosis) {
         if (name != MAIN_FUNCTION_NAME) {
@@ -71,6 +71,11 @@ class BoundTopLevelFunction(
         }
         if (!isLegal) {
             diagnosis.add(IllegalMainSignatureDiagnostic(parameters.parameters.first().declaration.span))
+        }
+
+        val localReturnType = returnType
+        if (localReturnType != null && !localReturnType.isErroneous && !(localReturnType is RootResolvedTypeReference && localReturnType.baseType == functionRootContext.swCtx.unit)) {
+            diagnosis.add(IllegalMainSignatureDiagnostic(declaredAt, "returns nothing: `fn main() { ... }`, or a single expression that has no value"))
         }
     }
 
@@ -90,7 +95,7 @@ private class IrTopLevelFunctionImpl(
     override val typeParameters by lazy { boundFn.declaredTypeParameters.map { it.toBackendIr() } }
     override val declaresReceiver = boundFn.declaresReceiver
     override val returnType by lazy { boundFn.returnType!!.toBackendIr() }
-    override val isExternalC = boundFn.attributes.externalAttribute?.ffiName?.value == "C"
+    override val implementation = boundFn.backendImplementation
     override val externalSymbolName = boundFn.externalSymbolName
     override val isNothrow = boundFn.attributes.isDeclaredNothrow
     override val body: IrCodeChunk? by lazy { boundFn.getFullBodyBackendIr() }

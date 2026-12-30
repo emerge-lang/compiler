@@ -252,7 +252,7 @@ private fun resolveSingleSymbolInPackage(packageContext: PackageContext, simpleN
         return ResolutionResult.Variable(simpleNameToken, variable)
     }
 
-    return ResolutionResult.SymbolNotDefined(packageContext.packageName, simpleNameToken)
+    return ResolutionResult.SymbolNotDefined(packageContext, simpleNameToken)
 }
 
 private sealed interface ResolutionResult : SemanticallyAnalyzable {
@@ -304,11 +304,13 @@ private sealed interface ResolutionResult : SemanticallyAnalyzable {
         }
     }
 
-    class SymbolNotDefined(val packageName: CanonicalElementName.Package, val simpleNameToken: IdentifierToken) : ResolutionResult {
+    class SymbolNotDefined(val packageContext: PackageContext, val simpleNameToken: IdentifierToken) : ResolutionResult {
         override val isErroneous = true
 
         override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
-            diagnosis.add(UnresolvableImportDiagnostic(packageName, simpleNameToken))
+            val packageName = packageContext.packageName
+            val isHidden = packageContext.moduleContext.softwareContext.isHiddenInCompiledModule(packageName, simpleNameToken.value)
+            diagnosis.add(UnresolvableImportDiagnostic(packageName, simpleNameToken, isHidden))
         }
 
         override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {

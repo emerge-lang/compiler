@@ -15,7 +15,30 @@
     <build>
         <sourceDirectory>src/main/kotlin</sourceDirectory>
         <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
+            <plugin>
+                <!-- for emerge-toolchain-version.properties -->
+                <groupId>io.github.git-commit-id</groupId>
+                <artifactId>git-commit-id-maven-plugin</artifactId>
+                <version>10.1.1</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>revision</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <failOnNoGitDirectory>true</failOnNoGitDirectory>
+                    <commitIdGenerationMode>full</commitIdGenerationMode>
+                </configuration>
+            </plugin>
             <plugin>
                 <artifactId>kotlin-maven-plugin</artifactId>
                 <groupId>org.jetbrains.kotlin</groupId>
@@ -81,7 +104,7 @@
                             <goal>java</goal>
                         </goals>
                         <configuration>
-                            <mainClass>io.github.tmarsteel.emerge.toolchain.CompileCommandKt</mainClass>
+                            <mainClass>io.github.tmarsteel.emerge.toolchain.ToolchainMainKt</mainClass>
                             <arguments>
                                 <argument>compilertest</argument>
                                 <argument>${project.parent.basedir}/emerge-test-sources</argument>
@@ -150,6 +173,8 @@
     </build>
 
     <properties>
+        <!-- git.build.time is not that, but project.build.outputTimestamp: a constant, unless configured -->
+        <actualBuildTime>${maven.build.timestamp}</actualBuildTime>
         <jackson.version>2.13.3</jackson.version>
     </properties>
 

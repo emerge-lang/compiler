@@ -3,7 +3,6 @@ package compiler.binding.type
 import compiler.binding.basetype.BoundBaseType
 import compiler.binding.basetype.BoundSupertypeDeclaration
 import io.github.tmarsteel.emerge.common.zip
-import java.util.IdentityHashMap
 
 open class PartialPreprocessedInheritanceTree(
     val parameterizedSupertypes: Map<BoundBaseType, RootResolvedTypeReference>,
@@ -23,7 +22,7 @@ open class PartialPreprocessedInheritanceTree(
             partialTrees: Iterable<PartialPreprocessedInheritanceTree>,
             detectedCycles: Set<BoundSupertypeDeclaration>,
         ): PreprocessedInheritanceTree {
-            val mergedParameterizedSupertypes = IdentityHashMap<BoundBaseType, RootResolvedTypeReference>()
+            val mergedParameterizedSupertypes = LinkedHashMap<BoundBaseType, RootResolvedTypeReference>()
             val inconsistentBindings = mutableMapOf<Pair<BoundBaseType, BoundTypeParameter>, MutableSet<BoundTypeArgument>>()
             for (partialTree in partialTrees) {
                 for ((baseType, parameterized) in partialTree.parameterizedSupertypes) {

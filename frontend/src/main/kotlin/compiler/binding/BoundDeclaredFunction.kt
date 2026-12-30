@@ -1,5 +1,7 @@
 package compiler.binding
 
+import compiler.InternalCompilerError
+import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import compiler.ast.Executable
 import compiler.ast.FunctionDeclaration
 import compiler.ast.VariableOwnership
@@ -59,80 +61,91 @@ abstract class BoundDeclaredFunction(
 
     private val seanHelper = SeanHelper()
 
+    /** applies the `Suppress` annotations on this function to everything in it, null if there are no annotations */
+    private val suppression = if (annotations.annotations.isEmpty()) null else DiagnosticSuppression()
+
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
         return seanHelper.phase1(diagnosis) {
             annotations.semanticAnalysisPhase1(diagnosis)
-            attributes.semanticAnalysisPhase1(diagnosis)
+            semanticAnalysisPhase1WithoutAnnotations(suppression?.wrap(diagnosis) ?: diagnosis)
+        }
+    }
 
-            declaredTypeParameters.forEach { it.semanticAnalysisPhase1(diagnosis) }
-            parameters.semanticAnalysisPhase1(diagnosis)
+    private fun semanticAnalysisPhase1WithoutAnnotations(diagnosis: Diagnosis) {
+        attributes.semanticAnalysisPhase1(diagnosis)
 
-            if (declaration.parsedReturnType != null) {
-                returnType = functionRootContext.resolveType(declaration.parsedReturnType)
-                if (body !is Body.SingleExpression) {
-                    returnType = returnType?.defaultMutabilityTo(TypeMutability.READONLY)
-                }
+        declaredTypeParameters.forEach { it.semanticAnalysisPhase1(diagnosis) }
+        parameters.semanticAnalysisPhase1(diagnosis)
+
+        if (declaration.parsedReturnType != null) {
+            returnType = functionRootContext.resolveType(declaration.parsedReturnType)
+            if (body !is Body.SingleExpression) {
+                returnType = returnType?.defaultMutabilityTo(TypeMutability.READONLY)
             }
+        }
 
-            this.body?.semanticAnalysisPhase1(diagnosis)
+        this.body?.semanticAnalysisPhase1(diagnosis)
 
-            returnType?.let {
-                body?.setExpectedReturnType(it, diagnosis)
-            }
+        returnType?.let {
+            body?.setExpectedReturnType(it, diagnosis)
         }
     }
 
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
             annotations.semanticAnalysisPhase2(diagnosis)
-
-            handleCyclicInvocation(
-                context = this,
-                action = { this.body?.semanticAnalysisPhase2(diagnosis) },
-                onCycle = {
-                    diagnosis.typeDeductionError(
-                        "Cannot infer the return type of function $name because the type inference is cyclic here. Specify the type of one element explicitly.",
-                        declaredAt
-                    )
-                }
-            )
-
-            if (returnType == null) {
-                if (this.body is Body.SingleExpression) {
-                    this.returnType = this.body.expression.type
-                } else {
-                    this.returnType = functionRootContext.swCtx.unit.getBoundReferenceAssertNoTypeParameters(declaredAt)
-                        .withMutability(TypeMutability.READONLY)
-                }
-            }
-
-            receiverType?.let {
-                it.validate(TypeUseSite.InUsage(it.span, this), diagnosis)
-            }
-            parameterTypes.forEach {
-                it?.validate(TypeUseSite.InUsage(it.span, this), diagnosis)
-            }
-            returnType?.let {
-                val returnTypeUseSite = TypeUseSite.OutUsage(
-                    declaration.parsedReturnType?.span
-                        ?: this.declaredAt,
-                    this,
-                )
-                it.validate(returnTypeUseSite, diagnosis)
-            }
-            declaredTypeParameters.forEach {
-                it.semanticAnalysisPhase2(diagnosis)
-                if (it.astNode.variance != TypeVariance.UNSPECIFIED) {
-                    diagnosis.varianceOnFunctionTypeParameter(it)
-                }
-            }
-            body?.semanticAnalysisPhase2(diagnosis)
-            if (attributes.isDeclaredNothrow) {
-                body?.setNothrow(NothrowViolationDiagnostic.SideEffectBoundary.Function(this))
-            }
-
-            attributes.firstAccessorAttribute?.kind?.validateContract(this, diagnosis)
+            suppression?.setSuppressedTypesAndDrain(annotations.suppressedDiagnosticTypes)
+            semanticAnalysisPhase2WithoutAnnotations(suppression?.wrap(diagnosis) ?: diagnosis)
         }
+    }
+
+    private fun semanticAnalysisPhase2WithoutAnnotations(diagnosis: Diagnosis) {
+        handleCyclicInvocation(
+            context = this,
+            action = { this.body?.semanticAnalysisPhase2(diagnosis) },
+            onCycle = {
+                diagnosis.typeDeductionError(
+                    "Cannot infer the return type of function $name because the type inference is cyclic here. Specify the type of one element explicitly.",
+                    declaredAt
+                )
+            }
+        )
+
+        if (returnType == null) {
+            if (this.body is Body.SingleExpression) {
+                this.returnType = this.body.expression.type
+            } else {
+                this.returnType = functionRootContext.swCtx.unit.getBoundReferenceAssertNoTypeParameters(declaredAt)
+                    .withMutability(TypeMutability.READONLY)
+            }
+        }
+
+        receiverType?.let {
+            it.validate(TypeUseSite.InUsage(it.span, this), diagnosis)
+        }
+        parameterTypes.forEach {
+            it?.validate(TypeUseSite.InUsage(it.span, this), diagnosis)
+        }
+        returnType?.let {
+            val returnTypeUseSite = TypeUseSite.OutUsage(
+                declaration.parsedReturnType?.span
+                    ?: this.declaredAt,
+                this,
+            )
+            it.validate(returnTypeUseSite, diagnosis)
+        }
+        declaredTypeParameters.forEach {
+            it.semanticAnalysisPhase2(diagnosis)
+            if (it.astNode.variance != TypeVariance.UNSPECIFIED) {
+                diagnosis.varianceOnFunctionTypeParameter(it)
+            }
+        }
+        body?.semanticAnalysisPhase2(diagnosis)
+        if (attributes.isDeclaredNothrow) {
+            body?.setNothrow(NothrowViolationDiagnostic.SideEffectBoundary.Function(this))
+        }
+
+        attributes.firstAccessorAttribute?.kind?.validateContract(this, diagnosis)
     }
 
     /**
@@ -156,23 +169,30 @@ abstract class BoundDeclaredFunction(
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         return seanHelper.phase3(diagnosis) {
             annotations.semanticAnalysisPhase3(diagnosis)
-            validateOwnResultCanBeIsolated(diagnosis)
+            semanticAnalysisPhase3WithoutAnnotations(suppression?.wrap(diagnosis) ?: diagnosis)
+        }
+    }
 
-            declaredTypeParameters.forEach { it.semanticAnalysisPhase3(diagnosis) }
+    private fun semanticAnalysisPhase3WithoutAnnotations(diagnosis: Diagnosis) {
+        if (declaration.parsedReturnType == null && body is Body.SingleExpression) {
+            warnIfInferredTypeIsExported(attributes.visibility, (this as? BoundMemberFunction)?.ownerBaseType, this, returnType, declaredAt, diagnosis)
+        }
+        validateOwnResultCanBeIsolated(diagnosis)
 
-            if (body != null) {
-                body.semanticAnalysisPhase3(diagnosis)
+        declaredTypeParameters.forEach { it.semanticAnalysisPhase3(diagnosis) }
 
-                // assure all paths return or throw
-                if (!body.modifiedContext.getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
-                    val localReturnType = returnType
-                    // if the function is declared to return Unit a return of Unit is implied and should be inserted by backends
-                    // if this is a single-expression function (fun a() = 3), return is implied
-                    if (localReturnType == null || this.body !is Body.SingleExpression) {
-                        val isImplicitUnitReturn = localReturnType is RootResolvedTypeReference && localReturnType.baseType == functionRootContext.swCtx.unit
-                        if (!isImplicitUnitReturn) {
-                            diagnosis.uncertainTermination(this)
-                        }
+        if (body != null) {
+            body.semanticAnalysisPhase3(diagnosis)
+
+            // assure all paths return or throw
+            if (!body.modifiedContext.getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
+                val localReturnType = returnType
+                // if the function is declared to return Unit a return of Unit is implied and should be inserted by backends
+                // if this is a single-expression function (fun a() = 3), return is implied
+                if (localReturnType == null || this.body !is Body.SingleExpression) {
+                    val isImplicitUnitReturn = localReturnType is RootResolvedTypeReference && localReturnType.baseType == functionRootContext.swCtx.unit
+                    if (!isImplicitUnitReturn) {
+                        diagnosis.uncertainTermination(this)
                     }
                 }
             }
@@ -192,6 +212,13 @@ abstract class BoundDeclaredFunction(
                     functionRootContext.addDeferredCode(DeferredLocalVariableGCRelease(param))
                 }
         }
+    }
+
+    val backendImplementation: IrFunction.Implementation get() = when {
+        body != null -> IrFunction.Implementation.EMERGE
+        attributes.externalAttribute?.ffiName?.value == "C" -> IrFunction.Implementation.EXTERNAL_C
+        attributes.impliesNoBody -> IrFunction.Implementation.INTRINSIC
+        else -> IrFunction.Implementation.ABSTRACT
     }
 
     fun getFullBodyBackendIr(): IrCodeChunk? {
@@ -286,6 +313,13 @@ abstract class BoundDeclaredFunction(
                     context.getFunctionDeferredCode().mapToBackendIrWithDebugLocations() +
                     listOf(IrReturnStatementImpl(IrTemporaryValueReferenceImpl(resultTemporary)))
                 )
+            }
+        }
+
+        /** see [FunctionDeclaration.Body.CompiledElsewhere] */
+        class CompiledElsewhere(empty: BoundCodeChunk) : Body, BoundExecutable<Executable> by empty {
+            override fun toBackendIr(): IrCodeChunk {
+                throw InternalCompilerError("The code of functions in other modules is not available")
             }
         }
 

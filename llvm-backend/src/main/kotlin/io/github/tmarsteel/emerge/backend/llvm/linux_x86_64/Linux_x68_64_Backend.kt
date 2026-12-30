@@ -8,6 +8,7 @@ import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS32Type
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmVoidType
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmLinkage
 import io.github.tmarsteel.emerge.backend.llvm.linux.GlibcBackend
 import io.github.tmarsteel.emerge.backend.llvm.linux.UnixPath
 import io.github.tmarsteel.emerge.common.CanonicalElementName
@@ -37,7 +38,7 @@ class Linux_x68_64_Backend : GlibcBackend() {
     override fun registerArchitectureSpecificIntrinsics(llvmContext: EmergeLlvmContext) {
         // libunwinds x86_64 resume code references this symbol, but the generic (_U-prefixed) part of
         // libunwind-x86_64.a does not define it; it only goes into the local-only (_UL-prefixed) objects
-        llvmContext.registerIntrinsic(KotlinLlvmFunction.define("_Ux86_64_setcontext", LlvmS32Type) {
+        llvmContext.registerIntrinsic(KotlinLlvmFunction.define("_Ux86_64_setcontext", LlvmS32Type, LlvmLinkage.EXTERNAL) {
             val contextPtr by param(pointerTo(LlvmVoidType))
             body {
                 val setctxfnaddr = context.getNamedFunctionAddress("setcontext")!!

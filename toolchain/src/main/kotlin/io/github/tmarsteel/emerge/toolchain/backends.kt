@@ -5,7 +5,7 @@ import io.github.tmarsteel.emerge.backend.api.EmergeBackend
 import java.util.ServiceLoader
 import java.util.stream.Collectors
 
-internal val backends: Map<String, EmergeBackend<*, *>> = ServiceLoader.load(EmergeBackend::class.java)
+internal val backends: Map<String, EmergeBackend<*>> = ServiceLoader.load(EmergeBackend::class.java)
     .stream()
     .map { it.get() }
     .collect(Collectors.toMap(

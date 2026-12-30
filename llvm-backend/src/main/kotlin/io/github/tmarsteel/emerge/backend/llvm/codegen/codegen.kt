@@ -1201,7 +1201,7 @@ private sealed interface ArrayDispatchOverride {
         }
 
         private fun findForInstanceFunction(invocation: IrStaticDispatchFunctionInvocationExpression, context: EmergeLlvmContext): ArrayDispatchOverride {
-            if (invocation.function.body != null) {
+            if (invocation.function.implementation != IrFunction.Implementation.INTRINSIC) {
                 // only the intrinsic accessors are optimized, e.g. not getAtIndex(UWordRange)
                 return None
             }

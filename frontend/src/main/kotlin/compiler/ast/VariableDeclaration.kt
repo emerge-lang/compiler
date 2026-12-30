@@ -35,8 +35,17 @@ data class VariableDeclaration(
     val ownership: Pair<VariableOwnership, KeywordToken>?,
     val name: IdentifierToken,
     val type: TypeReference?,
-    val initializerExpression: Expression?
+    val initializerExpression: Expression?,
+    /** in place of the [initializerExpression], for global variables in modules that are compiled already */
+    val compiledInitializer: CompiledInitializer? = null,
 ) : Statement, AstFileLevelDeclaration {
+    class CompiledInitializer(
+        /** see [compiler.binding.expression.BoundExpression.isCompileTimeConstant] */
+        val isCompileTimeConstant: Boolean,
+        /** see [io.github.tmarsteel.emerge.backend.api.ir.IrGlobalVariable.needsCodeToInitialize] */
+        val needsCode: Boolean,
+    )
+
     override val span get() = declaredAt
     val isReAssignable: Boolean = varToken != null
 

@@ -3,6 +3,7 @@ package io.github.tmarsteel.emerge.backend.llvm.dsl
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeLlvmContext
 import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmDwarfEmissionKind
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmLinkage
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmValueRef
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import java.nio.file.Path
@@ -12,6 +13,11 @@ class KotlinLlvmFunction<C : LlvmContext, R : LlvmType> private constructor(
     val name: String,
     val declaredOn: StackTraceElement,
     val returnType: R,
+    /**
+     * By default, every object file that uses the function has a copy of its own. With [LlvmLinkage.EXTERNAL], other
+     * object files and libraries can call it by its [name]; there can be only one in the entire program then.
+     */
+    val linkage: LlvmLinkage,
     val definition: DefinitionReceiver<C, R>.() -> Unit
 ) {
     /**
@@ -24,6 +30,10 @@ class KotlinLlvmFunction<C : LlvmContext, R : LlvmType> private constructor(
         val functionType = LlvmFunctionType(returnType, definitionReceiver.parameters.map { it.type })
         val functionRaw = Llvm.LLVMAddFunction(context.module, name, functionType.getRawInContext(context))
         val function = LlvmFunction(LlvmConstant(functionRaw, LlvmFunctionAddressType), functionType)
+        Llvm.LLVMSetLinkage(functionRaw, linkage)
+        if (linkage == LlvmLinkage.EXTERNAL) {
+            context.assureHasSymbolName(functionRaw, name)
+        }
         definitionReceiver.attributes.forEach(function::addAttributeToFunction)
         function.addAttributeToFunction(LlvmFunctionAttribute.UnwindTableAsync)
         return DeclaredInContextImpl(
@@ -40,6 +50,7 @@ class KotlinLlvmFunction<C : LlvmContext, R : LlvmType> private constructor(
         name,
         declaredOn,
         returnType,
+        linkage,
         definition,
     )
 
@@ -67,10 +78,13 @@ class KotlinLlvmFunction<C : LlvmContext, R : LlvmType> private constructor(
         fun <C : LlvmContext, R : LlvmType> define(
             name: String,
             returnType: R,
+            linkage: LlvmLinkage = LlvmLinkage.INTERNAL,
             definition: DefinitionReceiver<C, R>.() -> Unit
         ): KotlinLlvmFunction<C, R> {
-            val declaredOn = Thread.currentThread().stackTrace[2]
-            return KotlinLlvmFunction(name, declaredOn, returnType, definition)
+            val declaredOn = Thread.currentThread().stackTrace
+                .drop(1)
+                .first { !it.className.startsWith(KotlinLlvmFunction::class.java.name) }
+            return KotlinLlvmFunction(name, declaredOn, returnType, linkage, definition)
         }
 
         context(builder: BasicBlockBuilder<EmergeLlvmContext, *>)
