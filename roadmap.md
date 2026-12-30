@@ -5,7 +5,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
    11. provide access to argv, env and aux
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
-   20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
    32. allow semicolons as an alternative to semantic newlines. So you can write `fn x() { a(); b(); }` as well as `class X { a = 0; b = 2; }`

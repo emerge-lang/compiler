@@ -826,38 +826,38 @@ class TypeErrors : FreeSpec({
 
             "is the bound as the other type arguments make it" - {
                 val declarations = """
-                    interface Comparator<T> {}
-                    class StringComparator : Comparator<String> {}
-                    class NumberComparator : Comparator<S32> {}
-                    class Sorted<T, C : Comparator<T>> {
+                    interface Ordering<T> {}
+                    class StringOrdering : Ordering<String> {}
+                    class NumberOrdering : Ordering<S32> {}
+                    class Sorted<T, C : Ordering<T>> {
                         c: C = init
                     }
                 """.trimIndent()
 
                 "takes a value that fits" {
                     validateModule(declarations + "\n" + """
-                        fn test(s: Sorted<String, StringComparator>) -> Sorted<String, *> = s
+                        fn test(s: Sorted<String, StringOrdering>) -> Sorted<String, *> = s
                     """.trimIndent())
                         .shouldHaveNoDiagnostics()
                 }
 
                 "reads as the instantiated bound" {
                     validateModule(declarations + "\n" + """
-                        fn test(s: Sorted<String, *>) -> Comparator<String> = s.c
+                        fn test(s: Sorted<String, *>) -> Ordering<String> = s.c
                     """.trimIndent())
                         .shouldHaveNoDiagnostics()
                 }
 
                 "doesn't read as the bound for another type argument" {
                     validateModule(declarations + "\n" + """
-                        fn test(s: Sorted<String, *>) -> Comparator<S32> = s.c
+                        fn test(s: Sorted<String, *>) -> Ordering<S32> = s.c
                     """.trimIndent())
                         .shouldFind<ReturnTypeMismatchDiagnostic>()
                 }
 
                 "with a wildcard for the other type argument, too" {
                     validateModule(declarations + "\n" + """
-                        fn test(s: Sorted<S32, NumberComparator>) -> Comparator<*> {
+                        fn test(s: Sorted<S32, NumberOrdering>) -> Ordering<*> {
                             any: Sorted<*, *> = s
                             return any.c
                         }
