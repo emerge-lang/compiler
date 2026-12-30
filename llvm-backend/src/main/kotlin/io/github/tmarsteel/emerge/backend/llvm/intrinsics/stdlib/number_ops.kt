@@ -4,7 +4,12 @@ import io.github.tmarsteel.emerge.backend.llvm.codegen.emergeStringLiteral
 import io.github.tmarsteel.emerge.backend.llvm.dsl.BasicBlockBuilder
 import io.github.tmarsteel.emerge.backend.llvm.dsl.KotlinLlvmFunction
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmBooleanType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmConstant
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFixedIntegerType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.floatConstant
+import io.github.tmarsteel.emerge.backend.llvm.dsl.i1
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmF32Type
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmF64Type
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionAttribute
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmInlineStructType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmIntegerType
@@ -33,7 +38,9 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.EmergeUWordType
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.inlineThrow
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.sWord
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.uWord
+import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmRealPredicate
 import java.math.BigInteger
 
 internal val intrinsicNumberOperations: List<KotlinLlvmFunction<EmergeLlvmContext, out LlvmType>> by lazy {
@@ -150,43 +157,6 @@ internal val intrinsicNumberOperations: List<KotlinLlvmFunction<EmergeLlvmContex
         equals_sWord,
         equals_uWord,
         equals_bool,
-        convert_s8_to_s16,
-        convert_s8_to_s32,
-        convert_s8_to_s64,
-        convert_s8_to_sWord,
-        convert_s16_to_s32,
-        convert_s16_to_s64,
-        convert_s16_to_sWord,
-        convert_s32_to_s64,
-        convert_s32_to_sWord,
-        convert_u8_to_u16,
-        convert_u8_to_u32,
-        convert_u8_to_u64,
-        convert_u8_to_uWord,
-        convert_u16_to_u32,
-        convert_u16_to_u64,
-        convert_u16_to_uWord,
-        convert_u32_to_u64,
-        convert_u32_to_uWord,
-        convert_s64_to_sWord_lossy,
-        convert_u64_to_uWord_lossy,
-        convert_uWord_to_u64_lossy,
-        convert_uWord_to_u32_lossy,
-        convert_u32_to_u8_lossy,
-        convert_u32_to_u16_lossy,
-        convert_uWord_to_s64_lossy,
-        convert_sWord_to_u64_lossy,
-        convert_sWord_to_s64_lossy,
-        reinterpret_s8_as_u8,
-        reinterpret_u8_as_s8,
-        reinterpret_s16_as_u16,
-        reinterpret_u16_as_s16,
-        reinterpret_s32_as_u32,
-        reinterpret_u32_as_s32,
-        reinterpret_s64_as_u64,
-        reinterpret_u64_as_s64,
-        reinterpret_sWord_as_uWord,
-        reinterpret_uWord_as_sWord,
         bitwise_and_s8,
         bitwise_and_u8,
         bitwise_and_s16,
@@ -234,7 +204,7 @@ internal val intrinsicNumberOperations: List<KotlinLlvmFunction<EmergeLlvmContex
         uword_max,
         sword_max,
         sword_min,
-    )
+    ) + integerConversionFunctions + floatConversionFunctions
 }
 
 private fun <T : LlvmIntegerType> buildUnaryMinusFn(
@@ -572,147 +542,511 @@ private val equals_sWord = buildEqualsFn("SWord", EmergeSWordType)
 private val equals_uWord = buildEqualsFn("UWord", EmergeUWordType)
 private val equals_bool = buildEqualsFn("Bool", LlvmBooleanType)
 
-private fun <T : LlvmFixedIntegerType> buildSignedEnlargeFn(fromType: LlvmFixedIntegerType, toType: T) = KotlinLlvmFunction.define<EmergeLlvmContext, T>(
-    "emerge.core.S${fromType.nBits}::toS${toType.nBits}",
-    toType,
+/**
+ * One of the 10 emerge integer types, for generating the conversion functions between all of them.
+ */
+private class ConversionIntegerType(
+    /** simple name of the emerge class, e.g. `S8` */
+    val emergeName: String,
+    val llvmType: LlvmIntegerType,
+    /** `null` for SWord / UWord, whose width depends on the target */
+    val nBits: UInt?,
 ) {
-    assert(fromType.isSigned)
-    assert(toType.isSigned)
+    val isSigned: Boolean get() = llvmType.isSigned
 
-    instructionAliasAttributes()
+    /** the minimum value this type can hold if SWord / UWord are [wordNBits] bits wide */
+    fun getMinValue(wordNBits: Int): BigInteger {
+        val bits = (nBits ?: wordNBits.toUInt()).toInt()
+        return if (isSigned) BigInteger.TWO.pow(bits - 1).negate() else BigInteger.ZERO
+    }
 
-    val self by param(fromType)
-    body {
-        ret(enlargeSigned(self, toType))
+    /** the maximum value this type can hold if SWord / UWord are [wordNBits] bits wide */
+    fun getMaxValue(wordNBits: Int): BigInteger {
+        val bits = (nBits ?: wordNBits.toUInt()).toInt()
+        return BigInteger.TWO.pow(bits - if (isSigned) 1 else 0) - BigInteger.ONE
     }
 }
 
-private fun buildSignedToWordFn(fromType: LlvmFixedIntegerType) = KotlinLlvmFunction.define<EmergeLlvmContext, EmergeSWordType>(
-    "emerge.core.S${fromType.nBits}::toSWord",
-    EmergeSWordType,
+private val conversionIntegerTypes = listOf(
+    ConversionIntegerType("S8", LlvmS8Type, 8u),
+    ConversionIntegerType("U8", LlvmU8Type, 8u),
+    ConversionIntegerType("S16", LlvmS16Type, 16u),
+    ConversionIntegerType("U16", LlvmU16Type, 16u),
+    ConversionIntegerType("S32", LlvmS32Type, 32u),
+    ConversionIntegerType("U32", LlvmU32Type, 32u),
+    ConversionIntegerType("S64", LlvmS64Type, 64u),
+    ConversionIntegerType("U64", LlvmU64Type, 64u),
+    ConversionIntegerType("SWord", EmergeSWordType, null),
+    ConversionIntegerType("UWord", EmergeUWordType, null),
+)
+
+/**
+ * One of the 2 emerge float types, for generating the conversion functions to and from the integer types.
+ */
+private class ConversionFloatType(
+    /** simple name of the emerge class, e.g. `F32` */
+    val emergeName: String,
+    val llvmType: LlvmType,
+    /** bits in the mantissa, including the implicit one */
+    val nMantissaBits: Int,
 ) {
-    assert(fromType.isSigned)
-
-    instructionAliasAttributes()
-
-    val self by param(fromType)
-    body {
-        ret(enlargeSigned(self, EmergeSWordType))
-    }
+    /** the largest / smallest finite value, as `Double`; exactly representable in this type */
+    val maxValue: Double get() = if (llvmType === LlvmF32Type) Float.MAX_VALUE.toDouble() else Double.MAX_VALUE
+    val minValue: Double get() = -maxValue
 }
 
-private val convert_s8_to_s16 = buildSignedEnlargeFn(LlvmS8Type, LlvmS16Type)
-private val convert_s8_to_s32 = buildSignedEnlargeFn(LlvmS8Type, LlvmS32Type)
-private val convert_s8_to_s64 = buildSignedEnlargeFn(LlvmS8Type, LlvmS64Type)
-private val convert_s8_to_sWord = buildSignedToWordFn(LlvmS8Type)
-private val convert_s16_to_s32 = buildSignedEnlargeFn(LlvmS16Type, LlvmS32Type)
-private val convert_s16_to_s64 = buildSignedEnlargeFn(LlvmS16Type, LlvmS64Type)
-private val convert_s16_to_sWord = buildSignedToWordFn(LlvmS16Type)
-private val convert_s32_to_s64 = buildSignedEnlargeFn(LlvmS32Type, LlvmS64Type)
-private val convert_s32_to_sWord = buildSignedToWordFn(LlvmS32Type)
+private val f32ConversionType = ConversionFloatType("F32", LlvmF32Type, 24)
+private val f64ConversionType = ConversionFloatType("F64", LlvmF64Type, 53)
+private val conversionFloatTypes = listOf(f32ConversionType, f64ConversionType)
 
-private fun <T : LlvmFixedIntegerType> buildUnsignedEnlargeFn(fromType: LlvmFixedIntegerType, toType: T) = KotlinLlvmFunction.define<EmergeLlvmContext, T>(
-    "emerge.core.U${fromType.nBits}::toU${toType.nBits}",
-    toType,
-) {
-    assert(!fromType.isSigned)
-    assert(!toType.isSigned)
-
-    instructionAliasAttributes()
-
-    val self by param(fromType)
-    body {
-        ret(enlargeUnsigned(self, toType))
-    }
-}
-
-private fun buildUnsignedToWordFn(fromType: LlvmFixedIntegerType) = KotlinLlvmFunction.define<EmergeLlvmContext, EmergeUWordType>(
-    "emerge.core.U${fromType.nBits}::toUWord",
-    EmergeUWordType,
-) {
-    assert(!fromType.isSigned)
-
-    instructionAliasAttributes()
-
-    val self by param(fromType)
-    body {
-        ret(enlargeUnsigned(self, EmergeUWordType))
-    }
-}
-
-private val convert_u8_to_u16 = buildUnsignedEnlargeFn(LlvmU8Type, LlvmU16Type)
-private val convert_u8_to_u32 = buildUnsignedEnlargeFn(LlvmU8Type, LlvmU32Type)
-private val convert_u8_to_u64 = buildUnsignedEnlargeFn(LlvmU8Type, LlvmU64Type)
-private val convert_u8_to_uWord = buildUnsignedToWordFn(LlvmU8Type)
-private val convert_u16_to_u32 = buildUnsignedEnlargeFn(LlvmU16Type, LlvmU32Type)
-private val convert_u16_to_u64 = buildUnsignedEnlargeFn(LlvmU16Type, LlvmU64Type)
-private val convert_u16_to_uWord = buildUnsignedToWordFn(LlvmU16Type)
-private val convert_u32_to_u64 = buildUnsignedEnlargeFn(LlvmU32Type, LlvmU64Type)
-private val convert_u32_to_uWord = buildUnsignedToWordFn(LlvmU32Type)
-
-private fun <From : LlvmIntegerType, To : LlvmIntegerType> buildLossyConversionFn(
-    fullSymbol: String,
-    fromType: From,
-    toType: To,
-) = KotlinLlvmFunction.define<EmergeLlvmContext, To>(fullSymbol, toType) {
-    val isSigned = fromType.isSigned
-    assert(isSigned == toType.isSigned)
-
-    instructionAliasAttributes()
-
-    val fromValue by param(fromType)
-
-    body {
-        val fromNBits = fromType.getNBitsInContext(context)
-        val toNBits = toType.getNBitsInContext(context)
-        when {
-            fromNBits == toNBits -> ret(fromValue.reinterpretAs(toType))
-            toNBits > fromNBits -> if (isSigned) {
-                ret(enlargeSigned(fromValue, toType))
-            } else {
-                ret(enlargeUnsigned(fromValue, toType))
-            }
-            else -> ret(truncate(fromValue, toType))
+/**
+ * A conversion between integer types is lossless if every value of the source fits the target on every
+ * target platform, i.e. with SWord / UWord 32 and 64 bits wide.
+ */
+private fun isLosslessIntegerConversion(from: ConversionIntegerType, to: ConversionIntegerType): Boolean {
+    for (wordNBits in intArrayOf(32, 64)) {
+        if (from.getMinValue(wordNBits) < to.getMinValue(wordNBits) || from.getMaxValue(wordNBits) > to.getMaxValue(wordNBits)) {
+            return false
         }
     }
+
+    return true
 }
 
-private val convert_s64_to_sWord_lossy = buildLossyConversionFn("emerge.core.S64::asSWord", LlvmS64Type, EmergeSWordType)
-private val convert_u64_to_uWord_lossy = buildLossyConversionFn("emerge.core.U64::asUWord", LlvmU64Type, EmergeUWordType)
-private val convert_uWord_to_u64_lossy = buildLossyConversionFn("emerge.core.UWord::asU64", EmergeUWordType, LlvmU64Type)
-private val convert_uWord_to_u32_lossy = buildLossyConversionFn("emerge.core.UWord::asU32", EmergeUWordType, LlvmU32Type)
-private val convert_u32_to_u8_lossy = buildLossyConversionFn("emerge.core.U32::asU8", LlvmU32Type, LlvmU8Type)
-private val convert_u32_to_u16_lossy = buildLossyConversionFn("emerge.core.U32::asU16", LlvmU32Type, LlvmU16Type)
-private val convert_uWord_to_s64_lossy = buildLossyConversionFn("emerge.core.UWord::asS64", EmergeUWordType, LlvmU64Type)
-private val convert_sWord_to_u64_lossy = buildLossyConversionFn("emerge.core.SWord::asU64", EmergeSWordType, LlvmS64Type)
-private val convert_sWord_to_s64_lossy = buildLossyConversionFn("emerge.core.SWord::asS64", EmergeSWordType, LlvmS64Type)
+/**
+ * An integer type converts to a float type losslessly if every value of the source is exactly
+ * representable: the mantissa must cover the magnitude of every value, which limits the source to
+ * 24 bits unsigned / 25 bits signed for F32 and 53 / 54 bits for F64.
+ */
+private fun isLosslessIntegerToFloatConversion(from: ConversionIntegerType, to: ConversionFloatType): Boolean {
+    if (from.nBits == null) {
+        // SWord / UWord are too wide on some targets
+        return false
+    }
 
-private fun <T : LlvmIntegerType> buildReinterpretFn(
-    fullSymbol: String,
-    fromType: T,
-    toType: T,
-) = KotlinLlvmFunction.define<EmergeLlvmContext, T>(fullSymbol, toType) {
-    instructionAliasAttributes()
+    val maxNBits = if (from.isSigned) to.nMantissaBits + 1 else to.nMantissaBits
+    return from.nBits.toInt() <= maxNBits
+}
 
-    val self by param(fromType)
+private fun <T : LlvmIntegerType> EmergeLlvmContext.integerConstant(type: T, value: BigInteger): LlvmValue<T> {
+    val nBits = type.getNBitsInContext(this).toInt()
+    check(value >= BigInteger.TWO.pow(nBits - 1).negate() && value < BigInteger.TWO.pow(nBits)) {
+        "The value $value does not fit the $nBits-bit type $type"
+    }
 
-    body {
-        assert(fromType.getNBitsInContext(context) == toType.getNBitsInContext(context))
+    // for values wider than 63 bits, the low 64 bits are still the correct representation
+    return LlvmConstant(Llvm.LLVMConstInt(type.getRawInContext(this), value.toLong(), 0), type)
+}
 
-        ret(self)
+context(builder: KotlinLlvmFunction.DefinitionReceiver<*, *>)
+private fun fallibleFunctionAttributes() {
+    builder.functionAttribute(LlvmFunctionAttribute.AlwaysInline)
+    builder.functionAttribute(LlvmFunctionAttribute.NoFree)
+    builder.functionAttribute(LlvmFunctionAttribute.WillReturn)
+    builder.functionAttribute(LlvmFunctionAttribute.NoRecurse)
+}
+
+/**
+ * Fits [value] to the width of [to] and reads it with the sign of [to]: low bits kept when narrowing,
+ * all bits kept at equal width, extended by the sign of the source type when widening.
+ * This is what `toLossy` does, and what `as` returns when the value fits.
+ */
+private fun <From : LlvmIntegerType, To : LlvmIntegerType> BasicBlockBuilder<*, *>.convertIntegerLossy(
+    value: LlvmValue<From>,
+    to: To,
+): LlvmValue<To> {
+    val fromNBits = value.type.getNBitsInContext(context)
+    val toNBits = to.getNBitsInContext(context)
+
+    return when {
+        fromNBits == toNBits -> value.reinterpretAs(to)
+        toNBits > fromNBits -> if (value.type.isSigned) enlargeSigned(value, to) else enlargeUnsigned(value, to)
+        else -> truncate(value, to)
     }
 }
 
-private val reinterpret_s8_as_u8 = buildReinterpretFn("emerge.core.S8::asU8", LlvmS8Type, LlvmU8Type)
-private val reinterpret_u8_as_s8 = buildReinterpretFn("emerge.core.U8::asS8", LlvmU8Type, LlvmS8Type)
-private val reinterpret_s16_as_u16 = buildReinterpretFn("emerge.core.S16::asU16", LlvmS16Type, LlvmU16Type)
-private val reinterpret_u16_as_s16 = buildReinterpretFn("emerge.core.U16::asS16", LlvmU16Type, LlvmS16Type)
-private val reinterpret_s32_as_u32 = buildReinterpretFn("emerge.core.S32::asU32", LlvmS32Type, LlvmU32Type)
-private val reinterpret_u32_as_s32 = buildReinterpretFn("emerge.core.U32::asS32", LlvmU32Type, LlvmS32Type)
-private val reinterpret_s64_as_u64 = buildReinterpretFn("emerge.core.S64::asU64", LlvmS64Type, LlvmU64Type)
-private val reinterpret_u64_as_s64 = buildReinterpretFn("emerge.core.U64::asS64", LlvmU64Type, LlvmS64Type)
-private val reinterpret_sWord_as_uWord = buildReinterpretFn("emerge.core.SWord::asUWord", EmergeSWordType, EmergeUWordType)
-private val reinterpret_uWord_as_sWord = buildReinterpretFn("emerge.core.UWord::asSWord", EmergeUWordType, EmergeSWordType)
+/** Like [convertIntegerLossy], but to a float type: rounds to the nearest representable value. */
+private fun <From : LlvmIntegerType, F : LlvmType> BasicBlockBuilder<*, *>.convertIntegerToFloat(
+    value: LlvmValue<From>,
+    to: F,
+): LlvmValue<F> {
+    return if (value.type.isSigned) convertIntToFloatSigned(value, to) else convertIntToFloatUnsigned(value, to)
+}
+
+private fun buildIntegerToFn(from: ConversionIntegerType, to: ConversionIntegerType) = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmIntegerType>(
+    "emerge.core.${from.emergeName}::to${to.emergeName}",
+    to.llvmType,
+) {
+    instructionAliasAttributes()
+
+    val self by param(from.llvmType)
+
+    body {
+        ret(convertIntegerLossy(self, to.llvmType))
+    }
+}
+
+private fun buildIntegerToLossyFn(from: ConversionIntegerType, to: ConversionIntegerType) = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmIntegerType>(
+    "emerge.core.${from.emergeName}::to${to.emergeName}Lossy",
+    to.llvmType,
+) {
+    instructionAliasAttributes()
+
+    val self by param(from.llvmType)
+
+    body {
+        ret(convertIntegerLossy(self, to.llvmType))
+    }
+}
+
+/**
+ * The checked conversion `as`: succeeds only if the target type holds the exact value, otherwise it
+ * throws `emerge.core.ArithmeticError`.
+ */
+private fun buildIntegerAsFn(from: ConversionIntegerType, to: ConversionIntegerType): KotlinLlvmFunction<EmergeLlvmContext, EmergeFallibleCallResult.WithValue<LlvmIntegerType>> = KotlinLlvmFunction.define(
+    "emerge.core.${from.emergeName}::as${to.emergeName}",
+    EmergeFallibleCallResult.WithValue(to.llvmType),
+) {
+    fallibleFunctionAttributes()
+
+    val self by param(from.llvmType)
+
+    body {
+        val result = convertIntegerLossy(self, to.llvmType)
+
+        val wordNBits = EmergeSWordType.getNBitsInContext(context).toInt()
+        val fromNBits = from.llvmType.getNBitsInContext(context)
+        val toNBits = to.llvmType.getNBitsInContext(context)
+        val commonType = if (fromNBits >= toNBits) from.llvmType else to.llvmType
+        val valueAtCommonWidth = when {
+            fromNBits >= toNBits -> self.reinterpretAs(commonType)
+            from.isSigned -> enlargeSigned(self, commonType)
+            else -> enlargeUnsigned(self, commonType)
+        }
+
+        var fits: LlvmValue<LlvmBooleanType>? = null
+
+        if (!(from.isSigned && !to.isSigned && toNBits >= fromNBits)) {
+            // a signed value that is not negative always fits the wider or equally wide unsigned target,
+            // so the upper bound is relevant only otherwise
+            val upperPredicate = if (from.isSigned) {
+                LlvmIntPredicate.SIGNED_LESS_THAN_OR_EQUAL
+            } else {
+                LlvmIntPredicate.UNSIGNED_LESS_THAN_OR_EQUAL
+            }
+            fits = icmp(valueAtCommonWidth, upperPredicate, context.integerConstant(commonType, to.getMaxValue(wordNBits)))
+        }
+
+        if (from.isSigned) {
+            // negative values never fit an unsigned target; the minimum of a signed target is relevant
+            // for the sign-extended value
+            val lowerBound = if (to.isSigned) to.getMinValue(wordNBits) else BigInteger.ZERO
+            val lowerCheck = icmp(
+                valueAtCommonWidth,
+                LlvmIntPredicate.SIGNED_GREATER_THAN_OR_EQUAL,
+                context.integerConstant(commonType, lowerBound),
+            )
+            fits = fits?.let { and(it, lowerCheck) } ?: lowerCheck
+        }
+
+        checkNotNull(fits) // one of the two checks always applies
+
+        conditionalBranch(
+            condition = not(fits),
+            ifTrue = {
+                inlineThrow(context.arithmeticErrorClazz, listOf(
+                    context.emergeStringLiteral("${from.emergeName} is out of range for ${to.emergeName}")
+                ))
+            },
+        )
+
+        ret(fallibleSuccess(result))
+    }
+}
+
+private fun buildIntegerToFloatFn(from: ConversionIntegerType, to: ConversionFloatType, emergeFunctionName: String) = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmType>(
+    "emerge.core.${from.emergeName}::$emergeFunctionName",
+    to.llvmType,
+) {
+    instructionAliasAttributes()
+
+    val self by param(from.llvmType)
+
+    body {
+        ret(convertIntegerToFloat(self, to.llvmType))
+    }
+}
+
+/**
+ * The checked conversion `as` from an integer to a float: succeeds only if the value is exactly
+ * representable, otherwise it throws `emerge.core.ArithmeticError`.
+ */
+private fun buildIntegerAsFloatFn(from: ConversionIntegerType, to: ConversionFloatType): KotlinLlvmFunction<EmergeLlvmContext, EmergeFallibleCallResult.WithValue<LlvmType>> = KotlinLlvmFunction.define(
+    "emerge.core.${from.emergeName}::as${to.emergeName}",
+    EmergeFallibleCallResult.WithValue(to.llvmType),
+) {
+    fallibleFunctionAttributes()
+
+    val self by param(from.llvmType)
+
+    body {
+        val result = convertIntegerToFloat(self, to.llvmType)
+
+        // a non-zero value is exactly representable iff the bits from its lowest to its highest set bit
+        // fit in the mantissa. Rounding to the float and back does not detect this: e.g. U64.max()
+        // rounds to 2^64, which saturates back to U64.max()
+        val magnitude = if (from.isSigned) {
+            select(
+                icmp(
+                    self,
+                    LlvmIntPredicate.SIGNED_GREATER_THAN_OR_EQUAL,
+                    context.integerConstant(from.llvmType, BigInteger.ZERO),
+                ),
+                self,
+                sub(context.integerConstant(from.llvmType, BigInteger.ZERO), self),
+            )
+        } else {
+            self
+        }
+        val countTrailingZerosIntrinsic = LlvmIntrinsic(
+            "llvm.cttz.*",
+            listOf(from.llvmType),
+            listOf(from.llvmType, LlvmBooleanType),
+            from.llvmType,
+        )
+        val countLeadingZerosIntrinsic = LlvmIntrinsic(
+            "llvm.ctlz.*",
+            listOf(from.llvmType),
+            listOf(from.llvmType, LlvmBooleanType),
+            from.llvmType,
+        )
+        val lowestSetBit = call(countTrailingZerosIntrinsic, listOf(magnitude, context.i1(false)))
+        val highestSetBit = sub(
+            context.integerConstant(from.llvmType, BigInteger.valueOf((from.llvmType.getNBitsInContext(context) - 1u).toLong())),
+            call(countLeadingZerosIntrinsic, listOf(magnitude, context.i1(false))),
+        )
+        val fits = or(
+            isZero(self),
+            icmp(
+                sub(highestSetBit, lowestSetBit),
+                LlvmIntPredicate.UNSIGNED_LESS_THAN_OR_EQUAL,
+                context.integerConstant(from.llvmType, BigInteger.valueOf((to.nMantissaBits - 1).toLong())),
+            ),
+        )
+
+        conditionalBranch(
+            condition = not(fits),
+            ifTrue = {
+                inlineThrow(context.arithmeticErrorClazz, listOf(
+                    context.emergeStringLiteral("${from.emergeName} is not exactly representable as ${to.emergeName}")
+                ))
+            },
+        )
+
+        ret(fallibleSuccess(result))
+    }
+}
+
+/**
+ * The checked conversion `as` from a float to an integer: succeeds only if the value is integral and
+ * within the range of the target, otherwise it throws `emerge.core.ArithmeticError`. NaN fails, too.
+ */
+private fun buildFloatAsIntegerFn(from: ConversionFloatType, to: ConversionIntegerType): KotlinLlvmFunction<EmergeLlvmContext, EmergeFallibleCallResult.WithValue<LlvmIntegerType>> = KotlinLlvmFunction.define(
+    "emerge.core.${from.emergeName}::as${to.emergeName}",
+    EmergeFallibleCallResult.WithValue(to.llvmType),
+) {
+    fallibleFunctionAttributes()
+
+    val self by param(from.llvmType)
+
+    body {
+        val toNBits = to.llvmType.getNBitsInContext(context)
+
+        // these bounds are powers of two and exactly representable; the ordered comparisons fail for NaN
+        val lowerBound = if (to.isSigned) -Math.pow(2.0, (toNBits - 1u).toDouble()) else 0.0
+        val upperBound = Math.pow(2.0, (toNBits - if (to.isSigned) 1u else 0u).toDouble())
+        val inRange = and(
+            fcmp(self, LlvmRealPredicate.OGE, context.floatConstant(from.llvmType, lowerBound)),
+            fcmp(self, LlvmRealPredicate.OLT, context.floatConstant(from.llvmType, upperBound)),
+        )
+
+        // fptosi / fptoui have no defined result outside the range of the target, so the range is
+        // checked before their result is used
+        conditionalBranch(
+            condition = not(inRange),
+            ifTrue = {
+                inlineThrow(context.arithmeticErrorClazz, listOf(
+                    context.emergeStringLiteral("${from.emergeName} is not an integral value in the range of ${to.emergeName}")
+                ))
+            },
+        )
+
+        val asInteger = if (to.isSigned) convertFloatToIntSigned(self, to.llvmType) else convertFloatToIntUnsigned(self, to.llvmType)
+        val backToFloat = if (to.isSigned) {
+            convertIntToFloatSigned(asInteger, from.llvmType)
+        } else {
+            convertIntToFloatUnsigned(asInteger, from.llvmType)
+        }
+
+        // converting back yields the same value iff the conversion kept the exact value, i.e. iff it was integral
+        conditionalBranch(
+            condition = not(fcmp(self, LlvmRealPredicate.OEQ, backToFloat)),
+            ifTrue = {
+                inlineThrow(context.arithmeticErrorClazz, listOf(
+                    context.emergeStringLiteral("${from.emergeName} is not an integral value in the range of ${to.emergeName}")
+                ))
+            },
+        )
+
+        ret(fallibleSuccess(asInteger))
+    }
+}
+
+/** `toLossy` from a float to an integer: the fraction is dropped, out-of-range values saturate, NaN gives 0. */
+private fun buildFloatToIntegerLossyFn(from: ConversionFloatType, to: ConversionIntegerType) = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmIntegerType>(
+    "emerge.core.${from.emergeName}::to${to.emergeName}Lossy",
+    to.llvmType,
+) {
+    instructionAliasAttributes()
+
+    val self by param(from.llvmType)
+
+    body {
+        // saturating conversion: the target's minimum / maximum outside its range, 0 for NaN
+        val saturatingConversion = LlvmIntrinsic(
+            if (to.isSigned) "llvm.fptosi.sat.*" else "llvm.fptoui.sat.*",
+            listOf(to.llvmType, from.llvmType),
+            listOf(from.llvmType),
+            to.llvmType,
+        )
+        ret(call(saturatingConversion, listOf(self)))
+    }
+}
+
+/** `toF64`: lossless, as every F32 value is exactly representable in F64. */
+private val convert_f32_to_f64 = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmType>(
+    "emerge.core.F32::toF64",
+    LlvmF64Type,
+) {
+    instructionAliasAttributes()
+
+    val self by param(LlvmF32Type)
+
+    body {
+        ret(enlargeFloat(self, LlvmF64Type))
+    }
+}
+
+/**
+ * The checked conversion `as` from F64 to F32: succeeds only if the value is exactly representable,
+ * otherwise it throws `emerge.core.ArithmeticError`.
+ */
+private val convert_f64_to_f32_as: KotlinLlvmFunction<EmergeLlvmContext, EmergeFallibleCallResult.WithValue<LlvmF32Type>> = KotlinLlvmFunction.define(
+    "emerge.core.F64::asF32",
+    EmergeFallibleCallResult.WithValue(LlvmF32Type),
+) {
+    fallibleFunctionAttributes()
+
+    val self by param(LlvmF64Type)
+
+    body {
+        val result = truncateFloat(self, LlvmF32Type)
+
+        // fptrunc has no defined result beyond the range of F32, so the range is checked before the
+        // result is used; NaN fails these ordered comparisons
+        val inRange = and(
+            fcmp(self, LlvmRealPredicate.OLE, context.floatConstant(LlvmF64Type, f32ConversionType.maxValue)),
+            fcmp(self, LlvmRealPredicate.OGE, context.floatConstant(LlvmF64Type, f32ConversionType.minValue)),
+        )
+        conditionalBranch(
+            condition = not(inRange),
+            ifTrue = {
+                inlineThrow(context.arithmeticErrorClazz, listOf(
+                    context.emergeStringLiteral("F64 is not exactly representable as F32")
+                ))
+            },
+        )
+
+        val backToF64 = enlargeFloat(result, LlvmF64Type)
+        conditionalBranch(
+            condition = not(fcmp(self, LlvmRealPredicate.OEQ, backToF64)),
+            ifTrue = {
+                inlineThrow(context.arithmeticErrorClazz, listOf(
+                    context.emergeStringLiteral("F64 is not exactly representable as F32")
+                ))
+            },
+        )
+
+        ret(fallibleSuccess(result))
+    }
+}
+
+/** `toF32Lossy`: rounds to the nearest F32; values beyond the range of F32 give infinity, NaN gives NaN. */
+private val convert_f64_to_f32_lossy = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmType>(
+    "emerge.core.F64::toF32Lossy",
+    LlvmF32Type,
+) {
+    instructionAliasAttributes()
+
+    val self by param(LlvmF64Type)
+
+    body {
+        val truncated = truncateFloat(self, LlvmF32Type)
+        val inRange = and(
+            fcmp(self, LlvmRealPredicate.OLE, context.floatConstant(LlvmF64Type, f32ConversionType.maxValue)),
+            fcmp(self, LlvmRealPredicate.OGE, context.floatConstant(LlvmF64Type, f32ConversionType.minValue)),
+        )
+        val isNaN = fcmp(self, LlvmRealPredicate.UNE, self)
+        val isNegative = fcmp(self, LlvmRealPredicate.OLT, context.floatConstant(LlvmF64Type, 0.0))
+        val overflow = select(
+            isNegative,
+            context.floatConstant(LlvmF32Type, Double.NEGATIVE_INFINITY),
+            context.floatConstant(LlvmF32Type, Double.POSITIVE_INFINITY),
+        )
+        // fptrunc has no defined result beyond the range of F32; it gives infinity here instead
+        val result = select(
+            inRange,
+            truncated,
+            select(isNaN, context.floatConstant(LlvmF32Type, Double.NaN), overflow),
+        )
+        ret(result)
+    }
+}
+
+private val integerConversionFunctions: List<KotlinLlvmFunction<EmergeLlvmContext, out LlvmType>> by lazy {
+    conversionIntegerTypes.flatMap { from ->
+        conversionIntegerTypes
+            .filter { it != from }
+            .flatMap { to ->
+                if (isLosslessIntegerConversion(from, to)) {
+                    listOf(buildIntegerToFn(from, to))
+                } else {
+                    listOf(buildIntegerAsFn(from, to), buildIntegerToLossyFn(from, to))
+                }
+            }
+    }
+}
+
+private val floatConversionFunctions: List<KotlinLlvmFunction<EmergeLlvmContext, out LlvmType>> by lazy {
+    val intToFloat = conversionIntegerTypes.flatMap { from ->
+        conversionFloatTypes.flatMap { to ->
+            if (isLosslessIntegerToFloatConversion(from, to)) {
+                listOf(buildIntegerToFloatFn(from, to, "to${to.emergeName}"))
+            } else {
+                listOf(
+                    buildIntegerAsFloatFn(from, to),
+                    buildIntegerToFloatFn(from, to, "to${to.emergeName}Lossy"),
+                )
+            }
+        }
+    }
+    val floatToInt = conversionIntegerTypes.flatMap { to ->
+        conversionFloatTypes.flatMap { from ->
+            listOf(buildFloatAsIntegerFn(from, to), buildFloatToIntegerLossyFn(from, to))
+        }
+    }
+    intToFloat + floatToInt + listOf(convert_f32_to_f64, convert_f64_to_f32_as, convert_f64_to_f32_lossy)
+}
 
 private fun <T : LlvmIntegerType> buildSignedRemainderFn(
     llvmSignedTypeSimpleName: String,
@@ -795,8 +1129,8 @@ private val shiftLeft_u32 = buildShiftLeftFn("U32", LlvmU32Type)
 private val shiftLeft_s32 = buildShiftLeftFn("S32", LlvmS32Type)
 private val shiftLeft_u64 = buildShiftLeftFn("U64", LlvmU64Type)
 private val shiftLeft_s64 = buildShiftLeftFn("S64", LlvmS64Type)
-private val shiftLeft_uWord = buildShiftLeftFn("UWord", EmergeSWordType)
-private val shiftLeft_sWord = buildShiftLeftFn("SWord", EmergeUWordType)
+private val shiftLeft_uWord = buildShiftLeftFn("UWord", EmergeUWordType)
+private val shiftLeft_sWord = buildShiftLeftFn("SWord", EmergeSWordType)
 
 private fun <T : LlvmIntegerType> buildLogicalBitShiftRightFn(typeSimpleName: String, llvmType: T) = KotlinLlvmFunction.define<EmergeLlvmContext, T>(
     "emerge.core.$typeSimpleName::logicalBitShiftRight",
@@ -820,8 +1154,8 @@ private val logicalShiftRight_u32 = buildLogicalBitShiftRightFn("U32", LlvmU32Ty
 private val logicalShiftRight_s32 = buildLogicalBitShiftRightFn("S32", LlvmS32Type)
 private val logicalShiftRight_u64 = buildLogicalBitShiftRightFn("U64", LlvmU64Type)
 private val logicalShiftRight_s64 = buildLogicalBitShiftRightFn("S64", LlvmS64Type)
-private val logicalShiftRight_uWord = buildLogicalBitShiftRightFn("UWord", EmergeSWordType)
-private val logicalShiftRight_sWord = buildLogicalBitShiftRightFn("SWord", EmergeUWordType)
+private val logicalShiftRight_uWord = buildLogicalBitShiftRightFn("UWord", EmergeUWordType)
+private val logicalShiftRight_sWord = buildLogicalBitShiftRightFn("SWord", EmergeSWordType)
 
 private fun <T : LlvmIntegerType> buildArithmeticBitShiftRightFn(typeSimpleName: String, llvmType: T) = KotlinLlvmFunction.define<EmergeLlvmContext, T>(
     "emerge.core.$typeSimpleName::arithmeticBitShiftRight",
@@ -965,7 +1299,7 @@ private val sword_min = KotlinLlvmFunction.define<EmergeLlvmContext, EmergeSWord
     instructionAliasAttributes()
 
     body {
-        ret(context.sWord(- nBitsSet(EmergeSWordType.getNBitsInContext(context) - 1u).toLong()))
+        ret(context.sWord(-(1L shl (EmergeSWordType.getNBitsInContext(context).toInt() - 1))))
     }
 }
 
@@ -976,23 +1310,11 @@ private val sword_max = KotlinLlvmFunction.define<EmergeLlvmContext, EmergeSWord
     instructionAliasAttributes()
 
     body {
-        ret(context.sWord((nBitsSet(EmergeSWordType.getNBitsInContext(context) - 1u) - 1u).toLong()))
+        ret(context.sWord((1L shl (EmergeSWordType.getNBitsInContext(context).toInt() - 1)) - 1))
     }
 }
 
 private fun BigInteger.ulongValueExact(): ULong {
     require(this <= ULong.MAX_VALUE.toBigInteger())
     return this.toLong().toULong()
-}
-
-private fun nBitsSet(nBits: UInt): ULong {
-    require(nBits <= 64u)
-    var value = 0uL
-    var bitsRemaining = nBits
-    while (bitsRemaining > 0u) {
-        value = (value shl 1) or 1u
-        bitsRemaining -= 1u
-    }
-
-    return value
 }

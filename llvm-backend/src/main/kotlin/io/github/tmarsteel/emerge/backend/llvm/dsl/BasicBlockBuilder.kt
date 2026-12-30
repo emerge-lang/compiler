@@ -6,6 +6,7 @@ import io.github.tmarsteel.emerge.backend.llvm.jna.Llvm
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmBasicBlockRef
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmBuilderRef
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
+import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmRealPredicate
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmValueRef
 import io.github.tmarsteel.emerge.backend.llvm.jna.NativePointerArray
 import java.util.Stack
@@ -53,6 +54,23 @@ interface DeferScopeBasicBlockBuilder<C : LlvmContext> {
     fun <Small : LlvmIntegerType, Large : LlvmIntegerType> enlargeUnsigned(value: LlvmValue<Small>, to: Large): LlvmValue<Large>
     fun <Small : LlvmIntegerType, Large : LlvmIntegerType> enlargeSigned(value: LlvmValue<Small>, to: Large): LlvmValue<Large>
     fun <Small : LlvmIntegerType, Large: LlvmIntegerType> truncate(value: LlvmValue<Large>, to: Small): LlvmValue<Small>
+    /** converts an integer to a float, interpreting it as signed / unsigned respectively; rounds to the nearest */
+    fun <T : LlvmIntegerType, F : LlvmType> convertIntToFloatSigned(value: LlvmValue<T>, to: F): LlvmValue<F>
+    fun <T : LlvmIntegerType, F : LlvmType> convertIntToFloatUnsigned(value: LlvmValue<T>, to: F): LlvmValue<F>
+    /**
+     * converts a float to an integer, rounding towards zero. The value must be within the range of the
+     * target type and must not be NaN; the result is undefined otherwise.
+     */
+    fun <F : LlvmType, T : LlvmIntegerType> convertFloatToIntSigned(value: LlvmValue<F>, to: T): LlvmValue<T>
+    fun <F : LlvmType, T : LlvmIntegerType> convertFloatToIntUnsigned(value: LlvmValue<F>, to: T): LlvmValue<T>
+    /** converts a float to a wider float type; lossless */
+    fun <Small : LlvmType, Large : LlvmType> enlargeFloat(value: LlvmValue<Small>, to: Large): LlvmValue<Large>
+    /**
+     * converts a float to a narrower float type, rounding to the nearest. The result is undefined for
+     * values beyond the range of the target type.
+     */
+    fun <Large : LlvmType, Small : LlvmType> truncateFloat(value: LlvmValue<Large>, to: Small): LlvmValue<Small>
+    fun <F : LlvmType> fcmp(lhs: LlvmValue<F>, type: LlvmRealPredicate, rhs: LlvmValue<F>): LlvmValue<LlvmBooleanType>
     /**
      * @param forceEntryBlock if true, the `alloca` instruction will be placed in the functions entry block. This greatly
      * helps the `mem2reg` LLVM pass optimize stack variables into register uses.
@@ -403,6 +421,61 @@ private open class BasicBlockBuilderImpl<C : LlvmContext, R : LlvmType>(
     ): LlvmValue<Small> {
         val truncInstr = Llvm.LLVMBuildTrunc(llvmRef, value.raw, to.getRawInContext(context), tmpVars.next())
         return LlvmValue(truncInstr, to)
+    }
+
+    override fun <T : LlvmIntegerType, F : LlvmType> convertIntToFloatSigned(
+        value: LlvmValue<T>,
+        to: F,
+    ): LlvmValue<F> {
+        val instr = Llvm.LLVMBuildSIToFP(llvmRef, value.raw, to.getRawInContext(context), tmpVars.next())
+        return LlvmValue(instr, to)
+    }
+
+    override fun <T : LlvmIntegerType, F : LlvmType> convertIntToFloatUnsigned(
+        value: LlvmValue<T>,
+        to: F,
+    ): LlvmValue<F> {
+        val instr = Llvm.LLVMBuildUIToFP(llvmRef, value.raw, to.getRawInContext(context), tmpVars.next())
+        return LlvmValue(instr, to)
+    }
+
+    override fun <F : LlvmType, T : LlvmIntegerType> convertFloatToIntSigned(
+        value: LlvmValue<F>,
+        to: T,
+    ): LlvmValue<T> {
+        val instr = Llvm.LLVMBuildFPToSI(llvmRef, value.raw, to.getRawInContext(context), tmpVars.next())
+        return LlvmValue(instr, to)
+    }
+
+    override fun <F : LlvmType, T : LlvmIntegerType> convertFloatToIntUnsigned(
+        value: LlvmValue<F>,
+        to: T,
+    ): LlvmValue<T> {
+        val instr = Llvm.LLVMBuildFPToUI(llvmRef, value.raw, to.getRawInContext(context), tmpVars.next())
+        return LlvmValue(instr, to)
+    }
+
+    override fun <Small : LlvmType, Large : LlvmType> enlargeFloat(
+        value: LlvmValue<Small>,
+        to: Large,
+    ): LlvmValue<Large> {
+        val instr = Llvm.LLVMBuildFPExt(llvmRef, value.raw, to.getRawInContext(context), tmpVars.next())
+        return LlvmValue(instr, to)
+    }
+
+    override fun <Large : LlvmType, Small : LlvmType> truncateFloat(
+        value: LlvmValue<Large>,
+        to: Small,
+    ): LlvmValue<Small> {
+        val instr = Llvm.LLVMBuildFPTrunc(llvmRef, value.raw, to.getRawInContext(context), tmpVars.next())
+        return LlvmValue(instr, to)
+    }
+
+    override fun <F : LlvmType> fcmp(lhs: LlvmValue<F>, type: LlvmRealPredicate, rhs: LlvmValue<F>): LlvmValue<LlvmBooleanType> {
+        assert(lhs.type == rhs.type)
+
+        val cmpInstr = Llvm.LLVMBuildFCmp(llvmRef, type, lhs.raw, rhs.raw, tmpVars.next())
+        return LlvmValue(cmpInstr, LlvmBooleanType)
     }
 
     override fun <T: LlvmType> alloca(type: T, forceEntryBlock: Boolean, name: String?): LlvmValue<LlvmPointerType<T>> {

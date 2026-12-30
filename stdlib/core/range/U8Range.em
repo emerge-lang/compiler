@@ -71,7 +71,7 @@ export class U8Range : Interval<U8> & Iterable<U8> & SizedRange<U8> & Bidirectio
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self._start + index.asU32().asU8()
+        return self._start + index.toU8Lossy()
     }
 
     export override fn copy(self) -> own U8Range = U8Range(self._start, self._endInclusive)

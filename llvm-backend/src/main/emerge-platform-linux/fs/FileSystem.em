@@ -55,8 +55,8 @@ token class LinuxDirectory : Directory {
 
             // struct linux_dirent64: d_ino (8 bytes), d_off (8), d_reclen (2), d_type (1), d_name (NUL-terminated)
             var offset: UWord = 0
-            while offset < nRead.asUWord() {
-                recordLength = buffer[offset + 16].asU8().toUWord() + buffer[offset + 17].asU8().toUWord() * 256
+            while offset < nRead.toUWordLossy() {
+                recordLength = buffer[offset + 16].toU8Lossy().toUWord() + buffer[offset + 17].toU8Lossy().toUWord() * 256
                 nameStart = offset + 19
                 var nameEnd = nameStart
                 while buffer[nameEnd] != 0 {
@@ -267,7 +267,7 @@ token class LinuxSymbolicLink : SymbolicLink {
         if length < 0 {
             throw fileSystemError(getErrno(), "")
         }
-        return length.asUWord()
+        return length.toUWordLossy()
     }
 }
 
@@ -291,8 +291,8 @@ class LinuxFileIdentity : FileIdentity {
     }
 
     override fn hashInto(self, borrow state: mut HashState<*>) {
-        state.addRaw(self.device.asUWord())
-        state.addRaw(self.inode.asUWord())
+        state.addRaw(self.device.toUWordLossy())
+        state.addRaw(self.inode.toUWordLossy())
     }
 }
 

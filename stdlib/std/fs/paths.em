@@ -230,7 +230,7 @@ private fn utf8OrNull(bytes: const Array<S8>) -> String? {
 
 private fn hashBytes(bytes: const Array<S8>, borrow state: mut HashState<*>) {
     foreach byte in bytes {
-        state.addRaw(byte.asU8().toUWord())
+        state.addRaw(byte.toU8Lossy().toUWord())
     }
     state.addRaw(bytes.size)
 }

@@ -40,7 +40,7 @@ fn writeFully(fd: S32, data: read Array<S8>) {
             throw WriteFailedException(errno)
         }
 
-        set bufToWrite = bufToWrite[writeResult.asUWord()..<$]
+        set bufToWrite = bufToWrite[writeResult.toUWordLossy()..<$]
     }
 }
 
@@ -54,7 +54,7 @@ fn readOnce(fd: S32, borrow target: mut Array<S8>) -> UWord {
     while true {
         result = readFromFd(fd, target.addressOfFirst(), target.size)
         if result >= 0 {
-            return result.asUWord()
+            return result.toUWordLossy()
         }
         errno = getErrno()
         if errno != EINTR {

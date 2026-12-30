@@ -16,7 +16,7 @@ export class S32Range : Interval<S32> & Iterable<S32> & SizedRange<S32> & Bidire
             return 0
         }
 
-        return self._endInclusive.minusModulo(self._start).asU32().toUWord() + 1
+        return self._endInclusive.minusModulo(self._start).toU32Lossy().toUWord() + 1
     }
 
     export override get fn front(self) -> S32 {
@@ -73,7 +73,7 @@ export class S32Range : Interval<S32> & Iterable<S32> & SizedRange<S32> & Bidire
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self._start.plusModulo(index.asU32().asS32())
+        return self._start.plusModulo(index.toS32Lossy())
     }
 
     export override fn copy(self) -> own S32Range = S32Range(self._start, self._endInclusive)

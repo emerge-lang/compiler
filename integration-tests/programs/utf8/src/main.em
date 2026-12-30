@@ -9,7 +9,7 @@ fn toS8(borrow unsigned: read Array<U8>) -> own Array<S8> {
     signed: own Array<S8> = Array.new(unsigned.size, 0 as S8)
     var i: UWord = 0
     while i < unsigned.size {
-        set signed[i] = unsigned[i].asS8()
+        set signed[i] = unsigned[i].toS8Lossy()
         set i = i + 1
     }
     return signed

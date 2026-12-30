@@ -64,6 +64,13 @@ class ExceptionErrors : FreeSpec({
                     .shouldFind<NothrowViolationDiagnostic.ThrowingInvocation>()
             }
 
+            "calling a checked number conversion" {
+                validateModule("""
+                    nothrow fn safe(x: S8) -> U8 = x.asU8()
+                """.trimIndent())
+                    .shouldFind<NothrowViolationDiagnostic.ThrowingInvocation>()
+            }
+
             "as getter" {
                 validateModule("""
                     class Foo {

@@ -150,6 +150,9 @@ public class Llvm {
     public static native @NotNull LlvmValueRef LLVMConstInt(@NotNull LlvmTypeRef type, long value, @LlvmBool int signExtend);
 
     /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMConstReal(@NotNull LlvmTypeRef type, double value);
+
+    /** see Core.h */
     public static native @NotNull LlvmValueRef LLVMConstStructInContext(@NotNull LlvmContextRef context, @NotNull NativePointerArray<LlvmValueRef> constantVals, @ArraySizeOf("constantVals") int count, @LlvmBool int packed);
 
     public static native @NotNull LlvmValueRef LLVMConstNamedStruct(@NotNull LlvmTypeRef structType, @NotNull NativePointerArray<LlvmValueRef> constantVals, @ArraySizeOf("constantVals") int count);
@@ -398,6 +401,24 @@ public class Llvm {
     public static native @NotNull LlvmValueRef LLVMBuildSExt(@NotNull LlvmBuilderRef builder, @NotNull LlvmValueRef val, @NotNull LlvmTypeRef destType, @NotNull String name);
 
     /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMBuildSIToFP(@NotNull LlvmBuilderRef builder, @NotNull LlvmValueRef val, @NotNull LlvmTypeRef destType, @NotNull String name);
+
+    /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMBuildUIToFP(@NotNull LlvmBuilderRef builder, @NotNull LlvmValueRef val, @NotNull LlvmTypeRef destType, @NotNull String name);
+
+    /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMBuildFPToSI(@NotNull LlvmBuilderRef builder, @NotNull LlvmValueRef val, @NotNull LlvmTypeRef destType, @NotNull String name);
+
+    /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMBuildFPToUI(@NotNull LlvmBuilderRef builder, @NotNull LlvmValueRef val, @NotNull LlvmTypeRef destType, @NotNull String name);
+
+    /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMBuildFPExt(@NotNull LlvmBuilderRef builder, @NotNull LlvmValueRef val, @NotNull LlvmTypeRef destType, @NotNull String name);
+
+    /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMBuildFPTrunc(@NotNull LlvmBuilderRef builder, @NotNull LlvmValueRef val, @NotNull LlvmTypeRef destType, @NotNull String name);
+
+    /** see Core.h */
     public static native @NotNull LlvmValueRef LLVMBuildURem(
             @NotNull LlvmBuilderRef builder,
             @NotNull LlvmValueRef LHS,
@@ -423,6 +444,15 @@ public class Llvm {
     public static native @NotNull LlvmValueRef LLVMBuildICmp(
             @NotNull LlvmBuilderRef builder,
             @NotNull LlvmIntPredicate op,
+            @NotNull LlvmValueRef lhs,
+            @NotNull LlvmValueRef rhs,
+            @NotNull String name
+    );
+
+    /** see Core.h */
+    public static native @NotNull LlvmValueRef LLVMBuildFCmp(
+            @NotNull LlvmBuilderRef builder,
+            @NotNull LlvmRealPredicate op,
             @NotNull LlvmValueRef lhs,
             @NotNull LlvmValueRef rhs,
             @NotNull String name
