@@ -20,6 +20,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import java.lang.reflect.Modifier
 import java.util.Collections
@@ -92,6 +93,30 @@ class SmartCastIrTests : FreeSpec({
         }
         fn rhsOfAnd(v: Bar?) -> Bool = not isNull(v) and v.p == "x"
         fn rhsOfOr(v: Bar?) -> Bool = isNull(v) or v.p == "x"
+
+        typealias Entry = own FileReader | read Directory | own Link
+        token interface FileReader {
+            fn currentSize(self: read _) -> U64
+        }
+        token interface Directory {
+            fn entries(self: read _) -> own Array<String>
+        }
+        token interface Link {
+            fn target(self: read _) -> String
+        }
+        fn takeReader(r: FileReader) -> U64 = r.currentSize()
+        fn whenWithParens(e: Entry) -> U64 {
+            return when (e) {
+                is FileReader -> takeReader(e)
+                else -> 0
+            }
+        }
+        fn whenWithoutParens(e: Entry) -> U64 {
+            return when e {
+                is FileReader -> takeReader(e)
+                else -> 0
+            }
+        }
     """.trimIndent()).moduleBackendIrAssumingNoErrors()
 
     fun body(name: String): IrCodeChunk = module.packages
@@ -188,6 +213,14 @@ class SmartCastIrTests : FreeSpec({
         } else {
             baseType.simpleName shouldBe "Bar"
         }
+    }
+
+    "a when subject in parentheses refines like a bare identifier" {
+        val inParens = argumentTypesOfCallsTo("takeReader", "whenWithParens")
+        val withoutParens = argumentTypesOfCallsTo("takeReader", "whenWithoutParens")
+        inParens shouldBe withoutParens
+        // the refinement distributes the compound type over the union, so the argument is not the plain union anymore
+        inParens.single() shouldNotBe "FileReader | Directory | Link"
     }
 })
 
