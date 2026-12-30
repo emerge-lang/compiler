@@ -1,0 +1,11 @@
+[1 2 3 5 7 8 9 ]
+[-100 -5 -2 0 3 ]
+[0 1 30 500 ]
+[1 2 3 4 5 ]
+[1 2 3 4 5 ]
+empty size: 0
+[42 ]
+alice:25 charlie:30 ana:30 bob:40 
+bob alice charlie 
+xena zoe ana al 
+anna:20 mary:30 peter:50 
