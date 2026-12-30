@@ -152,6 +152,14 @@ val MixinStatement = sequence("mixin statement") {
         AstMixinStatement(mixinKeyword, value)
     }
 
+/**
+ * Separator between statements or declarations. A newline or a semicolon.
+ */
+val SemanticNewline = eitherOf {
+    operator(Operator.NEWLINE)
+    operator(Operator.SEMICOLON)
+}
+
 val LineOfCode = sequence {
     ref(AnnotationSet)
     eitherOf {
@@ -166,7 +174,7 @@ val LineOfCode = sequence {
         ref(MixinStatement)
     }
 
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val annotations = tokens.next() as AstAnnotationSet

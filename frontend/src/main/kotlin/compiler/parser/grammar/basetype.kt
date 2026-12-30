@@ -48,7 +48,6 @@ import compiler.lexer.OperatorToken
 import compiler.lexer.Operator.CBRACE_CLOSE
 import compiler.lexer.Operator.CBRACE_OPEN
 import compiler.lexer.Operator.COLON
-import compiler.lexer.Operator.NEWLINE
 import compiler.parser.grammar.dsl.astTransformation
 import compiler.parser.grammar.dsl.eitherOf
 import compiler.parser.grammar.dsl.sequence
@@ -62,7 +61,7 @@ val BaseTypeMemberVariableDeclaration = sequence("member variable declaration") 
         }
     }
     ref(VariableDeclaration)
-    operator(NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val annotations = tokens.next() as AstAnnotationSet
@@ -87,7 +86,7 @@ val BaseTypeConstructor = sequence("constructor declaration") {
     ref(FunctionAttributes)
     keyword(CONSTRUCTOR)
     ref(CurlyBracedCodeChunk)
-    operator(NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val annotations = tokens.next() as AstAnnotationSet
@@ -108,7 +107,7 @@ val BaseTypeDestructor = sequence("destructor declaration") {
     ref(FunctionAttributes)
     keyword(DESTRUCTOR)
     ref(CurlyBracedCodeChunk)
-    operator(NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val annotations = tokens.next() as AstAnnotationSet
@@ -169,7 +168,7 @@ val BaseTypeDefinition = sequence("base type definition") {
             }
             operator(CBRACE_CLOSE)
         }
-        operator(NEWLINE)
+        ref(SemanticNewline)
     }
 }
     .astTransformation { tokens ->

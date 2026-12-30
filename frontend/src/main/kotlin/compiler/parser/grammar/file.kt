@@ -30,6 +30,7 @@ import compiler.lexer.Keyword
 import compiler.lexer.KeywordToken
 import compiler.lexer.Operator
 import compiler.lexer.OperatorToken
+import compiler.parser.isSemanticNewline
 import compiler.parser.grammar.dsl.astTransformation
 import compiler.parser.grammar.dsl.eitherOf
 import compiler.parser.grammar.dsl.flatten
@@ -65,7 +66,7 @@ val PackageDeclaration = sequence("package declaration") {
 
     ref(ModuleOrPackageName)
 
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val keyword = tokens.next()!! as KeywordToken
@@ -84,11 +85,11 @@ val WildcardImportDeclaration: Rule<AstImportDeclaration> = sequence("wildcard i
     }
 
     operator(Operator.TIMES)
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val keyword = tokens.next()!! as KeywordToken
-        val remainingTokens = tokens.takeWhile { it !is OperatorToken || it.operator != Operator.NEWLINE }
+        val remainingTokens = tokens.takeWhile { it !is OperatorToken || !isSemanticNewline(it) }
         val packageIdentifiers = remainingTokens.filterIsInstance<IdentifierToken>()
         val wildcardToken = remainingTokens.last() as OperatorToken
         AstImportDeclaration(keyword.span..wildcardToken.span, packageIdentifiers, listOf(
@@ -105,7 +106,7 @@ val SingleElementImportDeclaration: Rule<AstImportDeclaration> = sequence("singl
     }
 
     ref(Identifier)
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val keyword = tokens.next()!! as KeywordToken
@@ -134,7 +135,7 @@ val MultipleElementImportDeclaration: Rule<AstImportDeclaration> = sequence("mul
         }
     }
     operator(Operator.CBRACE_CLOSE)
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val keyword = tokens.next() as KeywordToken
@@ -162,7 +163,7 @@ val ImportDeclaration: Rule<AstImportDeclaration> = eitherOf("import declaration
 
 val TopLevelVariableDeclaration = sequence("toplevel variable declaration") {
     ref(VariableDeclaration)
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens -> tokens.next()!! as VariableDeclaration }
 
@@ -174,7 +175,7 @@ val TypeAliasDeclaration = sequence("typealias declaration") {
     ref(Identifier)
     operator(Operator.ASSIGNMENT)
     ref(Type)
-    operator(Operator.NEWLINE)
+    ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         var next = tokens.next()!!
