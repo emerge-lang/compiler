@@ -9,7 +9,7 @@ object LlvmBooleanType : LlvmFixedIntegerType(1u, false, EmergeConstants.CoreMod
 object LlvmS8Type : LlvmFixedIntegerType(8u, true, EmergeConstants.CoreModule.S8_TYPE_NAME.toString())
 object LlvmU8Type : LlvmFixedIntegerType(8u, false, EmergeConstants.CoreModule.U8_TYPE_NAME.toString())
 object LlvmS16Type : LlvmFixedIntegerType(16u, true, EmergeConstants.CoreModule.S16_TYPE_NAME.toString())
-object LlvmU16Type : LlvmFixedIntegerType(16u, false, EmergeConstants.CoreModule.S16_TYPE_NAME.toString())
+object LlvmU16Type : LlvmFixedIntegerType(16u, false, EmergeConstants.CoreModule.U16_TYPE_NAME.toString())
 object LlvmS32Type : LlvmFixedIntegerType(32u, true, EmergeConstants.CoreModule.S32_TYPE_NAME.toString())
 object LlvmU32Type : LlvmFixedIntegerType(32u, false, EmergeConstants.CoreModule.U32_TYPE_NAME.toString())
 object LlvmS64Type : LlvmFixedIntegerType(64u, true, EmergeConstants.CoreModule.S64_TYPE_NAME.toString())
@@ -93,5 +93,13 @@ fun LlvmContext.u64(value: ULong): LlvmConstant<LlvmU64Type> {
     return LlvmConstant(
         Llvm.LLVMConstInt(LlvmU64Type.getRawInContext(this), value.toLong(), 0),
         LlvmU64Type,
+    )
+}
+
+/** [value] rounded to the nearest representable value of [type], which must be a float type */
+fun <F : LlvmType> LlvmContext.floatConstant(type: F, value: Double): LlvmConstant<F> {
+    return LlvmConstant(
+        Llvm.LLVMConstReal(type.getRawInContext(this), value),
+        type,
     )
 }

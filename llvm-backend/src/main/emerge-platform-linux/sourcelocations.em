@@ -626,7 +626,7 @@ class SourceLocationResolver {
             return false
         }
 
-        nBytesRead = pread(self.fd, self.window.addressOfFirst(), self.window.size, self.position.asSWord())
+        nBytesRead = pread(self.fd, self.window.addressOfFirst(), self.window.size, self.position.toSWordLossy())
         if nBytesRead <= 0 {
             set self.readFailed = true
             set self.windowLength = 0
@@ -634,11 +634,11 @@ class SourceLocationResolver {
         }
 
         set self.windowStart = self.position
-        set self.windowLength = nBytesRead.asUWord()
+        set self.windowLength = nBytesRead.toUWordLossy()
         return true
     }
 
-    private fn readU8(self: mut _) -> UWord = self.readByte().asU8().toUWord()
+    private fn readU8(self: mut _) -> UWord = self.readByte().toU8Lossy().toUWord()
 
     // the values in ELF and DWARF are little endian
     private fn readU16(self: mut _) -> UWord {
@@ -691,7 +691,7 @@ class SourceLocationResolver {
             set value = value.bitwiseOr(UWord.max().bitShiftLeft(shift))
         }
 
-        return value.asSWord()
+        return value.toSWordLossy()
     }
 
     // skips the rest of a NUL-terminated string

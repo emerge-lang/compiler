@@ -23,11 +23,65 @@ export class Nothing : const Any {
 
 export class F32 : const Any {
     private nothrow constructor {}
+
+    export intrinsic nothrow fn toF64(self) -> F64
+
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asS32(self) -> S32
+    export intrinsic nothrow fn toS32Lossy(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
+    export intrinsic fn asS64(self) -> S64
+    export intrinsic nothrow fn toS64Lossy(self) -> S64
+    export intrinsic fn asU64(self) -> U64
+    export intrinsic nothrow fn toU64Lossy(self) -> U64
+    export intrinsic fn asSWord(self) -> SWord
+    export intrinsic nothrow fn toSWordLossy(self) -> SWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
 }
 
 export class F64 : const Any {
     private nothrow constructor {}
+
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asS32(self) -> S32
+    export intrinsic nothrow fn toS32Lossy(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
+    export intrinsic fn asS64(self) -> S64
+    export intrinsic nothrow fn toS64Lossy(self) -> S64
+    export intrinsic fn asU64(self) -> U64
+    export intrinsic nothrow fn toU64Lossy(self) -> U64
+    export intrinsic fn asSWord(self) -> SWord
+    export intrinsic nothrow fn toSWordLossy(self) -> SWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
+
+    export intrinsic fn asF32(self) -> F32
+    export intrinsic nothrow fn toF32Lossy(self) -> F32
 }
+
+// Conversions between the number types come in three names:
+// * toX()    is lossless: the value is always preserved. It never fails.
+// * asX()    is checked: it throws ArithmeticError unless the target type holds the exact value.
+// * toXLossy() never fails, but may lose information: integers are fitted to the width of the
+//   target type and read with its sign, floats are rounded to the nearest representable value.
+// There is no identity conversion; copy() exists for that.
 
 export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<S8> & Copyable {
     private nothrow constructor {}
@@ -60,12 +114,23 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
 
     export nothrow fn abs(self) -> S8 = if (self < 0) -self else self.copy()
 
-    export intrinsic nothrow fn asU8(self) -> U8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
 
     export intrinsic nothrow fn toS16(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
     export intrinsic nothrow fn toS32(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
     export intrinsic nothrow fn toS64(self) -> S64
+    export intrinsic fn asU64(self) -> U64
+    export intrinsic nothrow fn toU64Lossy(self) -> U64
     export intrinsic nothrow fn toSWord(self) -> SWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
+    export intrinsic nothrow fn toF32(self) -> F32
+    export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -138,12 +203,19 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     export override intrinsic nothrow operator fn compareTo(self, borrow other: U8) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U8) -> Bool
 
-    export intrinsic nothrow fn asS8(self) -> S8
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
 
+    export intrinsic nothrow fn toS16(self) -> S16
     export intrinsic nothrow fn toU16(self) -> U16
+    export intrinsic nothrow fn toS32(self) -> S32
     export intrinsic nothrow fn toU32(self) -> U32
+    export intrinsic nothrow fn toS64(self) -> S64
     export intrinsic nothrow fn toU64(self) -> U64
+    export intrinsic nothrow fn toSWord(self) -> SWord
     export intrinsic nothrow fn toUWord(self) -> UWord
+    export intrinsic nothrow fn toF32(self) -> F32
+    export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -212,11 +284,24 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
 
     export nothrow fn abs(self) -> S16 = if (self < 0) -self else self.copy()
 
-    export intrinsic nothrow fn asU16(self) -> U16
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
 
     export intrinsic nothrow fn toS32(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
     export intrinsic nothrow fn toS64(self) -> S64
+    export intrinsic fn asU64(self) -> U64
+    export intrinsic nothrow fn toU64Lossy(self) -> U64
     export intrinsic nothrow fn toSWord(self) -> SWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
+    export intrinsic nothrow fn toF32(self) -> F32
+    export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -280,8 +365,8 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
         return result
     }
     
-    export intrinsic nothrow fn bitShiftLeft(self, borrow amount: U8) -> S16
-    export intrinsic nothrow fn logicalBitShiftRight(self, borrow amount: U8) -> S16
+    export intrinsic nothrow fn bitShiftLeft(self, borrow amount: U8) -> U16
+    export intrinsic nothrow fn logicalBitShiftRight(self, borrow amount: U8) -> U16
     export intrinsic nothrow operator fn bitwiseAnd(self, borrow other: U16) -> U16
     export intrinsic nothrow operator fn bitwiseOr(self, borrow other: U16) -> U16
     export intrinsic nothrow operator fn `xor`(self, borrow other: U16) -> U16
@@ -289,11 +374,21 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: U16) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U16) -> Bool
 
-    export intrinsic nothrow fn asS16(self) -> S16
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
 
+    export intrinsic nothrow fn toS32(self) -> S32
     export intrinsic nothrow fn toU32(self) -> U32
+    export intrinsic nothrow fn toS64(self) -> S64
     export intrinsic nothrow fn toU64(self) -> U64
+    export intrinsic nothrow fn toSWord(self) -> SWord
     export intrinsic nothrow fn toUWord(self) -> UWord
+    export intrinsic nothrow fn toF32(self) -> F32
+    export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -362,10 +457,26 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
 
     export nothrow fn abs(self) -> S32 = if (self < 0) -self else self.copy()
 
-    export intrinsic nothrow fn asU32(self) -> U32
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
 
     export intrinsic nothrow fn toS64(self) -> S64
+    export intrinsic fn asU64(self) -> U64
+    export intrinsic nothrow fn toU64Lossy(self) -> U64
     export intrinsic nothrow fn toSWord(self) -> SWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
+    export intrinsic fn asF32(self) -> F32
+    export intrinsic nothrow fn toF32Lossy(self) -> F32
+    export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -438,16 +549,25 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: U32) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U32) -> Bool
 
-    export intrinsic nothrow fn asS32(self) -> S32
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asS32(self) -> S32
+    export intrinsic nothrow fn toS32Lossy(self) -> S32
 
+    export intrinsic nothrow fn toS64(self) -> S64
     export intrinsic nothrow fn toU64(self) -> U64
+    export intrinsic fn asSWord(self) -> SWord
+    export intrinsic nothrow fn toSWordLossy(self) -> SWord
     export intrinsic nothrow fn toUWord(self) -> UWord
-
-    // converts this number to a U8, keeping only the lowest 8 bits
-    export intrinsic nothrow fn asU8(self) -> U8
-
-    // converts this number to a U16, keeping only the lowest 16 bits
-    export intrinsic nothrow fn asU16(self) -> U16
+    export intrinsic fn asF32(self) -> F32
+    export intrinsic nothrow fn toF32Lossy(self) -> F32
+    export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
@@ -517,22 +637,42 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
 
     export nothrow fn abs(self) -> S64 = if (self < 0) -self else self.copy()
 
-    export intrinsic nothrow fn asU64(self) -> U64
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asS32(self) -> S32
+    export intrinsic nothrow fn toS32Lossy(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
+    export intrinsic fn asU64(self) -> U64
+    export intrinsic nothrow fn toU64Lossy(self) -> U64
+    export intrinsic fn asSWord(self) -> SWord
+    export intrinsic nothrow fn toSWordLossy(self) -> SWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
+    export intrinsic fn asF32(self) -> F32
+    export intrinsic nothrow fn toF32Lossy(self) -> F32
+    export intrinsic fn asF64(self) -> F64
+    export intrinsic nothrow fn toF64Lossy(self) -> F64
 
-    // converts this number to an SWord, loosing information if SWord is smaller than S64 on the target platform
-    export intrinsic nothrow fn asSWord(self) -> SWord
+    // the magnitude is computed in U64, because -S64.min() does not fit S64
+    export fn toString(self) -> String = if (self >= 0) self.asU64().toString() else (self.toU64Lossy().bitwiseNot() + 1).toString(true)
 
-    export fn toString(self) -> String = if (self >= 0) self.asU64().toString() else self.abs().asU64().toString(true)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         if self < 0 {
-            self.abs().asU64().printTo(stream, true)
+            (self.toU64Lossy().bitwiseNot() + 1).printTo(stream, true)
         } else {
             self.asU64().printTo(stream, false)
         }
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
-        self.asU64().hashInto(state)
+        self.toU64Lossy().hashInto(state)
     }
 
     export operator fn rangeToExclusive(capture self, endExclusive: S64) -> own S64Range {
@@ -597,10 +737,28 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     export override intrinsic nothrow operator fn compareTo(self, borrow other: U64) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: U64) -> Bool
 
-    export intrinsic nothrow fn asS64(self) -> S64
-
-    // converts this number to a UWord, loosing information if UWord is smaller than U64 on the target platform
-    export intrinsic nothrow fn asUWord(self) -> UWord
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asS32(self) -> S32
+    export intrinsic nothrow fn toS32Lossy(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
+    export intrinsic fn asS64(self) -> S64
+    export intrinsic nothrow fn toS64Lossy(self) -> S64
+    export intrinsic fn asSWord(self) -> SWord
+    export intrinsic nothrow fn toSWordLossy(self) -> SWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
+    export intrinsic fn asF32(self) -> F32
+    export intrinsic nothrow fn toF32Lossy(self) -> F32
+    export intrinsic fn asF64(self) -> F64
+    export intrinsic nothrow fn toF64Lossy(self) -> F64
 
     export fn toString(self) -> String = self.toString(false)
 
@@ -639,11 +797,11 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
-        if U64.max() == UWord.max().asU64() {
-            state.addRaw(self.asUWord())
+        if U64.max() == UWord.max().toU64() {
+            state.addRaw(self.toUWordLossy())
         } else {
-            state.addRaw(self.logicalBitShiftRight(32).asUWord())
-            state.addRaw(self.asUWord())
+            state.addRaw(self.logicalBitShiftRight(32).toUWordLossy())
+            state.addRaw(self.toUWordLossy())
         }
     }
 
@@ -704,20 +862,38 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export override intrinsic nothrow operator fn compareTo(self, borrow other: SWord) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: SWord) -> Bool
 
-    export intrinsic nothrow fn asUWord(self) -> UWord
+    export intrinsic fn asUWord(self) -> UWord
+    export intrinsic nothrow fn toUWordLossy(self) -> UWord
 
     export nothrow fn abs(self) -> SWord = if (self < 0) -self else self.copy()
 
-    export intrinsic nothrow fn asS64(self) -> S64
-    export intrinsic nothrow fn asU64(self) -> U64
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asS32(self) -> S32
+    export intrinsic nothrow fn toS32Lossy(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
+    export intrinsic nothrow fn toS64(self) -> S64
+    export intrinsic fn asU64(self) -> U64
+    export intrinsic nothrow fn toU64Lossy(self) -> U64
+    export intrinsic fn asF32(self) -> F32
+    export intrinsic nothrow fn toF32Lossy(self) -> F32
+    export intrinsic fn asF64(self) -> F64
+    export intrinsic nothrow fn toF64Lossy(self) -> F64
 
-    export fn toString(self) -> String = self.asS64().toString()
+    export fn toString(self) -> String = self.toS64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
-        self.asS64().printTo(stream)
+        self.toS64().printTo(stream)
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
-        state.addRaw(self.asUWord())
+        state.addRaw(self.toUWordLossy())
     }
 
     export operator fn rangeToExclusive(capture self, endExclusive: SWord) -> own SWordRange {
@@ -768,13 +944,28 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     export override intrinsic nothrow operator fn compareTo(self, borrow other: UWord) -> S8
     export override intrinsic nothrow operator fn equals(self, borrow other: UWord) -> Bool
 
-    export intrinsic nothrow fn asSWord(self) -> SWord
+    export intrinsic fn asSWord(self) -> SWord
+    export intrinsic nothrow fn toSWordLossy(self) -> SWord
 
-    export intrinsic nothrow fn asS64(self) -> S64
-    export intrinsic nothrow fn asU64(self) -> U64
-
-    // converts this number to a U32, loosing information if UWord is larger than U32 on the target platform
-    export intrinsic nothrow fn asU32(self) -> U32
+    export intrinsic fn asS8(self) -> S8
+    export intrinsic nothrow fn toS8Lossy(self) -> S8
+    export intrinsic fn asU8(self) -> U8
+    export intrinsic nothrow fn toU8Lossy(self) -> U8
+    export intrinsic fn asS16(self) -> S16
+    export intrinsic nothrow fn toS16Lossy(self) -> S16
+    export intrinsic fn asU16(self) -> U16
+    export intrinsic nothrow fn toU16Lossy(self) -> U16
+    export intrinsic fn asS32(self) -> S32
+    export intrinsic nothrow fn toS32Lossy(self) -> S32
+    export intrinsic fn asU32(self) -> U32
+    export intrinsic nothrow fn toU32Lossy(self) -> U32
+    export intrinsic fn asS64(self) -> S64
+    export intrinsic nothrow fn toS64Lossy(self) -> S64
+    export intrinsic nothrow fn toU64(self) -> U64
+    export intrinsic fn asF32(self) -> F32
+    export intrinsic nothrow fn toF32Lossy(self) -> F32
+    export intrinsic fn asF64(self) -> F64
+    export intrinsic nothrow fn toF64Lossy(self) -> F64
 
     export operator fn rangeToExclusive(capture self, endExclusive: UWord) -> own UWordRange {
         if endExclusive == 0 {
@@ -786,9 +977,9 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     }
     export operator fn rangeToInclusive(capture self, endInclusive: UWord) -> own UWordRange = UWordRange(self, endInclusive)
 
-    export fn toString(self) -> String = self.asU64().toString()
+    export fn toString(self) -> String = self.toU64().toString()
     export override fn printTo(self, borrow stream: mut PrintStream) {
-        self.asU64().printTo(stream)
+        self.toU64().printTo(stream)
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
@@ -933,7 +1124,7 @@ private fn requireDigits(borrow string: String, hasSign: Bool) {
 private fn parseDigitsU64(borrow string: String, base: UWord, skipSign: Bool, maxValue: U64, typeName: String) -> U64 {
     requireDigits(string, skipSign)
 
-    baseU64 = base.asU64()
+    baseU64 = base.toU64()
     // the largest value that can be multiplied by base without exceeding maxValue
     limitBeforeShift = maxValue / baseU64
     var value = 0 as U64

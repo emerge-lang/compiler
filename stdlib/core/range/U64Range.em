@@ -15,7 +15,7 @@ export class U64Range : Interval<U64> & Iterable<U64> & SizedRange<U64> & Bidire
         }
 
         distance = self._endInclusive - self._start
-        if distance > UWord.max().asU64() {
+        if distance > UWord.max().toU64() {
             // on a target where UWord is narrower than 64 bits, the size doesn't fit. Overflow just like
             // the + 1 below does for the range of all values.
             return UWord.max() + 1
@@ -78,7 +78,7 @@ export class U64Range : Interval<U64> & Iterable<U64> & SizedRange<U64> & Bidire
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self._start + index.asU64()
+        return self._start + index.toU64()
     }
 
     export override fn copy(self) -> own U64Range = U64Range(self._start, self._endInclusive)

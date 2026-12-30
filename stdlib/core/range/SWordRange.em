@@ -16,7 +16,7 @@ export class SWordRange : Interval<SWord> & Iterable<SWord> & SizedRange<SWord> 
             return 0
         }
 
-        return self._endInclusive.minusModulo(self._start).asUWord() + 1
+        return self._endInclusive.minusModulo(self._start).toUWordLossy() + 1
     }
 
     export override get fn front(self) -> SWord {
@@ -73,7 +73,7 @@ export class SWordRange : Interval<SWord> & Iterable<SWord> & SizedRange<SWord> 
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self._start.plusModulo(index.asSWord())
+        return self._start.plusModulo(index.toSWordLossy())
     }
 
     export override fn copy(self) -> own SWordRange = SWordRange(self._start, self._endInclusive)

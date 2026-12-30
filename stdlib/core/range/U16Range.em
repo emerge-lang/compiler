@@ -71,7 +71,7 @@ export class U16Range : Interval<U16> & Iterable<U16> & SizedRange<U16> & Bidire
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self._start + index.asU32().asU16()
+        return self._start + index.toU16Lossy()
     }
 
     export override fn copy(self) -> own U16Range = U16Range(self._start, self._endInclusive)

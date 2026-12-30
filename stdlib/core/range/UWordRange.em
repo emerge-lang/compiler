@@ -81,7 +81,7 @@ export class UWordRange : Interval<UWord> & Iterable<UWord> & SizedRange<UWord> 
     export operator fn contains(self, value: U8) -> Bool = self.contains(value.toUWord())
     export operator fn contains(self, value: U16) -> Bool = self.contains(value.toUWord())
     export operator fn contains(self, value: U32) -> Bool = self.contains(value.toUWord())
-    export operator fn contains(self, value: U64) -> Bool = value >= self._start.asU64() and value <= self._endInclusive.asU64()
+    export operator fn contains(self, value: U64) -> Bool = value >= self._start.toU64() and value <= self._endInclusive.toU64()
     export operator fn contains(self, value: S8) -> Bool = value >= 0 and self.contains(value.asU8().toUWord())
     export operator fn contains(self, value: S16) -> Bool = value >= 0 and self.contains(value.asU16().toUWord())
     export operator fn contains(self, value: S32) -> Bool = value >= 0 and self.contains(value.asU32().toUWord())
@@ -91,7 +91,7 @@ export class UWordRange : Interval<UWord> & Iterable<UWord> & SizedRange<UWord> 
         }
 
         valU64 = value.asU64()
-        if valU64 > UWord.max().asU64() {
+        if valU64 > UWord.max().toU64() {
             return false
         }
 

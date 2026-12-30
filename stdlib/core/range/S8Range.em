@@ -16,7 +16,7 @@ export class S8Range : Interval<S8> & Iterable<S8> & SizedRange<S8> & Bidirectio
             return 0
         }
 
-        return self._endInclusive.minusModulo(self._start).asU8().toUWord() + 1
+        return self._endInclusive.minusModulo(self._start).toU8Lossy().toUWord() + 1
     }
 
     export override get fn front(self) -> S8 {
@@ -73,7 +73,7 @@ export class S8Range : Interval<S8> & Iterable<S8> & SizedRange<S8> & Bidirectio
         }
 
         // index < size, so this stays within start..=endInclusive
-        return self._start.plusModulo(index.asU32().asU8().asS8())
+        return self._start.plusModulo(index.toS8Lossy())
     }
 
     export override fn copy(self) -> own S8Range = S8Range(self._start, self._endInclusive)

@@ -2,7 +2,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 
 0. findings from alpha testing, to be implemented
    4. get the wording re. platform straight. Sometimes called backend, sometimes target, ...
-   10. the number conversion functions are incomplete and their structure is unintuitive (reinterpret / lossless vs lossy)
    11. provide access to argv, env and aux
    17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
    20. basic sorting; for starters base this on a Comparator<T> interface, so lambadas later slot in nicely (e.g. `persons.sortBy(p => p.age)`)
