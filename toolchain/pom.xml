@@ -35,8 +35,7 @@
                     </execution>
                 </executions>
                 <configuration>
-                    <!-- building from a source archive has to work, too -->
-                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
+                    <failOnNoGitDirectory>true</failOnNoGitDirectory>
                     <commitIdGenerationMode>full</commitIdGenerationMode>
                 </configuration>
             </plugin>

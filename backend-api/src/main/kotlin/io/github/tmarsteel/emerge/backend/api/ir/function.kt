@@ -33,8 +33,7 @@ interface IrFunction {
      *
      * For a function whose [implementation] is [Implementation.EMERGE], this is available only if that function is in
      * the current compilation unit, see [io.github.tmarsteel.emerge.backend.api.CompilationUnit]. For the functions of
-     * all other modules, reading this ends the compilation with an error that says so: the backend has to find out
-     * from the other properties what it needs, so that it asks for the code of a function only where that code is.
+     * all other modules, reading this property throws.
      */
     val body: IrCodeChunk?
 

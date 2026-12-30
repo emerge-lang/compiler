@@ -9,9 +9,10 @@ sealed interface CompilationUnit {
     val modules: Set<CanonicalElementName.Package>
 
     /**
-     * The module whose `main` function starts the program, if the [modules] make up a complete program. Null if they
-     * don't: the modules are compiled separately then, and which of them starts the program is decided when linking,
-     * see [EmergeBackend.link]. Every module that has a `main` function brings the code to call it.
+     * For [WholeProgram], the module whose `main` function starts the program. Otherwise the modules are compiled
+     * separately, and which of them starts the program is decided when linking, see [EmergeBackend.link].
+     * Every module that has a `main` function also emits the code to make it an entrypoint. The link step then decides
+     * which becomes the actual entrypoint of the executable.
      */
     val entrypointModule: CanonicalElementName.Package?
 
