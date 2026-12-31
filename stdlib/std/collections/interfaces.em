@@ -1,6 +1,6 @@
 package emerge.std.collections
 
-import emerge.core.range.{SizedRange, Iterable}
+import emerge.core.range.{SizedRange, InputRange, Iterable}
 
 export interface Map<Key : const Equatable<in Key>, Value> : Iterable<read MapEntry<Key, Value>> {
     export operator fn setAtIndex(self: mut _, index: Key, value: Value) -> Value?
@@ -16,10 +16,11 @@ export class MapEntry<Key, Value> {
     export var value: Value = init
 }
 
-export interface Set<Element : const Equatable<Element>> {
+export interface Set<Element : const Equatable<Element>> : Iterable<Element> {
     export operator fn contains(self, borrow element: Element) -> Bool
     export operator fn add(self: mut _, element: Element) -> Bool
     export operator fn remove(self: mut _, borrow element: Element) -> Bool
+    export override fn asRange(capture self) -> own InputRange<Element>
 }
 
 export interface List<Element> : Iterable<Element> {

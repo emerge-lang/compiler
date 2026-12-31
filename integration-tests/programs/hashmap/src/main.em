@@ -3,7 +3,7 @@ package hashmap
 import emerge.std.io.StandardOut
 import emerge.platform.World
 import emerge.core.hash.PolynomialRollingHash
-import emerge.std.collections.{Map, HashMap, ArrayList}
+import emerge.std.collections.{Map, HashMap, MapSet, Set, ArrayList}
 import emerge.std.io.PrintStream
 
 fn lookup(m: Map<String, String>, key: String) -> String {
@@ -123,6 +123,26 @@ fn exerciseNumericKeys(stdout: mut PrintStream) {
     stdout.println(sameAs(true, false).toString())
 }
 
+fn sumSetElements(elements: Set<U32>) -> U32 {
+    var sum: U32 = 0
+    foreach element in elements {
+        set sum = sum + element
+    }
+    return sum
+}
+
+fn exerciseSetIteration(stdout: mut PrintStream) {
+    var empty = MapSet.newHashSet::<U32>(PolynomialRollingHash.default())
+    stdout.println(sumSetElements(empty).toString())
+
+    var numbers = MapSet.newHashSet::<U32>(PolynomialRollingHash.default())
+    numbers.add(1)
+    numbers.add(2)
+    numbers.add(3)
+    numbers.add(2)
+    stdout.println(sumSetElements(numbers).toString())
+}
+
 fn main(world: mut World) {
     stdout = StandardOut.take(world)!!
 
@@ -161,4 +181,5 @@ fn main(world: mut World) {
 
     exerciseIteration(stdout)
     exerciseNumericKeys(stdout)
+    exerciseSetIteration(stdout)
 }
