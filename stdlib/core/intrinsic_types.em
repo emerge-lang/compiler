@@ -133,6 +133,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -218,6 +219,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -304,6 +306,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -391,6 +394,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -479,6 +483,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -570,6 +575,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -662,6 +668,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
 
     // the magnitude is computed in U64, because -S64.min() does not fit S64
     export fn toString(self) -> String = if (self >= 0) self.asU64().toString() else (self.toU64Lossy().bitwiseNot() + 1).toString(true)
+    export fn toString(self, base: UWord) -> String = if (self >= 0) self.asU64().toString(base) else (self.toU64Lossy().bitwiseNot() + 1).toString(base, true)
 
     export override fn printTo(self, borrow stream: mut PrintStream) {
         if self < 0 {
@@ -761,6 +768,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     export intrinsic nothrow fn toF64Lossy(self) -> F64
 
     export fn toString(self) -> String = self.toString(false)
+    export fn toString(self, base: UWord) -> String = self.toString(base, false)
 
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.printTo(stream, false)
@@ -770,30 +778,34 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
         stream.put(self.toString(addMinusSign))
     }
     
-    private fn toString(self: U64, addMinusSign: Bool) -> const String {
+    private fn toString(self: U64, addMinusSign: Bool) -> const String = self.toString(10, addMinusSign)
+
+    private fn toString(self: U64, base: UWord, addMinusSign: Bool) -> const String {
+        requireValidBase(base)
         if self == 0 {
             return "0"
         }
 
-        // 2^64-1 plus sign is at MOST 21 chars
-        var buf: own _ = Array.new::<S8>(21, SPACE_CODEPOINT)
-        var insertionIndex: UWord = buf.size - 1
+        // 2^64-1 in base 2, plus a sign, is at most 65 chars
+        var buf: own _ = Array.new::<S8>(65, SPACE_CODEPOINT)
+        var insertionIndex: UWord = buf.size
         var remainingNumber = self.copy()
+        baseU64 = base.toU64()
         while remainingNumber != 0 {
-            digitAsNumber = remainingNumber.rem(10)
+            set insertionIndex = insertionIndex - 1
+            digitAsNumber = remainingNumber.rem(baseU64)
             digitCodepoint = DIGIT_CODEPOINTS_FOR_TO_STRING[digitAsNumber.asUWord()]
             set buf[insertionIndex] = digitCodepoint
 
-            set remainingNumber = remainingNumber / (10 as U64)
-            set insertionIndex = insertionIndex - 1
+            set remainingNumber = remainingNumber / baseU64
         }
 
         if addMinusSign {
-            set buf[insertionIndex] = MINUS_SIGN_CODEPOINT
             set insertionIndex = insertionIndex - 1
+            set buf[insertionIndex] = MINUS_SIGN_CODEPOINT
         }
 
-        return String.fromUtf8(buf.sliceOrPanic::<const Array<S8>>(insertionIndex + 1, buf.size))
+        return String.fromUtf8(buf.sliceOrPanic::<const Array<S8>>(insertionIndex, buf.size))
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
@@ -888,6 +900,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export intrinsic nothrow fn toF64Lossy(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -978,6 +991,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     export operator fn rangeToInclusive(capture self, endInclusive: UWord) -> own UWordRange = UWordRange(self, endInclusive)
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
