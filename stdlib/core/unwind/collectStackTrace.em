@@ -17,7 +17,7 @@ intrinsic fn fillStackTraceOnThrow(borrow throwable: mut Throwable)
 
 fn fillStackTraceUsing(borrow throwable: mut Throwable, borrow collector: read StackTraceCollector) {
     if isNull(throwable.getStackTrace(collector)) {
-        // skips the frames of this function and of the platform function that walks the stack; the two
+        // skips the frames of this function and of the platform-module function that walks the stack; the two
         // intrinsics in between are always inlined
         throwable.setStackTrace(collectStackTrace(collector, 2 as U32, false))
     }

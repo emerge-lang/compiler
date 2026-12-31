@@ -126,7 +126,7 @@ class UniqueClassErrors : FreeSpec({
             """.trimIndent()) should haveNoDiagnostics()
         }
 
-        "the standard streams of the platform are taken from the root" {
+        "the standard streams of the platform module are taken from the root" {
             validateModule("""
                 import emerge.platform.World
                 import emerge.std.io.StandardOut

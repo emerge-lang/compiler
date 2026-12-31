@@ -1,7 +1,7 @@
 frontend:
   std-module-sources: stdlib/std
   core-module-sources: stdlib/core
-backends:
+targets:
   noop:
     platform-sources: backend-api/src/main/emerge/noop-backend-platform
   x86_64-pc-linux-gnu:
@@ -16,7 +16,7 @@ backends:
       libcSO: local-resources/x86_64-pc-linux-gnu/libc.so
       libunwind: local-resources/x86_64-pc-linux-gnu/libunwind-x86_64.a
       ldSO: local-resources/x86_64-pc-linux-gnu/ld.so
-# Uncomment to compile for 64-bit ARM as well. Every configured backend is read when the toolchain starts and
+# Uncomment to compile for 64-bit ARM as well. Every configured target is read when the toolchain starts and
 # every path in it has to exist by then, so this needs the aarch64 crt objects, libc.so, ld.so and
 # libunwind-aarch64.a
 # to be in place first; see docs/toolchain-without-bazel.md.

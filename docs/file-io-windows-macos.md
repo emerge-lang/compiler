@@ -1,13 +1,12 @@
 # File I/O on Windows and macOS
 
-What the API from [file-io.md](file-io.md) needs from a Windows and a macOS platform. **Out of scope for now:**
-`x86_64-pc-linux-gnu` is the only supported platform. This is written down so that the portable API stays
-implementable on both.
+What the API from [file-io.md](file-io.md) needs from Windows and macOS target implementations. **Those
+implementations are out of scope for now.** This is written down so that the portable API stays implementable on both.
 
 The rules are the same as on Linux: a `Directory` is a handle, names are resolved once, no `Directory` method follows
-a symbolic link, and every operation that takes a path checks and acts in one call. No platform may build a path
-string from a directory and a `RelativePath` and open that; it reintroduces exactly the races the API is built to
-avoid.
+a symbolic link, and every operation that takes a path checks and acts in one call. No target implementation may build
+a path string from a directory and a `RelativePath` and open that; it reintroduces exactly the races the API is built
+to avoid.
 
 ## Windows
 
@@ -80,8 +79,8 @@ by its drive letter or its volume GUID.
 ### Names
 
 * A `:` in a component opens an alternate data stream (`notes.txt:hidden`), not a file. Linux file names often
-  contain colons, so `PathComponent` does not reject them; the Windows platform rejects them with `InvalidName` when
-  an operation runs.
+  contain colons, so `PathComponent` does not reject them; the Windows target implementation rejects them with
+  `InvalidName` when an operation runs.
 * The names Win32 reserves (`CON`, `NUL`, `COM1`, ... with or without an extension) and names ending in a dot or a
   space are rejected the same way. `NtCreateFile` would create them, but Explorer and most Win32 tools cannot handle
   them afterwards.

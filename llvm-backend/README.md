@@ -231,7 +231,7 @@ It needs to be defined by all types and is always dynamic dispatch. It has three
 4. hand the objects memory back to the allocator/OS
 
 Voiding the Weak references is something that is _not_ type specific (see implementation details later in this document),
-so the `emerge.platform` package of each target must provide a `nullWeakReferences(Any)` function.
+so each target's platform module, `emerge.platform`, must provide a `nullWeakReferences(Any)` function.
 
 The compiler would then generate the finalizer function for each type and store a pointer to it in the `vtable`
 (see below). Here is a rough sketch of how that looks like:
@@ -240,7 +240,7 @@ The compiler would then generate the finalizer function for each type and store 
 // void free (void *ptr) from libc
 external(C) fun free(ptr: COpaquePointer) -> Unit
 
-// imported from platform:
+// imported from emerge.platform:
 intrinsic fun getReferenceCount(self: Any) -> uword
 intrinsic fun nullWeakReferences(self: Any) -> Unit
 
@@ -412,7 +412,7 @@ dynamic dispatch.
 
 There is a vtable for each _concrete_ type; as for the concrete type all the abstract supertypes are known and can
 be considered. Each method signature/overload gets a hash-value assigned to it. The hash is of the same size as the
-targets word-size. Knowing all the hashes of a concrete type, the backend will find the shortest prefix of all the
+target's word size. Knowing all the hashes of a concrete type, the backend will find the shortest prefix of all the
 hashes that still keeps them unique. So e.g. these hashes:
 
 | Hash                 | Function          |

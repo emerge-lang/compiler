@@ -1,8 +1,8 @@
 # Integration tests
 
 Each directory in [programs](programs) is an emerge program. `ProgramTests` compiles every one of them with the
-built toolchain, the way a user would (`java -jar toolchain.jar ... compile-project`) and for `x86_64-pc-linux-gnu`, runs the
-binary and compares what it does with what is written down next to the sources.
+built toolchain, the way a user would (`java -jar toolchain.jar ... compile-project`), for the selected target, then
+runs the binary and compares what it does with what is written down next to the sources.
 
 The unit tests of the frontend cover what the compiler rejects. These tests cover that what it accepts does the right
 thing when it runs.
@@ -48,8 +48,8 @@ mvn -pl integration-tests verify
 ```
 
 This uses `toolchain/target/toolchain.jar` and the `toolchain-config.yml` in the root of the repository. Create that
-file from `toolchain-config.yml.dist`; it is not in git, as it says where LLVM and the C runtime files are on your
-machine. Mind that the second command does not rebuild the toolchain.
+file from `toolchain-config.yml.dist`; it is not in git, as its target configurations say where LLVM and the C
+runtime files are on the host. Mind that the second command does not rebuild the toolchain.
 
 ### Against an installed toolchain
 
@@ -71,8 +71,8 @@ than one, name the one to use in the environment variable `ANDROID_SERIAL`. An x
 system image can run arm64 binaries: `adb shell getprop ro.product.cpu.abilist` has to list `arm64-v8a`. The
 "Google APIs" image of API level 36 can, the one of 33 cannot.
 
-The toolchain configuration has to have a section for the target and has to find the NDK, see
-[the documentation](../docs/toolchain-without-bazel.md#android).
+The toolchain configuration has to contain a target configuration for `aarch64-linux-android` under `targets:` and
+has to find the NDK; see [the documentation](../docs/toolchain-without-bazel.md#android).
 
 ### In Termux
 
@@ -83,9 +83,9 @@ of the linux targets instead of for Android.
 
 ### Requirements
 
-Running a linux binary must be possible: either the tests run on x86_64 linux, or on windows with a working
-`wsl.exe`. For the programs with a `valgrind.txt`, `valgrind` must be installed there; on Android,
-they are only run without it.
+Running a Linux binary must be possible: either the tests run on an x86_64 or aarch64 Linux host, or on Windows
+with a working `wsl.exe` for the same architecture. For the programs with a `valgrind.txt`, `valgrind` must be
+installed there; on Android, they are only run without it.
 
 When the toolchain or a way to run the binaries is missing, the tests fail and say what is missing. With
 `-Demerge.integration-tests.optional=true` the programs are skipped instead, and the reason is printed.

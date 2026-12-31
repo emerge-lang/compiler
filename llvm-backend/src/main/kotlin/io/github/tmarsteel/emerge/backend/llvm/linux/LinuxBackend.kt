@@ -41,8 +41,8 @@ import kotlin.io.path.deleteIfExists
  */
 abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<TC> {
     /**
-     * The LLVM target triple to compile for; unless [targetName] is overridden, it is also the name this backend is
-     * configured under.
+     * The LLVM target triple to compile for; unless [targetName] is overridden, it is also the name of this backend's
+     * target.
      */
     abstract val targetTriple: String
 

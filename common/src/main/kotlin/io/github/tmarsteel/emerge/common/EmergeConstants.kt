@@ -122,7 +122,7 @@ data object EmergeConstants {
         val NAME = CanonicalElementName.Package(listOf("emerge", "platform"))
 
         /**
-         * The root token: a token class with one instance per process, which the platform constructs and passes
+         * The root token: a token class with one instance per process, which the platform module constructs and passes
          * to the main function of the program if that declares a parameter for it.
          */
         val WORLD_TYPE_NAME = CanonicalElementName.BaseType(NAME, "World")

@@ -1,6 +1,8 @@
 # Compiler Architecture
 
 This document outlines the compilers architecture and its core algorithms.
+See [platform-abstraction.md](platform-abstraction.md) for the distinction between hosts, targets, backends, and the
+platform module.
 
 The overall pipeline:
 
@@ -175,5 +177,5 @@ module (`IrSoftwareContext`, `IrModule`, `IrFunction`, ...). Expressions in that
 IR are in SSA form; in particular, all reference counting information is
 explicitly present as `IrCreateStrongReferenceStatement` /
 `IrDropStrongReferenceStatement` nodes (see [refcounting optimizations.md](refcounting optimizations.md)).
-A backend selected by `--target` (e.g. the LLVM backend) turns that IR into
-executable code.
+The backend for the target selected by `--target` (e.g. the LLVM backend) turns
+that IR into executable code.

@@ -23,12 +23,12 @@ contains [a GitHub action to compile a windows build of LLVM](.github/workflows/
 that includes the `lld` linker as a Windows executable.  You need to copy the build outputs of that action
 to the Windows machine you want to run the compiler on and then point the emerge compiler to that LLVM
 distribution. Say you extract the files to `F:\LLVM\20.1.8` so that e.g. `llc` is located at
-`F:\LLVM\20.1.8\bin\llc.exe`. Then you need to set `backends.x86_64-pc-linux-gnu.llvm-installation-directory`
+`F:\LLVM\20.1.8\bin\llc.exe`. Then you need to set `targets.x86_64-pc-linux-gnu.llvm-installation-directory`
 in toolchain-config.yml to `F:\LLVM\20.1.8` (copy from [](toolchain-config.yml.dist))
 
-LLVM has to have been built with every target the compiler has a backend for in `LLVM_TARGETS_TO_BUILD`, which
-is `X86;AArch64`, whichever of them you want to compile for: the compiler binds all of LLVMs functions in one go,
-so a target missing from the build makes it unusable. The workflows in this repository build both.
+`LLVM_TARGETS_TO_BUILD` must include all LLVM targets used by the compiler's backends: `X86;AArch64`. The compiler
+binds all of LLVM's functions in one go, so a missing LLVM target makes it unusable. The workflows in this repository
+build both.
 
 It should also be a release build: a debug build of LLVM is more than ten times slower, and nearly all of the time it
 takes to compile an emerge program is spent in LLVM. `llc --version` prints `Optimized build` for a release build and
@@ -45,7 +45,7 @@ For all linux targets you need some binaries from GNU libc and gcc, so the emerg
 into the linux executables. You can grab them from linux distro images compatible with the target, or [build
 them yourself (see the GitHub Actions Workflow)](.github/workflows/build-emerge.yaml).
 Store the binaries in you development/build environment (e.g. in `/local-resources`) and put their paths
-into `toolchain-config.yml` in the project root (copy from [](toolchain-config.yml.dist))
+into the target configuration in `toolchain-config.yml` in the project root (copy from [](toolchain-config.yml.dist))
 
 ## Building
 

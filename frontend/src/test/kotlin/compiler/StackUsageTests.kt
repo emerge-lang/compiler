@@ -81,7 +81,7 @@ class StackUsageTests : FreeSpec({
 })
 
 /**
- * Does the semantic analysis and the generation of IR with a stack of 1MiB, the default of the JVM on most platforms;
+ * Does the semantic analysis and the generation of IR with a stack of 1MiB, the default of the JVM on most host systems;
  * the tests run with a much larger one because the parser needs it.
  */
 private fun compileWithSmallStack(code: String): Pair<SoftwareContext, Collection<Diagnostic>> {

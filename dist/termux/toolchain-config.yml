@@ -1,7 +1,7 @@
 frontend:
   std-module-sources: stdlib/std
   core-module-sources: stdlib/core
-backends:
+targets:
   noop:
     platform-sources: backends/noop/platform-sources
   x86_64-pc-linux-gnu:

@@ -2,8 +2,8 @@ package emerge.std.io
 
 import emerge.platform.io.{readFromStandardIn, writeToStandardOut, writeToStandardError}
 
-// The standard input of the process. There is one, so there is one instance of this class. Each platform implements
-// it in emerge.platform.io.
+// The standard input of the process. There is one, so there is one instance of this class. Each target's platform
+// module implements it in emerge.platform.io.
 export unique class StandardIn : ByteSource {
     export nothrow constructor {}
 

@@ -95,8 +95,8 @@ in `Iterator<T>` may be a token, and nothing needs an exception for the receiver
 
 ### What they do not guarantee
 
-That a `read` reference to a token only observes. It holds of the tokens the platform hands out, and of a token
-class as long as it holds no `Cell` (see [internal mutability](#internal-mutability)). A token class with a cell
+That a `read` reference to a token only observes. It holds of the tokens provided by the platform module, and of a
+token class as long as it holds no `Cell` (see [internal mutability](#internal-mutability)). A token class with a cell
 decides what it offers through a `read` reference, and its author is trusted with that: a `read S3Bucket` sends
 queries through a socket it has to write to. Nothing is forged by it, as whoever constructed the bucket had the
 `mut` socket to give. There is no way to offer the distinction of `read` and `mut` to the users of a library
@@ -163,7 +163,7 @@ object reaches only what it was given. Authority over state outside of the progr
 or through a `unique` class.
 
 **The root** is `emerge.platform.World`, a token class with one instance per process. Its constructor is private
-to the platform, and it has no members. It stands for the state of the process that no emerge value holds, which
+to the platform module, and it has no members. It stands for the state of the process that no emerge value holds, which
 includes whether each `unique` class has handed out its instance.
 
 **`main`** takes no parameter, or the root as its only one. The author chooses the mutability:
@@ -200,12 +200,12 @@ export fn openUsb(world: mut World) -> own LibUsb? = LibUsb.take(world)
 * `take` needs the root as `mut` because whether it succeeds depends on what happened in the process before, and
   because it takes the instance away from everybody else.
 
-The tokens every platform provides are declared this way in the standard library, next to the rest of their API:
-`emerge.std.io.StandardOut` and `StandardError` are unique classes that implement `PrintStream`, `StandardIn` is one
+The tokens provided by each target's platform module are declared this way in the standard library, next to the rest
+of their API: `emerge.std.io.StandardOut` and `StandardError` are unique classes that implement `PrintStream`, `StandardIn` is one
 that implements `ByteSource`, and `emerge.std.fs.FileSystem` is the root of the authority over files (see
-[file-io.md](file-io.md)). Their methods forward to functions of the platform, in `emerge.platform.io` and
-`emerge.platform.fs`, which take the token as a parameter: any code can call into `emerge.platform`, and without the
-token those functions would grant the authority to whoever calls them.
+[file-io.md](file-io.md)). Their methods forward to functions in the platform module's `emerge.platform.io` and
+`emerge.platform.fs` packages, which take the token as a parameter: any code can call into `emerge.platform`, and
+without the token those functions would grant the authority to whoever calls them.
 
 **Factories** hand out authority that is harmless to duplicate. They are static functions on the token class
 and take the root as `read`:
@@ -245,8 +245,8 @@ An `external(C)` function can do anything, and takes no token for it. Whoever de
 what it does, and for putting it behind a token where it has effects; a `unique` class is the tool for a library
 with state of its own. `emerge.ffi.c` itself offers no way to observe an address without an `AddressSpace`.
 
-In the standard library and the platform modules, one function is known to read state without a token: `getErrno`
-in the libc module of the Linux platform.
+In the standard library and the target-specific modules, one function is known to read state without a token:
+`getErrno` in the libc module for Linux.
 
 ## Effects in conditions and annotations
 
@@ -297,8 +297,8 @@ accesses the value it is computing is a panic.
   there is one thread (roadmap item 18).
 * Anyone with a `mut` reference to a throwable can call `setStackTrace`, and so give it a trace that is not its own.
 * A `StackTraceCollector` reveals where code is in memory, which overlaps with what `AddressSpace` stands for.
-* The noop platform, which the frontend tests compile against, declares the platform tokens without
-  implementations.
+* The platform module supplied by the noop backend, which the frontend tests compile against, declares the tokens
+  without implementations.
 
 ## Where it is implemented
 
@@ -361,18 +361,19 @@ frontend.
   word promises effect handlers.
 * **Atoms as root tokens.** An atom is reachable by name from anywhere, which is the ambient authority tokens
   remove.
-* **One bundle type passed to `main`.** Platforms offer different tokens, and tokens handed out as `mut` fields
-  could never be sent to another thread later.
-* **`takeStandardOut(world)` and the like, one function per platform token.** Libraries need obtain-once tokens
-  too, so the mechanism is a language feature, `unique`.
+* **One bundle type passed to `main`.** Platform modules for different targets offer different tokens, and tokens
+  handed out as `mut` fields could never be sent to another thread later.
+* **`takeStandardOut(world)` and the like, one function per token provided by the platform module.** Libraries need
+  obtain-once tokens too, so the mechanism is a language feature, `unique`.
 * **Resetting the flag of a unique class when its instance is destroyed.** Whether `take` succeeds would then
   depend on when some other code dropped its reference.
 * **A global cell for application state, opened with a token as the key.** The state is reachable exactly as
   widely as the key is held. Keyed on `World`, every user of the state needs the coarsest token there is. Keyed on
-  a narrower platform token, that token also grants access to unrelated state. Keyed on a type the application
-  declares, the key has to be passed to every user, who could be passed the state instead. A token interface
+  a narrower token from the platform module, that token also grants access to unrelated state. Keyed on a type the
+  application declares, the key has to be passed to every user, who could be passed the state instead. A token interface
   cannot be a key at all, as anyone can implement it.
-* **Requiring every token class outside the platform to have a token field,** so that tokens can only be derived.
+* **Requiring every token class that does not grant root authority to have a token field,** so that tokens can only be
+  derived.
   A token of any type could still be wrapped into a freshly constructed, `own` object of any token interface,
   and a print stream that writes to memory could not exist without a token.
 * **A token parameter on `fillStackTrace` or `Throwable.setStackTrace`.** Writing a trace into a throwable

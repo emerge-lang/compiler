@@ -1,5 +1,5 @@
 load("//:emerge_module.bzl", "BuiltinModulesInfo", "ModuleInfo")
-load("//target:triple.bzl", "LlvmTargetTriple")
+load("//target:target.bzl", "EmergeTarget")
 load("@android_ndk_location//:location.bzl", "ANDROID_NDK_HOME")
 
 def _emit_debug_info_transition_impl(settings, attr):
@@ -13,11 +13,11 @@ _emit_debug_info_transition = transition(
 )
 
 def _emerge_binary_impl(ctx):
-    llvm_target_triple = ctx.attr._triple[LlvmTargetTriple].triple
+    target_name = ctx.attr._target[EmergeTarget].name
 
     # only for the target that needs it, so that the others don't get rebuilt when the NDK changes
     env = {}
-    if llvm_target_triple == "aarch64-linux-android":
+    if target_name == "aarch64-linux-android":
         if not ANDROID_NDK_HOME:
             fail("Compiling for android needs the android NDK. Set the environment variable ANDROID_NDK_HOME to where it is installed.")
         env["ANDROID_NDK_HOME"] = ANDROID_NDK_HOME
@@ -28,7 +28,7 @@ def _emerge_binary_impl(ctx):
     interface_files = depset([builtins.interface_file], transitive = [root_module.interface_files])
     object_files = depset([builtins.object_file], transitive = [root_module.object_files])
 
-    executable = ctx.actions.declare_file(llvm_target_triple + "/" + ctx.attr.executable_name)
+    executable = ctx.actions.declare_file(target_name + "/" + ctx.attr.executable_name)
     arguments = ctx.actions.args()
     arguments.add_all(interface_files, before_each = "--module")
 
@@ -38,7 +38,7 @@ def _emerge_binary_impl(ctx):
         arguments = toolchain.base_command[1:] + [
             "link",
             "--target",
-            llvm_target_triple,
+            target_name,
             "--output-directory",
             executable.dirname,
             "--executable-name",
@@ -76,8 +76,8 @@ emerge_binary = rule(
         "executable_name": attr.string(default = "runnable", doc = "The name of the executable file. Has to be different for each emerge_binary in the same package."),
         "emit_debug_info": attr.bool(default = True, doc = "If true, the executable will contain debugging symbols (variable names and types). Line numbers and function names are always included."),
         "position_independent_executable": attr.bool(default = True, doc = "If true, the executable can be loaded at any address, so that address space layout randomization applies to it. If false, it is always loaded at the same address."),
-        "_triple": attr.label(
-            default = "//target:selected_target_triple",
+        "_target": attr.label(
+            default = "//target:selected_target",
         ),
     },
 )

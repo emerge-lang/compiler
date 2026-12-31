@@ -111,7 +111,7 @@ open class LlvmContext(val target: LlvmTarget) : AutoCloseable {
             "Debug Info Version",
             this.s32(Llvm.LLVMDebugMetadataVersion()).toMetadata(),
         )
-        // the linux platform reads the line tables at runtime to print source locations in stack traces
+        // the platform module for Linux reads the line tables at runtime to print source locations in stack traces
         // (emerge-platform-linux/sourcelocations.em). It reads exactly this version.
         addModuleFlag(
             LlvmModuleFlagBehavior.ERROR,

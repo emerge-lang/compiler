@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("//target:triple.bzl", "LlvmTargetTriple")
+load("//target:target.bzl", "EmergeTarget")
 
 ModuleInfo = provider(
     doc = "describes an emerge module and what compiling it resulted in",
@@ -28,6 +28,10 @@ def target_options(ctx):
     return ["--target-option", "emit-debug-info=" + str(ctx.attr._emit_debug_info[BuildSettingInfo].value).lower()]
 
 COMPILE_ATTRS = {
+    "_target": attr.label(
+        default = "//target:selected_target",
+    ),
+    # Deprecated compatibility for custom rules that still use LlvmTargetTriple.
     "_triple": attr.label(
         default = "//target:selected_target_triple",
     ),
@@ -42,10 +46,10 @@ def _run_compile_module(ctx, base_name, arguments, inputs, further_outputs = [],
         base_name: of the resulting files, as the toolchain chooses it
     Returns: the .o, .emi and .emi-src file
     """
-    triple = ctx.attr._triple[LlvmTargetTriple].triple
+    target_name = ctx.attr._target[EmergeTarget].name
 
-    # all target platforms can share one output directory, so it needs to have the triple in it
-    directory = "{}/{}/".format(triple, ctx.label.name)
+    # all targets can share one output directory, so it needs to have the target name in it
+    directory = "{}/{}/".format(target_name, ctx.label.name)
     object_file = ctx.actions.declare_file(directory + base_name + ".o")
     interface_file = ctx.actions.declare_file(directory + base_name + ".emi")
     location_file = ctx.actions.declare_file(directory + base_name + ".emi-src")
@@ -56,7 +60,7 @@ def _run_compile_module(ctx, base_name, arguments, inputs, further_outputs = [],
         arguments = toolchain.base_command[1:] + [
             "compile-module",
             "--target",
-            triple,
+            target_name,
             "--output-directory",
             object_file.dirname,
         ] + target_options(ctx) + [arguments],
@@ -80,7 +84,7 @@ def _emerge_builtin_modules_impl(ctx):
         # the sources are part of the toolchain
         inputs = [],
         mnemonic = "EmergeCompileBuiltins",
-        progress_message = "Compiling the emerge standard library for " + ctx.attr._triple[LlvmTargetTriple].triple,
+        progress_message = "Compiling the emerge standard library for " + ctx.attr._target[EmergeTarget].name,
     )
     return [
         DefaultInfo(files = depset([object_file, interface_file])),
@@ -92,7 +96,7 @@ def _emerge_builtin_modules_impl(ctx):
     ]
 
 emerge_builtin_modules = rule(
-    doc = "Compiles the modules that come with the toolchain: the standard library and the ones specific to the target platform",
+    doc = "Compiles the modules that come with the toolchain: the standard library and the ones specific to the target",
     toolchains = ["//:toolchain"],
     implementation = _emerge_builtin_modules_impl,
     attrs = COMPILE_ATTRS,
@@ -127,7 +131,7 @@ def _emerge_module_internal_impl(ctx):
     # the .emi-src files are only read to show the location of a declaration in a diagnostic. If there was nothing to
     # show, bazel doesn't have to compile this module again when they change; and that is with any change to the sources
     unused_inputs_list = ctx.actions.declare_file("{}/{}/{}.unused-inputs".format(
-        ctx.attr._triple[LlvmTargetTriple].triple,
+        ctx.attr._target[EmergeTarget].name,
         ctx.label.name,
         name,
     ))

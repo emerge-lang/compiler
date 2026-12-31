@@ -1,15 +1,14 @@
 # FFI to C
 
-Interaction with the OS on linux is done by utilizing the libc on the host system, plus libunwind
-for stack traces. This is a bit "unpure", but it saves a huge amount of work
-and enables Emerge to be a somewhat useful language much quicker.
+Interaction with the OS on Linux uses the target's libc, plus libunwind for stack traces. This is a bit "unpure",
+but it saves a huge amount of work and enables Emerge to be a somewhat useful language much quicker.
 To be able to utilize libc, Emerge needs a FFI for C. Additionally, it might
 be desirable to utilize other C libraries to do cool projects with Emerge,
 so a C FFI is a great thing to have.
 
 Though, as the only practical use of this interface right now is to enable the use of
-libc and libunwind, and only those parts of them that are needed to support the platform
-abstractions for the Emerge standard library, this FFI is only extended
+libc and libunwind, and only those parts of them that are needed to support the platform module
+used by the Emerge standard library, this FFI is only extended
 and fleshed out to the point where it can fulfill this purpose.  
 Also, it is __not__ the goal of this FFI to allow all logic to be expressed
 in Emerge that could be expressed in C. The consequence would be a
@@ -22,7 +21,7 @@ bursting-dam like abstraction leak of unsafe footguns into Emerge. Nah.
 Emerge treats every value like it lives on the heap and is being referenced. Pass-by-value
 is seen as an optimization done behind the compiler abstractions in Emerge. In C, this distinction
 is essential. The FFI types live in the `emerge.ffi.c` package, which, like `emerge.platform`,
-is supplied by the backend for the target platform:
+is supplied by the backend for the selected target:
 
 * `void*` is `COpaquePointer`
 * `T*` is `CPointer<T>`

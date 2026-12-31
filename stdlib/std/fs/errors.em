@@ -30,7 +30,7 @@ export atom DirectoryRemoved
 // the operation would have to move something across file systems, or between implementations of Directory
 export atom CrossDevice
 
-// the name or path is not allowed, or not valid on this platform
+// the name or path is not allowed, or not valid for this Directory implementation
 export atom InvalidName
 
 // the implementation of Directory cannot do the operation in one step, or not at all

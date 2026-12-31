@@ -8,8 +8,8 @@ After you have the toolchain installed, you need to collect the constituents of 
    `/opt/emerge-toolchain/$VERSION/jre/bin/java`
 2. the JAR file that contains the actual toolchain and compiler code. This can always be found here:
    `/opt/emerge-toolchain/$VERSION/bin/toolchain.jar`
-3. the `toolchain-config.yml` that tells the compiler where its static resources are. This is also installed
-   and set up automatically, so you can also hardcode this one:
+3. the `toolchain-config.yml` whose `targets:` section contains the target configurations: host-specific resources
+   for using each target. This is also installed and set up automatically, so you can also hardcode this one:
    `/opt/emerge-toolchain/$VERSION/toolchain-config.yml`
 4. **An `emerge-project.yml` for the codebase you want to compile**, see [below](#the-project-file)
 
@@ -25,8 +25,8 @@ So an example invocation of the compiler would look like so:
 This compiles all modules of the project in the current directory, and links its executables. These arguments are optional:
 
 * `--project <file>`: the project file, if it isn't `emerge-project.yml` in the current directory
-* `--target <target>`: the platform to compile for, see [Targets](#targets). Defaults to the one the compiler is running on.
-  There is no target for Windows, so it always has to be given there.
+* `--target <target>`: the target to compile for, see [Targets](#targets). Defaults to the target matching the host's
+  OS and architecture. There is no native target for Windows, so `--target` must always be given there.
 * `--profile <profile>`: see [Profiles](#profiles). Defaults to `debug`.
 * `--executable <name>`: build only this executable, and the modules in it. Can be given multiple times.
 
@@ -68,7 +68,7 @@ All paths are relative to the project file. It doesn't mention any target, so ev
 * `executables`, optional: the programs to build, by the name of the file
     * `module`: the module whose `main` function starts the program. This one and all that it uses make up the program.
       Several modules can have a `main` function; this is the one that counts.
-    * `position-independent-executable`: see [Options](#options)
+    * `position-independent-executable`: see [Target options](#target-options)
 * `profiles`, optional: see below
 
 ### Profiles
@@ -77,7 +77,7 @@ A profile is a set of options. `debug` and `release` always exist, and can be ch
 
 | Option            | `debug` | `release` | Meaning                                                                          |
 |-------------------|---------|-----------|----------------------------------------------------------------------------------|
-| `emit-debug-info` | `true`  | `false`   | see [Options](#options)                                                          |
+| `emit-debug-info` | `true`  | `false`   | see [Target options](#target-options)                                                          |
 | `whole-program`   | `false` | `false`   | compile each executable at once from the source code of all its modules, including the standard library. Nothing is reused then |
 
 `extends` names the profile that the other options are taken from; without it, that is `debug`.
@@ -93,7 +93,7 @@ the arguments. The program from above is built like this:
 ```bash
 TOOLCHAIN="/opt/emerge-toolchain/0.1.0/jre/bin/java -jar /opt/emerge-toolchain/0.1.0/bin/toolchain.jar --toolchain-config /opt/emerge-toolchain/0.1.0/toolchain-config.yml"
 
-# the standard library and the platform modules; they are always compiled together
+# the standard library and the target-specific modules; they are always compiled together
 $TOOLCHAIN compile-module --target x86_64-pc-linux-gnu --output-directory build --builtins
 
 # once for each module
@@ -118,7 +118,7 @@ $TOOLCHAIN link --target x86_64-pc-linux-gnu --output-directory build --executab
   `.o` file has to be in the same directory.
 * `--entrypoint-module` names the module whose `main` function starts the program. Several modules can have one; without
   this argument, exactly one of the modules has to.
-* `--target-option` sets one of the [options](#options), e.g.
+* `--target-option` sets one of the [target options](#target-options), e.g.
   `--target-option emit-debug-info=true`. Both commands have it, and it can be given multiple times.
 
 The path given with `--sources` ends up in the results, e.g. in debug info. If it is relative, the results are the same on
@@ -170,7 +170,7 @@ copy them to a linux machine.
 LLVM comes from the packages of Termux as well, which only offers the latest version. If the compiler stops working after
 an update of `llvm`, please report it.
 
-## Options
+## Target options
 
 `emit-debug-info` belongs into a profile, and `position-independent-executable` to an executable in the project file. For
 `compile-module` and `link`, give them with `--target-option`.
@@ -184,21 +184,21 @@ an update of `llvm`, please report it.
 
 ## Targets
 
-The compiler has backends for `x86_64-pc-linux-gnu`, `aarch64-unknown-linux-gnu` and `aarch64-linux-android` (see
-[Android](#android)). Name the one you want as `--target` on the command line.
+The compiler has a backend for each of these targets: `x86_64-pc-linux-gnu`, `aarch64-unknown-linux-gnu` and
+`aarch64-linux-android` (see [Android](#android)). Select a target by name with `--target` on the command line.
 
-The distributable archives for linux, windows and Termux carry the C runtime of both linux targets, so the installed
-`toolchain-config.yml` configures these backends and nothing further is needed, whichever of these hosts you installed
-the toolchain on.
+The distributable archives for Linux, Windows and Termux carry the C runtime for both Linux targets, so the installed
+`toolchain-config.yml` has a target configuration for each of those targets. No further setup is needed for them on
+any of these hosts.
 
-A compiler built from this repository is different: `toolchain-config.yml.dist` configures `x86_64-pc-linux-gnu`
-alone and has the section for `aarch64-unknown-linux-gnu` commented out, because the aarch64 `Scrt1.o`,
-`crtbeginS.o`, `crtendS.o`, `libc.so`, `ld.so` and `libunwind-aarch64.a` are not in the repository. Take them from a
-distributable archive, from a cross toolchain (`gcc-aarch64-linux-gnu` and a libunwind configured with
-`--host=aarch64-linux-gnu`), or from an aarch64 machine, and uncomment the section.
+For the Linux targets, a compiler built from this repository is different: `toolchain-config.yml.dist` configures
+`x86_64-pc-linux-gnu` alone and has the target configuration for `aarch64-unknown-linux-gnu` commented out, because
+the aarch64 `Scrt1.o`, `crtbeginS.o`, `crtendS.o`, `libc.so`, `ld.so` and `libunwind-aarch64.a` are not in the
+repository. Take them from a distributable archive, from a cross toolchain (`gcc-aarch64-linux-gnu` and a libunwind
+configured with `--host=aarch64-linux-gnu`), or from an aarch64 machine, and uncomment the section.
 
-Mind that every backend in the configuration is read when the toolchain starts, and all the paths in it have to
-exist by then, whichever target is being compiled.
+Every target configuration in `toolchain-config.yml` is read when the toolchain starts, and all paths in the file have
+to exist by then, whichever target is being compiled.
 
 ### Android
 
@@ -207,9 +207,10 @@ newer. They link against the C library of Android, so they don't run on other li
 `aarch64-unknown-linux-gnu` don't run on Android.
 
 The distributable archives don't carry the C runtime for this target. Unless you compile [in Termux](#in-termux), it
-comes from the Android NDK, which you have to install yourself (tested with r28c). Set `ndk-directory` in the section of
-the target in `toolchain-config.yml`, or the environment variable `ANDROID_NDK_HOME`, to the directory of the NDK
-version, e.g. `~/Android/Sdk/ndk/28.2.13676358`. The other targets work without it.
+comes from the Android NDK, which you have to install yourself (tested with r28c). Set `ndk-directory` in the
+`aarch64-linux-android` section under `targets:` in `toolchain-config.yml`, or the environment variable
+`ANDROID_NDK_HOME`, to the directory of the NDK version, e.g. `~/Android/Sdk/ndk/28.2.13676358`. The other targets work
+without it.
 
 To run an executable on a device:
 

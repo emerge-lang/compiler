@@ -180,8 +180,8 @@ declared in, also through the functions it invokes:
 All global variables are initialized before `main` runs, unless an initializer accesses one of them earlier:
 the variables of a module after those of the modules it depends on, and the variables of a file in the order
 of their declaration. The order among the files of a module is not specified, but it is the same every time the
-same sources are compiled. The core, std and platform modules depend on each other, so there is no such order
-among these three; they are all initialized before the modules of a project.
+same sources are compiled. The `emerge.core`, `emerge.std` and `emerge.platform` modules depend on each other, so
+there is no such order among these three; they are all initialized before the modules of a project.
 
 An initializer that needs the value of its own variable is an error. If the initializer names the variable, be
 it through other global variables, the compiler reports it. If the cycle goes through a function, the
@@ -329,9 +329,9 @@ the mutability of a parameter says which of the two:
 
 State outside of the program (standard output, the clock, where objects are in memory) is reached through _tokens_:
 objects of a `token class`. A token cannot be made `const` and cannot be forgotten in a type that is no token, so a
-signature without a token parameter says that the function has no effect on the outside. The platform hands the
-root token `emerge.platform.World` to `main`; a `unique class` such as `emerge.std.io.StandardOut` hands out its one instance
-through `take(world)`. See [docs/tokens.md](docs/tokens.md) for the rules.
+signature without a token parameter says that the function has no effect on the outside. The platform module hands
+the root token `emerge.platform.World` to `main`; a `unique class` such as `emerge.std.io.StandardOut` hands out its
+one instance through `take(world)`. See [docs/tokens.md](docs/tokens.md) for the rules.
 
     fn main(world: mut World) {
         out = StandardOut.take(world)!!
