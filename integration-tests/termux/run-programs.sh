@@ -29,6 +29,13 @@ failed=()
 				echo "    uses: [$(tr -d '\r' < "${module}uses.txt" | paste -s -d , -)]"
 			fi
 		done
+		if [ -f "${program}uses.txt" ]
+		then
+			while IFS= read -r used_module
+			do
+				[ -z "$used_module" ] || further_modules+=("$used_module")
+			done < <(tr -d '\r' < "${program}uses.txt")
+		fi
 		echo "  $(basename "$program"):"
 		echo "    sources: \"$program/src\""
 		echo "    uses: [$(IFS=,; echo "${further_modules[*]:-}")]"
@@ -82,8 +89,18 @@ do
 	fi
 
 	tr -d '\r' < "$program/expected-stdout.txt" > "$out/expected-stdout.txt"
+	arguments=()
+	environment=()
+	if [ -f "$program/arguments.txt" ]
+	then
+		mapfile -t arguments < <(tr -d '\r' < "$program/arguments.txt")
+	fi
+	if [ -f "$program/environment.txt" ]
+	then
+		mapfile -t environment < <(tr -d '\r' < "$program/environment.txt")
+	fi
 	exit_code=0
-	(cd "$out" && ./runnable < /dev/null > stdout.txt 2> stderr.txt) || exit_code=$?
+	(cd "$out" && env "${environment[@]}" ./runnable "${arguments[@]}" < /dev/null > stdout.txt 2> stderr.txt) || exit_code=$?
 	if [ "$exit_code" -eq "$expected_exit_code" ] && diff "$out/expected-stdout.txt" <(tr -d '\r' < "$out/stdout.txt")
 	then
 		echo "$name: ok"
