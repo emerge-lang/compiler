@@ -1,0 +1,4 @@
+# specify your local tool paths here for agents to find. example values:
+JDK 25: /usr/lib/jvm/zulu-25-amd64
+LLVM: ~/.local/LLVM/20.1.8
+maven: ~/.local/maven3

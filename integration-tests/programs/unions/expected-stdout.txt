@@ -3,6 +3,11 @@ shape of area 9
 label hi
 number 3
 number 4
+shape of area 12
+shape of area 9
+label hi
+number 3
+number 4
 circle
 label tagged
 nothing

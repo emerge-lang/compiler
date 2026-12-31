@@ -1,9 +1,7 @@
 This file describes the Items that are next on the TODO list. **This list is NOT EXHAUSTIVE!**
 
 0. findings from alpha testing, to be implemented
-   4. get the wording re. platform straight. Sometimes called backend, sometimes target, ...
    11. provide access to argv, env and aux
-   17. further simplify compiler-generated compound types. e.g. you cannot smart downcast a fs Entry to FileReader
    29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
        value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
@@ -36,6 +34,7 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    * add fix suggestions to diagnostics; this should also make them much more comprehensible
 7. user tooling
    * language server and VSCode plugin
+     * add proper doc comments to the language, so the language server can hand them out
    * think about an assistant, e.g. taking care of these tasks
      * manage installed toolchain versions, at least on linux
      * automate grunt work like

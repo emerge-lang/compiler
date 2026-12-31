@@ -18,14 +18,15 @@ import io.github.tmarsteel.emerge.toolchain.config.ToolchainConfig
 abstract class TargetCommand(name: String, help: String) : CliktCommand(name = name, help = help) {
     protected val toolchainConfig by requireObject<ToolchainConfig>()
 
-    protected val target by option("--target", help = "The platform to compile for, as in the toolchain configuration. Defaults to the one this is running on")
-        .choice(backends)
-        .defaultLazy(defaultForHelp = "") { getNativeTarget() }
+    protected val targetName by option("--target", help = "The target to compile for, as named in the toolchain configuration. Defaults to the target matching this host's OS and architecture")
+        .choice(*targetBackends.keys.sorted().toTypedArray())
+        .defaultLazy(defaultForHelp = "") { findHostTargetName() }
 
-    protected val compiler: TargetCompiler by lazy { TargetCompiler(toolchainConfig, target, echo = { echo(it) }) }
+    private val backend: EmergeBackend<*> by lazy { targetBackends.getValue(targetName) }
+    protected val compiler: TargetCompiler by lazy { TargetCompiler(toolchainConfig, backend, echo = { echo(it) }) }
 
-    private fun getNativeTarget(): EmergeBackend<*> = backends.values.firstOrNull { it.isNative }
-        ?: throw CliktError("There is no target for the platform that this is running on. Choose one with --target: ${toolchainConfig.backendConfigs.keys.map { it.targetName }.sorted().joinToString()}")
+    private fun findHostTargetName(): String = targetBackends.entries.firstOrNull { it.value.isNative }?.key
+        ?: throw CliktError("There is no target matching this host's OS and architecture. Choose one with --target: ${toolchainConfig.targetConfigs.keys.sorted().joinToString()}")
 
     final override fun run() {
         try {

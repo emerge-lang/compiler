@@ -7,8 +7,8 @@ import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
 import kotlin.reflect.KClass
 
 /**
- * @param ToolchainConfig a class describing the toolchain-level configuration for this backend. This is information
- * that varies as per the computer the compiler is running on.
+ * @param ToolchainConfig a class describing the target configuration for this backend: the host tools and target
+ * resources needed to compile and link on the computer the compiler is running on.
  */
 interface EmergeBackend<ToolchainConfig : Any> {
     /**
@@ -17,10 +17,12 @@ interface EmergeBackend<ToolchainConfig : Any> {
     val targetName: String
 
     /**
-     * Whether the machine that this process runs on can run executables for this target
+     * Whether this target's OS and architecture match the host's. Other compatibility requirements may also apply;
+     * this does not account for emulation or compatibility layers.
      */
     val isNative: Boolean
 
+    /** The class of the target configuration used by this backend. */
     val toolchainConfigKClass: KClass<ToolchainConfig>
 
     fun getTargetSpecificModules(toolchainConfig: ToolchainConfig): Iterable<ConfigModuleDefinition>

@@ -1,6 +1,10 @@
+# Deprecated compatibility shim for the old, misleading name. New rules should load
+# //target:target.bzl and use EmergeTarget instead.
+
 LlvmTargetTriple = provider(
+    doc = "deprecated: use EmergeTarget from //target:target.bzl",
     fields = {
-        "triple": "string; the triple",
+        "triple": "string; the Emerge target name, which is not necessarily an LLVM target triple",
     },
 )
 

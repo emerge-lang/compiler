@@ -5,34 +5,33 @@ import com.fasterxml.jackson.core.JsonToken
 import com.fasterxml.jackson.databind.DeserializationContext
 import com.fasterxml.jackson.databind.JsonDeserializer
 import com.fasterxml.jackson.databind.JsonMappingException
-import io.github.tmarsteel.emerge.backend.api.EmergeBackend
-import io.github.tmarsteel.emerge.toolchain.backends
+import io.github.tmarsteel.emerge.toolchain.targetBackends
 
-class BackendToolchainConfigsDeserializer : JsonDeserializer<Map<EmergeBackend<*>, Any>>() {
-    override fun deserialize(p: JsonParser, ctx: DeserializationContext): Map<EmergeBackend<*>, Any> {
+class TargetConfigsDeserializer : JsonDeserializer<Map<String, Any>>() {
+    override fun deserialize(p: JsonParser, ctx: DeserializationContext): Map<String, Any> {
         if (p.currentToken() == JsonToken.START_OBJECT) {
             p.nextToken()
         }
 
-        val result = HashMap<EmergeBackend<*>, Any>()
+        val result = HashMap<String, Any>()
         while (p.currentToken() != JsonToken.END_OBJECT) {
             if (p.currentToken() != JsonToken.FIELD_NAME) {
                 ctx.reportWrongTokenException(this, JsonToken.FIELD_NAME, "")
             }
-            val backendName = p.text
-            val backend = backends[backendName]
-                ?: throw JsonMappingException(p, "Unknown backend: $backendName; available: ${backends.keys.joinToString()}")
+            val targetName = p.text
+            val backend = targetBackends[targetName]
+                ?: throw JsonMappingException(p, "Unknown target: $targetName; available: ${targetBackends.keys.sorted().joinToString()}")
+            if (targetName in result) {
+                throw JsonMappingException(p, "Duplicate target name: $targetName")
+            }
             p.nextToken()
             val configValue = try {
                 ctx.readValue<Any>(p, ctx.constructType(backend.toolchainConfigKClass.java))
             } catch (ex: JsonMappingException) {
-                ex.prependPath(result, backendName)
+                ex.prependPath(result, targetName)
                 throw ex
             }
-            if (backend in result) {
-                throw JsonMappingException(p, "Duplicate entry for key $backendName")
-            }
-            result[backend] = configValue
+            result[targetName] = configValue
             p.nextToken()
         }
 

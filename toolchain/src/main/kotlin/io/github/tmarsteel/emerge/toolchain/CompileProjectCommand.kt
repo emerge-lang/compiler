@@ -40,7 +40,7 @@ class CompileProjectCommand : TargetCommand(
         }
 
         try {
-            ProjectCompiler(project, profileName, target, compiler, echo = { echo(it) }).compile(executableNames)
+            ProjectCompiler(project, profileName, compiler, echo = { echo(it) }).compile(executableNames)
         } catch (ex: InvalidProjectException) {
             throw CompilationAbortedException("$projectFile: ${ex.message}")
         }

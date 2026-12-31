@@ -31,20 +31,26 @@ Feedback, ideas, discussions, exchanges, ... is all very welcome 🙂
 
 ## Supported Targets and Hosts
 
+| Emerge target | OS | CPU architecture |
+|---------------|----|------------------|
+| `x86_64-pc-linux-gnu` | Linux | `x86_64` / `amd64` |
+| `aarch64-unknown-linux-gnu` | Linux | `aarch64` / `arm64` |
+| `aarch64-linux-android` | Android | `aarch64` / `arm64` |
 
-|OS               |CPU Architecture   |Can compile for|Compiler runs on|
-|-----------------|-------------------|---------------|----------------|
-|Linux            |`x86_64` / `amd64` | yes           | yes            |
-|Linux            |`aarch64` / `arm64`| yes           | yes            |
-|Android (Termux) |`aarch64` / `arm64`| yes           | yes            |
-|Windows          |`x86_64` / `amd64` | no            | yes            |
-|Windows          |`aarch64` / `arm64`| no            | yes            |
+| Compiler host | CPU architecture | Native target (the default) |
+|---------------|------------------|-----------------------------|
+| Linux | `x86_64` / `amd64` | `x86_64-pc-linux-gnu` |
+| Linux | `aarch64` / `arm64` | `aarch64-unknown-linux-gnu` |
+| Android (Termux) | `aarch64` / `arm64` | `aarch64-linux-android` |
+| Windows | `x86_64` / `amd64` | None; `--target` is required |
+| Windows | `aarch64` / `arm64` | None; `--target` is required |
 
-Emerge is compiled to native code through LLVM. The compiler can (cross)-compile for all supported
-targets on all supported hosts.
+Emerge is compiled to native code through LLVM. With the required target configurations and resources, the compiler
+can cross-compile for all supported targets on all supported hosts. Windows has no native Emerge target, so
+`--target` is required there.
 
-Supporting a new platform as compiler host is mostly a case of extending the CI to compile LLVM
-for the new platform. Supporting new platforms as compilation target is more involved.
+Supporting a new compiler host is mostly a case of extending the CI to compile LLVM for that host. Supporting a new
+target is more involved.
 
 ## Installation
 

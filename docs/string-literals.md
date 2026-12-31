@@ -76,7 +76,7 @@ It finds the closing `}` by counting braces, as the expression can contain brace
 * **`{expr}`, without a backslash** (Python f-strings, C#). It is the simplest form, but turns every brace in every
   literal into code. JSON, templates and regular expressions would need every `{` escaped.
 * **`$name` and `${expr}`** (Kotlin, Groovy). `$` already means the length in index expressions (`a[$ - 1]`), and
-  `$` is common in strings: mangled names like `"$EM…"` in the platform code and in the tests, and keys in JSON
+  `$` is common in strings: mangled names like `"$EM…"` in `emerge.platform` and in the tests, and keys in JSON
   Schema (`$ref`) or MongoDB queries (`$set`). `"$user.name"` inserting `user` followed by the text `.name` is a
   well-known trap in Kotlin.
 * **`\(expr)`** (Swift). Has the same advantages as `\{expr}`, but `\{expr}` is in line with `\u{…}` and with

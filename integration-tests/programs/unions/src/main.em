@@ -32,6 +32,13 @@ fn describe(v: Circle | Square | Label | S32) -> String = when v {
     is S32 -> "number " + v.toString()
 }
 
+// a subject in parentheses is compared directly, like a bare identifier: the branches see the smart casts
+fn describeParenthesized(v: Circle | Square | Label | S32) -> String = when (v) {
+    is Circle | Square -> "shape of area " + area(v).toString()
+    is Label -> "label " + v.text
+    is S32 -> "number " + v.toString()
+}
+
 fn pick(n: S32) -> Circle | Square | Label | S32 = when {
     n == 0 -> Circle(2)
     n == 1 -> Square(3)
@@ -59,6 +66,12 @@ fn main(world: mut World) {
     var n = 0
     while n < 5 {
         stdout.println(describe(pick(n)))
+        set n = n + 1
+    }
+
+    set n = 0
+    while n < 5 {
+        stdout.println(describeParenthesized(pick(n)))
         set n = n + 1
     }
 

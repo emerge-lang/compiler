@@ -10,21 +10,21 @@ bazel documentation and sources quite a bunch. However, setting up a project by 
 
 ### 1. Install necessary software
 
-Both operating systems are supported on `x86_64` and on `arm64`, and either can build for either target
-architecture; see [Cross-compilation](#cross-compilation) below.
+Linux and Windows are supported as compiler hosts on `x86_64` and on `arm64`, and either host architecture can
+build for either target architecture; see [Cross-compilation](#cross-compilation) below.
 
 #### On Linux
 
 1. install the latest version of the emerge toolchain, see [the main readme](../readme.md). Take the package or
-   archive for the architecture of the machine you are building *on*, `amd64`/`x86_64` or `arm64`/`aarch64`;
-   whichever you install, it can compile for both.
+   archive for the host architecture, `amd64`/`x86_64` or `arm64`/`aarch64`; whichever you install, it can compile
+   for both target architectures.
 2. install bazelisk, a version management for bazel: https://github.com/bazelbuild/bazelisk
 
 #### On Windows
 
-All you need is bazelisk; bazel downloads the toolchain itself, picking the archive for your machines
-architecture. I recommend getting bazelisk through [Chocolatey](https://chocolatey.org/); so you
-should be ready to with these three commands:
+All you need is bazelisk; bazel downloads the toolchain itself, picking the archive for your host architecture.
+I recommend getting bazelisk through [Chocolatey](https://chocolatey.org/); so you should be ready to with these
+three commands:
 
 ```powershell
 win-get install chocolatey
@@ -76,8 +76,8 @@ choco install bazelisk
        root_module = "//:com.acme.frobnicator",  # this tells bazel that your executable should contain the com.acme.frobnicator module
    )
    
-   # this tells bazel to build for linux x86_64; this is needed because bazel would try to
-   # build for the OS+CPU you are running the build on.
+   # This Bazel platform selects the Emerge target x86_64-pc-linux-gnu through its @platforms constraints.
+   # It is needed because Bazel would otherwise use the OS+CPU of the host running the build.
    platform(
        name = "linux_x64",
        constraint_values = [
@@ -86,6 +86,11 @@ choco install bazelisk
        ],
    )
    ```
+
+   The `platform(...)` rule declares a **Bazel platform**. Its label, `//:linux_x64`, is a **Bazel build target**;
+   the `@platforms` constraints select the distinct **Emerge target** `x86_64-pc-linux-gnu`. The `--platforms` option
+   in `.bazelrc` selects that Bazel platform for the build.
+
 4. Create the source directory
    ```bash
    mkdir src
@@ -196,8 +201,8 @@ A module can only access the modules listed in its own `uses`, not the ones that
 
 ### What gets compiled again
 
-Bazel compiles each module on its own, and the standard library once for each platform. After a change to a module, it
-compiles only that one again, and links the executable. The modules that use it, directly or indirectly, are compiled
+Bazel compiles each module on its own, and the standard library once for each Emerge target. After a change to a
+module, it compiles only that one again, and links the executable. The modules that use it, directly or indirectly, are compiled
 again only if something changed that they can notice: exported declarations, or the member variables of exported classes.
 So splitting a program into modules makes builds faster.
 
@@ -216,15 +221,17 @@ emerge_binary(
 
 ## Cross-compilation
 
-*See also: https://bazel.build/concepts/platforms*
+*See also: [Bazel platforms](https://bazel.build/concepts/platforms).*
 
-The emerge compiler compiles for `x86_64` and for `arm64`, both on `linux`, and the toolchain archive bazel
-downloads brings the C runtime for both along. To build for a platform that isn't the default of your project:
+For Linux, the Emerge targets are `x86_64-pc-linux-gnu` and `aarch64-unknown-linux-gnu`; the toolchain archive Bazel
+downloads contains the C runtime for both. A Bazel platform selects an Emerge target through its `@platforms`
+constraints. To build for an Emerge target other than your project's default:
 
-1. remove the default platform setting from `.bazelrc`  
+1. remove the default Bazel platform setting from `.bazelrc`
    *(if you set up the project using this guide, your .bazelrc contains a fixed `--platforms=` setting)*
-1. declare the platform in your `BUILD` file
+1. declare the Bazel platform in your `BUILD` file
    ```python
+   # This Bazel platform selects the Emerge target aarch64-unknown-linux-gnu.
    platform(
        name = "linux_arm64",
        constraint_values = [
@@ -233,15 +240,18 @@ downloads brings the C runtime for both along. To build for a platform that isn'
        ]
    )
    ```
-2. invoke bazel with the different platform:
+2. invoke Bazel with the different Bazel platform:
    ```bash
    bazelisk build //:my_binary --platforms=//:linux_arm64
    ```
 
+   Here, `//:my_binary` is the Bazel build target and `//:linux_arm64` labels the Bazel platform; that Bazel
+   platform's constraints select the Emerge target `aarch64-unknown-linux-gnu`.
+
 ### Android
 
-The compiler also builds command line executables for Android on `arm64`; the constraint for that is
-`@platforms//os:android` instead of `@platforms//os:linux`. This needs the Android NDK, which bazel doesn't download
+For Android on `arm64`, declare a Bazel platform with `@platforms//os:android` and `@platforms//cpu:arm64`; these
+constraints select the Emerge target `aarch64-linux-android`. This needs the Android NDK, which Bazel doesn't download
 for you: install it, and set the environment variable `ANDROID_NDK_HOME` to its directory, e.g.
 `~/Android/Sdk/ndk/28.2.13676358`. See [here](toolchain-without-bazel.md#android) for how to run the executable, which
 Android versions it runs on and what to mind when you publish it.

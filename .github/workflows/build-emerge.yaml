@@ -358,13 +358,13 @@ jobs:
                 cp -r "${{ github.workspace }}/llvm-backend/src/main/emerge-platform-linux" .
               popd
 
-              # one directory per supported target, named after its triple, the way the static-libs paths in
+              # one directory per supported target, named after its Emerge target name, the way the static-libs paths in
               # dist/linux/all/toolchain-config.yml expect it
               for target_runtime in "${{ github.workspace }}"/c-runtime/*/
               do
-                target_triple="$(basename "$target_runtime")"
-                mkdir -p "$target_triple/lib"
-                cp "$target_runtime"* "$target_triple/lib/"
+                target_name="$(basename "$target_runtime")"
+                mkdir -p "$target_name/lib"
+                cp "$target_runtime"* "$target_name/lib/"
               done
             popd
 
@@ -625,12 +625,12 @@ jobs:
             runner-suffix: ''
             tarball-name: "emerge-toolchain-linux-x86_64.tar.gz"
             # the one target that produces a binary this host can also run
-            native-platform: linux_x64
+            native-bazel-platform: linux_x64
           - os: linux
             arch: aarch64
             runner-suffix: '-arm'
             tarball-name: "emerge-toolchain-linux-aarch64.tar.gz"
-            native-platform: linux_arm64
+            native-bazel-platform: linux_arm64
     needs:
       - linux-distributables
     steps:
@@ -670,16 +670,16 @@ jobs:
         run: |
           set -ex
           mkdir -p "$GITHUB_WORKSPACE/smoke-test-binaries"
-          # all target platforms can share one output directory, so the binaries are told apart by the directory
-          # the rules name after the target triple
-          for platform_and_triple in linux_x64:x86_64-pc-linux-gnu linux_arm64:aarch64-unknown-linux-gnu android_arm64:aarch64-linux-android
+          # all targets can share one output directory, so the binaries are told apart by the directory
+          # the rules name after the Emerge target
+          for bazel_platform_and_target in linux_x64:x86_64-pc-linux-gnu linux_arm64:aarch64-unknown-linux-gnu android_arm64:aarch64-linux-android
           do
-            platform="${platform_and_triple%%:*}"
-            triple="${platform_and_triple##*:}"
+            bazel_platform="${bazel_platform_and_target%%:*}"
+            target_name="${bazel_platform_and_target##*:}"
             bazelisk build //:hello \
-              "--platforms=//:$platform" \
+              "--platforms=//:$bazel_platform" \
               --override_module=rules_emerge=../rules_emerge
-            cp "bazel-bin/$triple/runnable" "$GITHUB_WORKSPACE/smoke-test-binaries/$platform"
+            cp "bazel-bin/$target_name/runnable" "$GITHUB_WORKSPACE/smoke-test-binaries/$bazel_platform"
           done
       - name: check what was built
         run: |
@@ -688,9 +688,9 @@ jobs:
           file linux_x64 | grep -q 'ELF 64-bit LSB .*x86-64'
           file linux_arm64 | grep -q 'ELF 64-bit LSB .*ARM aarch64'
           file android_arm64 | grep -q 'ELF 64-bit LSB .*ARM aarch64.*/system/bin/linker64'
-          # only the binary for this hosts own architecture can run here
-          chmod +x "${{ matrix.host.native-platform }}"
-          "./${{ matrix.host.native-platform }}" | tee output.txt
+          # only the binary for this host's own architecture can run here
+          chmod +x "${{ matrix.host.native-bazel-platform }}"
+          "./${{ matrix.host.native-bazel-platform }}" | tee output.txt
           grep -q "Hello from the bazel smoke test!" output.txt
   llvm-build-for-windows:
     uses: ./.github/workflows/build-llvm-windows.yaml
@@ -838,16 +838,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -Type Directory -Force -Path "$Env:GITHUB_WORKSPACE/smoke-test-binaries"
-          # all target platforms can share one output directory, so the binaries are told apart by the directory
-          # the rules name after the target triple
-          foreach ($target in @(
-            @{ platform = 'linux_x64'; triple = 'x86_64-pc-linux-gnu' },
-            @{ platform = 'linux_arm64'; triple = 'aarch64-unknown-linux-gnu' },
-            @{ platform = 'android_arm64'; triple = 'aarch64-linux-android' }
+          # all targets can share one output directory, so the binaries are told apart by the directory
+          # the rules name after the Emerge target
+          foreach ($build in @(
+            @{ bazelPlatform = 'linux_x64'; targetName = 'x86_64-pc-linux-gnu' },
+            @{ bazelPlatform = 'linux_arm64'; targetName = 'aarch64-unknown-linux-gnu' },
+            @{ bazelPlatform = 'android_arm64'; targetName = 'aarch64-linux-android' }
           )) {
-            bazelisk build //:hello "--platforms=//:$($target.platform)" --override_module=rules_emerge=../rules_emerge
-            Copy-Item -Path "bazel-bin/$($target.triple)/runnable" `
-              -Destination "$Env:GITHUB_WORKSPACE/smoke-test-binaries/$($target.platform)"
+            bazelisk build //:hello "--platforms=//:$($build.bazelPlatform)" --override_module=rules_emerge=../rules_emerge
+            Copy-Item -Path "bazel-bin/$($build.targetName)/runnable" `
+              -Destination "$Env:GITHUB_WORKSPACE/smoke-test-binaries/$($build.bazelPlatform)"
           }
       # the compiler only builds for linux and android, so nothing built here can run on this host; what the ELF header
       # says about the architecture is all this job can check
@@ -857,14 +857,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           # offset 18 of an ELF header is e_machine: 0x3E is x86-64, 0xB7 is aarch64
           $expected = @{ 'linux_x64' = 0x3E; 'linux_arm64' = 0xB7; 'android_arm64' = 0xB7 }
-          foreach ($platform in $expected.Keys) {
-            $header = [System.IO.File]::ReadAllBytes("$Env:GITHUB_WORKSPACE/smoke-test-binaries/$platform")[0..19]
+          foreach ($bazelPlatform in $expected.Keys) {
+            $header = [System.IO.File]::ReadAllBytes("$Env:GITHUB_WORKSPACE/smoke-test-binaries/$bazelPlatform")[0..19]
             if ($header[0] -ne 0x7F -or $header[1] -ne 0x45) {
-              throw "$platform is not an ELF file"
+              throw "$bazelPlatform is not an ELF file"
             }
             $machine = $header[18] + ($header[19] -shl 8)
-            if ($machine -ne $expected[$platform]) {
-              throw "$platform has e_machine 0x$('{0:X}' -f $machine), expected 0x$('{0:X}' -f $expected[$platform])"
+            if ($machine -ne $expected[$bazelPlatform]) {
+              throw "$bazelPlatform has e_machine 0x$('{0:X}' -f $machine), expected 0x$('{0:X}' -f $expected[$bazelPlatform])"
             }
-            echo "$platform ok"
+            echo "$bazelPlatform ok"
           }

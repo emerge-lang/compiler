@@ -3,7 +3,6 @@ package io.github.tmarsteel.emerge.toolchain
 import compiler.moduleinterface.InvalidModuleInterfaceException
 import compiler.moduleinterface.ModuleInterface
 import io.github.tmarsteel.emerge.backend.api.CompilationUnit
-import io.github.tmarsteel.emerge.backend.api.EmergeBackend
 import io.github.tmarsteel.emerge.backend.api.TargetOptions
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
@@ -25,13 +24,12 @@ import kotlin.io.path.isRegularFile
 class ProjectCompiler(
     private val project: ProjectConfig,
     profileName: String,
-    target: EmergeBackend<*>,
     private val compiler: TargetCompiler,
     /** prints to the standard output */
     private val echo: (Any) -> Unit,
 ) {
     private val profile = project.getProfile(profileName)
-    private val outputDirectory: Path = project.buildDirectory.resolve(target.targetName).resolve(profileName)
+    private val outputDirectory: Path = project.buildDirectory.resolve(compiler.targetName).resolve(profileName)
     private val modulesDirectory: Path = outputDirectory.resolve(MODULES_DIRECTORY_NAME)
     private val modulesByName: Map<CanonicalElementName.Package, ConfigModuleDefinition> = project.moduleDefinitions.associateBy { it.name }
 

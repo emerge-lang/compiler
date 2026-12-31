@@ -42,10 +42,12 @@ import kotlin.time.toKotlinDuration
  */
 class TargetCompiler(
     private val toolchainConfig: ToolchainConfig,
-    private val target: EmergeBackend<*>,
+    private val backend: EmergeBackend<*>,
     /** prints to the standard output */
     private val echo: (Any) -> Unit,
 ) {
+    val targetName: String get() = backend.targetName
+
     private val clock = Clock.systemUTC()
     private val startedAt = clock.instant()
     /** the names of the finished phases, and how long they took */
@@ -67,15 +69,15 @@ class TargetCompiler(
     }
 
     @Suppress("UNCHECKED_CAST")
-    private val typeunsafeTarget get() = target as EmergeBackend<in Any>
-    private val toolchainConfigForBackend: Any get() = toolchainConfig.backendConfigs[target]
-        ?: abort("Missing toolchain configuration for target ${target.targetName}")
+    private val typeunsafeBackend get() = backend as EmergeBackend<in Any>
+    private val targetConfig: Any get() = toolchainConfig.targetConfigs[targetName]
+        ?: abort("Missing configuration for target $targetName")
 
     /** the modules that are part of every program, see [CompilationUnit.Builtins] */
     val builtinModules: List<ConfigModuleDefinition> by lazy {
         val coreModule = ConfigModuleDefinition(EmergeConstants.CoreModule.NAME, toolchainConfig.frontend.coreModuleSources)
         val stdModule = ConfigModuleDefinition(EmergeConstants.StdModule.NAME, toolchainConfig.frontend.stdModuleSources, uses = setOf(coreModule.name))
-        listOf(coreModule, stdModule) + typeunsafeTarget.getTargetSpecificModules(toolchainConfigForBackend)
+        listOf(coreModule, stdModule) + typeunsafeBackend.getTargetSpecificModules(targetConfig)
     }
 
     val builtinsUnit: CompilationUnit by lazy { CompilationUnit.Builtins(builtinModules.map { it.name }.toSet()) }
@@ -128,7 +130,7 @@ class TargetCompiler(
         measurePhase("semantic analysis") { analyze(swCtx) }
         val irSwCtx = swCtx.toBackendIr()
         measurePhase("backend") {
-            runBackend { typeunsafeTarget.compile(toolchainConfigForBackend, options, irSwCtx, unit, objectFile) }
+            runBackend { typeunsafeBackend.compile(targetConfig, options, irSwCtx, unit, objectFile) }
         }
         if (interfaceFiles != null) {
             measurePhase("writing the interface") {
@@ -231,7 +233,7 @@ class TargetCompiler(
         executableFile.createParentDirectories()
         measurePhase("linking") {
             runBackend {
-                typeunsafeTarget.link(toolchainConfigForBackend, options, objectFiles, modulesInInitializationOrder, entrypointModule, executableFile)
+                typeunsafeBackend.link(targetConfig, options, objectFiles, modulesInInitializationOrder, entrypointModule, executableFile)
             }
         }
     }

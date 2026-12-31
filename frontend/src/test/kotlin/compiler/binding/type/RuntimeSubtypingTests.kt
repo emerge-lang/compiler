@@ -68,7 +68,7 @@ private fun writeProgram(programName: String, origin: String, typeNames: List<St
     }
 
     val source = renderProgram(types.map { it.first }, expectations)
-    // the frontend tests compile against the noop platform, which declares everything the program uses
+    // the frontend tests compile against the noop backend's platform-module stubs, which declare everything the program uses
     val sourceWithDeclarations = importsOf(source) + "\n" + TypeGrid.moduleSource + "\n\n" + withoutImports(source) + "\n"
     // some of the types have no values, the warnings about that are expected
     validateModule(sourceWithDeclarations)

@@ -54,7 +54,7 @@ abstract class GlibcBackend : LinuxBackend<GlibcBackend.ToolchainConfig>() {
 
     companion object {
         /**
-         * The symbol name overrides for the platform functions that bind to libunwind, which prefixes its symbols
+         * The symbol name overrides for the platform-module functions that bind to libunwind, which prefixes its symbols
          * with the architecture it was built for, e.g. `_Ux86_64_step`.
          *
          * Find these by calling the c-pre-processor on libunwind.h.

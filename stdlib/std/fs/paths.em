@@ -4,10 +4,10 @@ import emerge.std.collections.{ArrayList, copyToArrayOfConst}
 import emerge.core.hash.{Hashable, HashState}
 import emerge.core.utf8.{getNextCodepointAt, InvalidUtf8Exception}
 
-// One name inside a directory, as the platform stores it: the raw bytes on Linux. A file name need not be valid
+// One name inside a directory, as the target OS stores it: the raw bytes on Linux. A file name need not be valid
 // UTF-8, so this is no String; it can still be used to open the file.
 export class PathComponent : const NonToken & Equatable<PathComponent> & Hashable {
-    // the name as the platform stores it; never empty, ".", "..", and never contains "/" or NUL
+    // the name as the target OS stores it; never empty, ".", "..", and never contains "/" or NUL
     export bytes: const Array<S8> = init
 
     private nothrow constructor {}
@@ -15,7 +15,7 @@ export class PathComponent : const NonToken & Equatable<PathComponent> & Hashabl
     // @throws FileSystemException InvalidName for "", ".", "..", and names that contain "/" or NUL
     export fn of(name: String) -> own PathComponent = PathComponent.ofBytes(name.utf8Data)
 
-    // for implementations of Directory, which get names from the platform
+    // for implementations of Directory, which get names from the platform module
     // @throws FileSystemException InvalidName, see [of]
     export fn ofBytes(bytes: const Array<S8>) -> own PathComponent {
         problem = componentProblem(bytes)
@@ -38,11 +38,11 @@ export class PathComponent : const NonToken & Equatable<PathComponent> & Hashabl
     }
 }
 
-// What a symbolic link points to, as the platform stores it: the raw bytes on Linux. It need not be valid UTF-8,
+// What a symbolic link points to, as the target OS stores it: the raw bytes on Linux. It need not be valid UTF-8,
 // and can be any path, absolute or relative, ".." included: nothing in this package resolves it, so it cannot lead
 // out of a directory.
 export class LinkTarget : const NonToken & Equatable<LinkTarget> & Hashable {
-    // the target as the platform stores it; never empty, and never contains NUL
+    // the link target in the target OS's native form; never empty, and never contains NUL
     export bytes: const Array<S8> = init
 
     private nothrow constructor {}
@@ -50,7 +50,7 @@ export class LinkTarget : const NonToken & Equatable<LinkTarget> & Hashable {
     // @throws FileSystemException InvalidName for "" and targets that contain NUL
     export fn of(target: String) -> own LinkTarget = LinkTarget.ofBytes(target.utf8Data)
 
-    // for implementations of Directory, which get targets from the platform
+    // for implementations of Directory, which get targets from the platform module
     // @throws FileSystemException InvalidName, see [of]
     export fn ofBytes(bytes: const Array<S8>) -> own LinkTarget {
         if bytes.size == 0 {

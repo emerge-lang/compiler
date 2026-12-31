@@ -1,11 +1,11 @@
 # File I/O
 
 This file describes file system access through emerges standard library: the API, why it is shaped by [tokens](tokens.md) the way it is, and how
-the Linux platform implements it. This is the first version; what it leaves out is listed in
+the platform module implements it on Linux. This is the first version; what it leaves out is listed in
 [known gaps](#known-gaps) and [left for later](#left-for-later).
 
-`x86_64-pc-linux-gnu` is the only supported platform as of writing, so this document describes Linux only. The API itself is
-meant to work on Windows and macOS as well; what those platforms need is collected in
+This document describes the shared implementation for the Linux targets. The API itself is meant to work on Windows
+and macOS as well; what those target implementations need is collected in
 [file-io-windows-macos.md](file-io-windows-macos.md), and is out of scope for now.
 
 I/O is blocking.
@@ -54,7 +54,7 @@ to check that could be out of date when the action follows.
 ```
 package emerge.std.fs
 
-// one name inside a directory, as the platform stores it: the raw bytes on Linux
+// one name inside a directory, as the target OS stores it: the raw bytes on Linux
 export class PathComponent : const NonToken & Equatable<PathComponent> & Hashable {
     export bytes: const Array<S8> = init
 
@@ -77,7 +77,7 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
     export fn toString(self) -> String                  // for messages
 }
 
-// what a symbolic link points to, as the platform stores it: any path, absolute or relative, ".." included
+// what a symbolic link points to, as the target OS stores it: any path, absolute or relative, ".." included
 export class LinkTarget : const NonToken & Equatable<LinkTarget> & Hashable {
     export bytes: const Array<S8> = init
 
@@ -127,7 +127,8 @@ It is a `unique` class and not a factory on `World`: it grants authority over ev
 who gets which part of it.
 
 It is declared in the standard library, so that `import emerge.std.fs.*` is all a program needs; each method forwards
-to a function of the platform in `emerge.platform.fs`, such as `openDirectoryMut(borrow fs: mut FileSystem, path)`.
+to a function in the platform module's `emerge.platform.fs` package, such as
+`openDirectoryMut(borrow fs: mut FileSystem, path)`.
 Those functions take the token as a parameter: any code can call into `emerge.platform`, and without the token they
 would grant authority over all files to whoever calls them.
 
@@ -294,10 +295,10 @@ export class Utf8PrintStream<S : mut ByteSink> : PrintStream { ... }
 does, and taking a slice captures the array.
 
 `StandardOut`, `StandardError` and `StandardIn` are unique classes in `emerge.std.io`, a `PrintStream` and a
-`ByteSource`. Like `FileSystem`, they forward each call to a function of the platform in `emerge.platform.io` that
-takes the token; on Linux, that writes to or reads from the file descriptor, unbuffered.
-`FileDescriptorPrintStream`, a `Utf8PrintStream` over a sink to a file descriptor, stays in the Linux platform
-module, as the LLVM backend constructs it by name for the stream that panics are printed to.
+`ByteSource`. Like `FileSystem`, they forward each call to a function in the platform module's `emerge.platform.io`
+package that takes the token; on Linux, that writes to or reads from the file descriptor, unbuffered.
+`FileDescriptorPrintStream`, a `Utf8PrintStream` over a sink to a file descriptor, stays in the Linux implementation
+of the platform module, as the LLVM backend constructs it by name for the stream that panics are printed to.
 
 ## Errors
 
@@ -453,9 +454,10 @@ fn solve(input: String) -> S32 { ... }                       // no token in the 
 
 `FileSystem` and the convenience functions are imported with `import emerge.std.fs.*`. `S3Client`, `S3Credentials` and `S3Directory` would be a library, not part of the standard library.
 
-## The Linux platform
+## Linux implementation of the platform module
 
-In `emerge.platform.fs` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge.linux.libc`.
+In the platform module's `emerge.platform.fs` package for the Linux targets, on top of bindings in
+`emerge.linux.libc`.
 
 * A `Directory` holds a file descriptor opened with `O_RDONLY | O_DIRECTORY | O_CLOEXEC`. Every operation on it is a
   `*at` system call on that descriptor.
@@ -466,7 +468,7 @@ In `emerge.platform.fs` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge
   one relative to the directory that holds it. That works on every kernel; `openat2` with
   `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH` would do the walk in one call from Linux 5.6 on.
 * `O_DIRECTORY | O_NOFOLLOW` fails with `ENOTDIR` on a symbolic link, as on any other non-directory. To tell the two
-  apart for the error, the platform asks `fstatat(..., AT_SYMLINK_NOFOLLOW)` afterwards. That answer can be out of
+  apart for the error, the implementation asks `fstatat(..., AT_SYMLINK_NOFOLLOW)` afterwards. That answer can be out of
   date, but it only chooses between `NotADirectory` and `IsASymbolicLink`.
 * `open(path)` opens with `O_PATH | O_NOFOLLOW` and `fstat`s the descriptor:
   * a directory or a regular file is reopened through `/proc/self/fd/<n>` with `O_RDONLY` (and `O_DIRECTORY`),
@@ -486,12 +488,12 @@ In `emerge.platform.fs` for `x86_64-pc-linux-gnu`, on top of bindings in `emerge
 * `createDirectory` is `mkdirat` followed by `openat(..., O_DIRECTORY | O_NOFOLLOW)`.
 * `entries()` reads with `getdents64` on a descriptor of its own, opened with `openat(fd, ".")`: a `dup` would share
   the position in the directory with the handle.
-* `identity()` is a platform class implementing `FileIdentity`, holding `st_dev` and `st_ino` from `fstat`.
+* `identity()` returns a platform module implementation of `FileIdentity`, holding `st_dev` and `st_ino` from `fstat`.
 * `sync()` is `fsync`.
 * A `PathComponent` holds the bytes of the name as they are.
 * `errno` values map to `FileSystemErrorKind`; `ELOOP` from `O_NOFOLLOW` becomes `IsASymbolicLink`.
 * `ENOENT` from creating something in a deleted directory becomes `DirectoryRemoved`. A deleted directory has a link
-  count of 0, but not on every file system (virtiofs reports 2), so the platform also lists it: that fails with
+  count of 0, but not on every file system (virtiofs reports 2), so the implementation also lists it: that fails with
   `ENOENT` for a deleted directory on all of them.
 * The libc functions are declared in `emerge.linux.libc`. `openat` and `fcntl` are variadic in C and are declared with
   a fixed last parameter, which the x86_64 calling convention allows. `read` and `close` are keywords or common
@@ -545,12 +547,12 @@ Accepted for the first version:
   changes as it is read.
 * `openat2` to resolve a path in one call.
 * Random access: a handle with `readAt(self: read _, ...)` (`pread`) and `writeAt(self: mut _, ...)`.
-* Timestamps, once there is a time type; permissions, as platform-specific API.
+* Timestamps, once there is a time type; permissions, as target-specific API.
 * A temporary directory from `FileSystem`, and `O_TMPFILE` for `writeAtomically`.
 * Helpers that close a writer and report on their own, once there are closures.
 * An in-memory `Directory` in the standard library, for tests.
 * A `Network` token, which an `S3Client` and the like need to get their authority from.
-* An `OsString`: a string as the platform stores it, raw bytes on Linux and UTF-16 on Windows, with the `toString()`,
+* An `OsString`: a string as the target OS stores it, raw bytes on Linux and UTF-16 on Windows, with the `toString()`,
   `toDisplayString()`, equality and hashing that `PathComponent` and `LinkTarget` now have each. `FileSystem` would
   take native paths as one, so that a path that is no valid UTF-8 can be opened, and `PathComponent` and
   `LinkTarget` would each hold one. It is worth adding together with command line arguments and environment
@@ -568,15 +570,15 @@ Accepted for the first version:
   can have changed.
 * **Resolving `..` lexically.** It is wrong where a component is a symbolic link, and on the file system it leads
   out of the directory.
-* **An absolute path type in the portable API.** What is absolute differs per platform, and only `FileSystem` needs
-  one.
+* **An absolute path type in the portable API.** What is absolute differs between target operating systems, and only
+  `FileSystem` needs one.
 * **The kind of an entry in the listing.** It is a claim about a name; `open` tells the kind from a handle.
 * **`FileSystem` handing out directories that are not on the local file system** (an S3 bucket, a share reached
   through an API). It would grant authority over things it does not stand for; those directories are constructed
   from what reaches them.
 * **Emulating an operation that cannot be done in one step**, such as `rename` on S3 by copying and deleting. It is
   `Unsupported` instead, and `moveByCopying` is there for whoever accepts the risk.
-* **A `FileIdentity` class that only the platform can construct.** Other implementations need identities of their
-  own.
+* **A `FileIdentity` class that only the platform module can construct.** Other implementations need identities of
+  their own.
 * **Following symbolic links in `Directory` methods (in the first version).** It needs `RESOLVE_BENEATH` or an
-  equivalent on every platform to not leave the directory; without following, nothing can leave it.
+  equivalent on every target to not leave the directory; without following, nothing can leave it.

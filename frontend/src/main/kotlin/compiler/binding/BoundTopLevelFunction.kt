@@ -53,8 +53,8 @@ class BoundTopLevelFunction(
     }
 
     /**
-     * The entry point of a program takes no parameter, or the root token as its only one. The platform has nothing
-     * else to pass. It returns nothing: there is nobody to receive a value once the program ends.
+     * The entry point of a program takes no parameter, or the root token as its only one. The platform module has
+     * nothing else to pass. It returns nothing: there is nobody to receive a value once the program ends.
      */
     private fun validateMainSignature(diagnosis: Diagnosis) {
         if (name != MAIN_FUNCTION_NAME) {

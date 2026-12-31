@@ -4,6 +4,7 @@ import compiler.ast.expression.BinaryExpression
 import compiler.ast.expression.InvocationExpression
 import compiler.ast.expression.IdentifierExpression
 import compiler.ast.expression.NullLiteralExpression
+import compiler.ast.expression.ParenthesisedExpression
 import compiler.binding.BoundCodeChunk
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
@@ -126,8 +127,8 @@ class AstWhenExpression(
             if __when_subject == a X else if __when_subject == b Y else Z
         }
 
-        where __when_subject borrows s. If s is just an identifier, it is compared directly; there is no
-        __when_subject then, so that the branches are free to mutate or capture s.
+        where __when_subject borrows s. If s is just an identifier (parentheses don't matter), it is compared
+        directly; there is no __when_subject then, so that the branches are free to mutate or capture s.
 
         If the subject is given a name (when x = s { ... }), that declaration takes the place of __when_subject.
         It is an ordinary local variable of the generated scope: the branches can use it, also to mutate or
@@ -157,25 +158,29 @@ class AstWhenExpression(
         } else if (namedSubject != null) {
             subjectDeclaration = namedSubject
             subjectName = IdentifierExpression(namedSubject.name)
-        } else if (subject is IdentifierExpression && branches.isNotEmpty()) {
-            subjectDeclaration = null
-            subjectName = IdentifierExpression(subject.identifier)
         } else {
-            val subjectNameToken = IdentifierToken(
-                "${EmergeConstants.COMPILER_INTERNAL_IDENTIFIER_PREFIX}when_subject_${whenKeyword.span.fromLineNumber}_${whenKeyword.span.fromColumnNumber}",
-                subject.span.deriveGenerated(),
-            )
-            subjectDeclaration = VariableDeclaration(
-                declaredAt = subjectNameToken.span,
-                annotations = AstAnnotationSet.EMPTY,
-                visibility = null,
-                varToken = null,
-                ownership = null,
-                name = subjectNameToken,
-                type = null,
-                initializerExpression = subject,
-            )
-            subjectName = IdentifierExpression(subjectNameToken)
+            // the subject being just an identifier matters below; parentheses don't change what it refers to
+            val subjectWithoutParentheses = subject.withoutParentheses()
+            if (subjectWithoutParentheses is IdentifierExpression && branches.isNotEmpty()) {
+                subjectDeclaration = null
+                subjectName = IdentifierExpression(subjectWithoutParentheses.identifier)
+            } else {
+                val subjectNameToken = IdentifierToken(
+                    "${EmergeConstants.COMPILER_INTERNAL_IDENTIFIER_PREFIX}when_subject_${whenKeyword.span.fromLineNumber}_${whenKeyword.span.fromColumnNumber}",
+                    subject.span.deriveGenerated(),
+                )
+                subjectDeclaration = VariableDeclaration(
+                    declaredAt = subjectNameToken.span,
+                    annotations = AstAnnotationSet.EMPTY,
+                    visibility = null,
+                    varToken = null,
+                    ownership = null,
+                    name = subjectNameToken,
+                    type = null,
+                    initializerExpression = subject,
+                )
+                subjectName = IdentifierExpression(subjectNameToken)
+            }
         }
 
         /*
@@ -226,4 +231,13 @@ class AstWhenExpression(
             ),
         )
     }
+}
+
+/**
+ * Parentheses only influence precedence and evaluation order; for the question of what a `when` subject refers to
+ * they don't matter.
+ */
+private fun Expression.withoutParentheses(): Expression = when (this) {
+    is ParenthesisedExpression -> nested.withoutParentheses()
+    else -> this
 }

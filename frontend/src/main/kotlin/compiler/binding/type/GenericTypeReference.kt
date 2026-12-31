@@ -468,12 +468,14 @@ class GenericTypeReference private constructor(
     override fun toString(): String {
         var str = ""
 
-        val mutabilityParameterName = (mutabilityParameter as? GenericTypeReference)?.parameter?.name
-            ?: (mutabilityParameter as? TypeVariable)?.parameter?.name
-        if (mutabilityParameterName != null) {
-            str += "^$mutabilityParameterName "
-        } else if (givenMutability != null || mutability != parameter.bound.mutability) {
-            str += "$mutability "
+        when (val denotedMutability = mutabilityParameter?.mutabilityDenoted) {
+            // `^m T`: the mutability of the value is that of the parameter
+            is MutabilityDenotation.Parameter -> str += "^${denotedMutability.parameter.name} "
+            // a view of the parameter, e.g. `read T`: the value is not one of the parameter itself
+            is MutabilityDenotation.Concrete -> str += "${denotedMutability.mutability} "
+            null -> if (givenMutability != null || mutability != parameter.bound.mutability) {
+                str += "$mutability "
+            }
         }
 
         str += simpleName

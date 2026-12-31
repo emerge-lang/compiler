@@ -661,6 +661,23 @@ class WhenExpressionTests : FreeSpec({
                     .shouldHaveNoDiagnostics()
             }
 
+            "with a subject in parentheses, smart casts still apply" {
+                validateModule("""
+                    interface I {}
+                    class A : I {
+                        a: S32 = 1
+                    }
+                    class B : I {
+                        b: S32 = 2
+                    }
+                    fn test(p: I) -> S32 = when (p) {
+                        is A -> p.a
+                        is B -> p.b
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
             "with a subject that is not a variable" {
                 validateModule("""
                     interface I {}

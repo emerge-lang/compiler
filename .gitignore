@@ -58,3 +58,4 @@ emerge-out/
 /emerge-test-project
 /local-resources
 /toolchain-config.yml
+.local-setup.md

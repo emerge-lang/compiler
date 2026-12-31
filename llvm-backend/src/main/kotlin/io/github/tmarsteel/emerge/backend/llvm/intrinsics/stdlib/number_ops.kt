@@ -601,7 +601,7 @@ private val conversionFloatTypes = listOf(f32ConversionType, f64ConversionType)
 
 /**
  * A conversion between integer types is lossless if every value of the source fits the target on every
- * target platform, i.e. with SWord / UWord 32 and 64 bits wide.
+ * Emerge target, i.e. with SWord / UWord 32 and 64 bits wide.
  */
 private fun isLosslessIntegerConversion(from: ConversionIntegerType, to: ConversionIntegerType): Boolean {
     for (wordNBits in intArrayOf(32, 64)) {

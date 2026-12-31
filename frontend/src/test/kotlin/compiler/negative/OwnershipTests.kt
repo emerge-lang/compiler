@@ -144,7 +144,24 @@ class OwnershipTests : FreeSpec({
                     fn peek(self) -> T = self.value
                 }
             """.trimIndent())
-                .shouldFind<ReturnTypeMismatchDiagnostic>()
+                .shouldFind<ReturnTypeMismatchDiagnostic> {
+                    it.message shouldBe "Type mismatch: read T cannot be proven to be a subtype of T"
+                }
+        }
+
+        "the type of a value of a type parameter read through a read reference shows the mutability" {
+            validateModule("""
+                class Holder<T> {
+                    value: T = init
+                }
+                fn f<T>(h: read Holder<T>) {
+                    x: T = h.value
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    it.sourceType.toString() shouldBe "read T"
+                    it.targetType.toString() shouldBe "T"
+                }
         }
 
         "a getter with a mutability parameter gives the element as read through the receiver" {
