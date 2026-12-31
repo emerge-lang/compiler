@@ -36,6 +36,7 @@ data object EmergeConstants {
         val UWORD_TYPE_NAME = CanonicalElementName.BaseType(NAME, "UWord")
         val ARRAY_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Array")
         val STRING_TYPE_NAME = CanonicalElementName.BaseType(NAME, "String")
+        val OS_STRING_TYPE_NAME = CanonicalElementName.BaseType(NAME, "OsString")
         val ANNOTATABLE_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Annotatable")
 
         /** Not in [NAME] itself, so it isn't imported by default */
@@ -126,6 +127,9 @@ data object EmergeConstants {
          * to the main function of the program if that declares a parameter for it.
          */
         val WORLD_TYPE_NAME = CanonicalElementName.BaseType(NAME, "World")
+
+        /** Copies the C process arguments into an owned array; called by the entry-point wrapper when requested. */
+        val COPY_ARGV_FUNCTION_NAME = CanonicalElementName.Function(NAME, "copyArgv")
 
         /**
          * The token class it takes to read a stack trace. The runtime holds an instance per thread, for panics.

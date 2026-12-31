@@ -166,14 +166,31 @@ or through a `unique` class.
 to the platform module, and it has no members. It stands for the state of the process that no emerge value holds, which
 includes whether each `unique` class has handed out its instance.
 
-**`main`** takes no parameter, or the root as its only one. The author chooses the mutability:
+**`main`** is not generic and returns nothing. It takes no parameters, or any of the following, at most once each and in
+any order:
+
+* `world: read World` or `world: mut World`: the root token. The author chooses the mutability.
+* `args: const Array<OsString>`: the command-line arguments, including `argv[0]`, in their original order.
+
+Other parameter types and mutabilities are rejected. For example:
 
 ```
-fn main(world: mut World) {
+fn main(args: const Array<OsString>, world: mut World) {
     out = StandardOut.take(world)!!
-    out.println("hello")
+    out.println(args[0].toString())
 }
 ```
+
+`emerge.core.OsString` is a string as the target OS stores it: raw bytes on Linux, and it cannot contain NUL.
+`OsString.of` converts a UTF-8 `String`, and `OsString.ofBytes` constructs one from raw bytes. `toString()` converts
+back to a UTF-8 `String` and throws a catchable `InvalidUtf8Exception` if the bytes are not valid UTF-8; the raw
+`bytes` remain usable after that error.
+
+`emerge.std.process.ProcessEnvironment` is a unique token obtained with `ProcessEnvironment.take(world)`. It
+implements `Map<OsString, OsString>`. Every lookup and mutation goes through libc, so changes made by Emerge code
+are visible to C code calling `getenv`, and changes made by C code are visible to Emerge. Iteration is over a copied
+snapshot and is stable across later mutations; lookup remains live. A failed libc mutation throws a catchable
+`EnvironmentException`.
 
 **`unique` classes** stand for a resource there is one of per process. Any code can declare one, which is how a
 binding to a C library that keeps its state to itself says so:
@@ -201,11 +218,12 @@ export fn openUsb(world: mut World) -> own LibUsb? = LibUsb.take(world)
   because it takes the instance away from everybody else.
 
 The tokens provided by each target's platform module are declared this way in the standard library, next to the rest
-of their API: `emerge.std.io.StandardOut` and `StandardError` are unique classes that implement `PrintStream`, `StandardIn` is one
-that implements `ByteSource`, and `emerge.std.fs.FileSystem` is the root of the authority over files (see
-[file-io.md](file-io.md)). Their methods forward to functions in the platform module's `emerge.platform.io` and
-`emerge.platform.fs` packages, which take the token as a parameter: any code can call into `emerge.platform`, and
-without the token those functions would grant the authority to whoever calls them.
+of their API: `emerge.std.io.StandardOut` and `StandardError` are unique classes that implement `PrintStream`,
+`StandardIn` is one that implements `ByteSource`, `emerge.std.fs.FileSystem` is the root of the authority over files
+(see [file-io.md](file-io.md)), and `emerge.std.process.ProcessEnvironment` grants access to the process environment.
+Their methods forward to functions in the platform module's `emerge.platform.io`, `emerge.platform.fs`, and
+`emerge.platform` packages, which take the token as a parameter: any code can call into `emerge.platform`, and without
+the token those functions would grant the authority to whoever calls them.
 
 **Factories** hand out authority that is harmless to duplicate. They are static functions on the token class
 and take the root as `read`:
@@ -338,7 +356,8 @@ frontend.
 * `own` values crossing threads. It would need atomic reference counts for `const` objects shared with the
   sender. Until then tokens cannot cross threads, and a worker thread has no tokens. Per-thread tokens are a
   topic for when threads are added.
-* Injecting tokens into `main` by parameter type, which could be added on top of `take`.
+* Injecting tokens other than `World` from the platform module into `main` by parameter type, which could be added on
+  top of `take`.
 
 ## Decided against
 

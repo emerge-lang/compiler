@@ -71,10 +71,15 @@ open class LlvmContext(val target: LlvmTarget) : AutoCloseable {
     /**
      * Declares a global that is defined in another object file, with linkage [LlvmLinkage.EXTERNAL].
      */
-    fun <T : LlvmType> declareGlobal(type: T, mode: LlvmThreadLocalMode, name: String): LlvmGlobal<T> {
+    fun <T : LlvmType> declareGlobal(
+        type: T,
+        mode: LlvmThreadLocalMode,
+        name: String,
+        visibility: LlvmVisibility = LlvmVisibility.HIDDEN,
+    ): LlvmGlobal<T> {
         val rawRef = Llvm.LLVMAddGlobal(module, type.getRawInContext(this), name)
         Llvm.LLVMSetLinkage(rawRef, LlvmLinkage.EXTERNAL)
-        Llvm.LLVMSetVisibility(rawRef, LlvmVisibility.HIDDEN)
+        Llvm.LLVMSetVisibility(rawRef, visibility)
         Llvm.LLVMSetThreadLocalMode(rawRef, mode)
         assureHasSymbolName(rawRef, name)
         return LlvmGlobal(rawRef, type)

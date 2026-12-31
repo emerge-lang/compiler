@@ -32,11 +32,17 @@ class TestEnvironment private constructor(
     /** How to run a binary for [target] from this machine */
     enum class Executor {
         NATIVE {
-            override fun commandFor(binary: Path) = listOf(binary.toAbsolutePath().toString())
+            override fun commandFor(binary: Path, arguments: List<String>, environment: Map<String, String>) =
+                listOf(binary.toAbsolutePath().toString()) + arguments
         },
         WSL {
-            // wsl.exe translates the working directory of the process, so the path is given relative to that
-            override fun commandFor(binary: Path) = listOf("wsl.exe", "-e", "./" + binary.fileName.toString())
+            // wsl.exe translates the working directory of the process, so the path is given relative to that.
+            // Custom variables are passed through env because Windows does not propagate them into WSL by itself.
+            override fun commandFor(binary: Path, arguments: List<String>, environment: Map<String, String>) =
+                listOf("wsl.exe", "-e") + withEnvironment(
+                    listOf("./" + binary.fileName.toString()) + arguments,
+                    environment,
+                )
         },
         /** on the android device or emulator that adb is connected to; if there are more, set ANDROID_SERIAL */
         ADB {
@@ -45,16 +51,42 @@ class TestEnvironment private constructor(
                 listOf(adbExecutable, "push", binary.toAbsolutePath().toString(), "$DEVICE_DIRECTORY/runnable"),
             )
 
-            override fun commandFor(binary: Path) = listOf(
-                adbExecutable, "shell", "cd $DEVICE_DIRECTORY && chmod 755 runnable && ./runnable",
-            )
+            override fun commandFor(binary: Path, arguments: List<String>, environment: Map<String, String>): List<String> {
+                val environmentPrefix = if (environment.isEmpty()) {
+                    ""
+                } else {
+                    "env " + environment.entries.joinToString(" ") { shellQuote("${it.key}=${it.value}") } + " "
+                }
+                val argumentsSuffix = arguments.joinToString("") { " " + shellQuote(it) }
+                return listOf(
+                    adbExecutable,
+                    "shell",
+                    "cd $DEVICE_DIRECTORY && chmod 755 runnable && ${environmentPrefix}./runnable$argumentsSuffix",
+                )
+            }
         },
         ;
 
         /** commands that have to succeed before the one from [commandFor] */
         open fun preparationsFor(binary: Path): List<List<String>> = emptyList()
 
-        abstract fun commandFor(binary: Path): List<String>
+        abstract fun commandFor(binary: Path, arguments: List<String>, environment: Map<String, String>): List<String>
+
+        protected fun withEnvironment(command: List<String>, environment: Map<String, String>): List<String> {
+            if (environment.isEmpty()) return command
+            return listOf("env") + environment.entries.map { "${it.key}=${it.value}" } + command
+        }
+
+        protected fun shellQuote(value: String): String = buildString {
+            append('"')
+            value.forEach { character ->
+                when (character) {
+                    '\\', '"', '$', '`' -> append('\\').append(character)
+                    else -> append(character)
+                }
+            }
+            append('"')
+        }
 
         /** whether binaries can be run in valgrind at all; if so, it has to be installed, see [hasValgrind] */
         val supportsValgrind: Boolean get() = this != ADB
@@ -64,7 +96,13 @@ class TestEnvironment private constructor(
          * definitely lost.
          * @param suppressions will be copied next to the [binary], for the same reason the path of that is relative with [WSL]
          */
-        fun valgrindCommandFor(binary: Path, suppressions: Path, exitCodeOnError: Int): List<String> {
+        fun valgrindCommandFor(
+            binary: Path,
+            suppressions: Path,
+            exitCodeOnError: Int,
+            arguments: List<String>,
+            environment: Map<String, String>,
+        ): List<String> {
             suppressions.copyTo(binary.resolveSibling(suppressions.fileName), overwrite = true)
             val valgrind = listOf(
                 "valgrind",
@@ -76,10 +114,10 @@ class TestEnvironment private constructor(
                 "--suppressions=./${suppressions.fileName}",
                 "--error-exitcode=$exitCodeOnError",
                 "./" + binary.fileName.toString(),
-            )
+            ) + arguments
             return when (this) {
                 NATIVE -> valgrind
-                WSL -> listOf("wsl.exe", "-e") + valgrind
+                WSL -> listOf("wsl.exe", "-e") + withEnvironment(valgrind, environment)
                 ADB -> throw UnsupportedOperationException("there is no valgrind on android devices")
             }
         }

@@ -1,0 +1,25 @@
+initial: from harness=with equals
+set previous: from harness=with equals
+live lookup: from emerge
+C sees Emerge: true
+C set succeeded: true
+Emerge sees C: from C
+C update succeeded: true
+Emerge sees C update: from C again
+invalid was absent: true
+raw byte: 255
+UTF-8: caught
+raw after catch: 255
+remove initially present: true
+remove previous: remove me
+remove lookup: false
+second remove absent: true
+live after snapshot: after
+live size grew: true
+snapshot size stable: true
+snapshot value: before
+snapshot matches: 1
+snapshot sees C: true
+snapshot has addition: false
+error operation: setenv
+error errno nonzero: true

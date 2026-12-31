@@ -13,7 +13,8 @@ class MissingMainFunctionDiagnostic(
 ) : Diagnostic(
     Severity.ERROR,
     "The module $moduleName is meant to start the program, but it has no main function. Declare " +
-        "`fn main()` or `fn main(world: mut ${EmergeConstants.PlatformModule.WORLD_TYPE_NAME})` in it, " +
+        "`fn main()`, optionally with `world: mut ${EmergeConstants.PlatformModule.WORLD_TYPE_NAME}` and/or " +
+        "`args: const Array<${EmergeConstants.CoreModule.OS_STRING_TYPE_NAME.simpleName}>` parameters in it, " +
         "or name another module as the one that starts the program.",
     Span.UNKNOWN,
 )

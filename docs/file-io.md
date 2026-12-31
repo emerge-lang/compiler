@@ -101,9 +101,9 @@ a link has to create the same target. It is no `RelativePath`, as a target can b
 `..` is rejected instead of being resolved lexically: `a/..` is not the directory `a` is in if `a` is a symbolic link,
 and resolving it on the file system could leave the directory.
 
-There is no type for absolute paths. They come from users (command line arguments, configuration files) as strings,
-and only `FileSystem` takes them. As a `String`, such a path has to be valid UTF-8, which a path on Linux need not be;
-see `OsString` in [left for later](#left-for-later).
+There is no type for absolute paths. Only `FileSystem` takes them, currently as a `String`. Such a path therefore has
+to be valid UTF-8, which a path on Linux need not be. `OsString` can preserve the raw bytes of an argument or
+environment variable, but `FileSystem` does not accept one yet; see [left for later](#left-for-later).
 
 ## The root token
 
@@ -552,11 +552,10 @@ Accepted for the first version:
 * Helpers that close a writer and report on their own, once there are closures.
 * An in-memory `Directory` in the standard library, for tests.
 * A `Network` token, which an `S3Client` and the like need to get their authority from.
-* An `OsString`: a string as the target OS stores it, raw bytes on Linux and UTF-16 on Windows, with the `toString()`,
-  `toDisplayString()`, equality and hashing that `PathComponent` and `LinkTarget` now have each. `FileSystem` would
-  take native paths as one, so that a path that is no valid UTF-8 can be opened, and `PathComponent` and
-  `LinkTarget` would each hold one. It is worth adding together with command line arguments and environment
-  variables, which are such strings as well, and the usual source of native paths.
+* Using `OsString` for native paths. `emerge.core.OsString` now preserves raw bytes for command-line arguments and
+  environment variables. `FileSystem` would take native paths as one, so that a path that is no valid UTF-8 can be
+  opened, and `PathComponent` and `LinkTarget` would each hold one, with a display conversion that replaces invalid
+  UTF-8.
 * Windows and macOS: [file-io-windows-macos.md](file-io-windows-macos.md).
 
 ## Decided against
