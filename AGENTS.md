@@ -12,3 +12,6 @@ Committing:
 * keep commit messages concise (one ~50 chars max headline plus 2-3 more sentences)
 * do not add "Co-Authored-By" or other markers
 * if you want more reference, look at commits made before 734a6435b01d20b2a827ede925dd350dc7e2723f
+
+Local Setup:
+Find information on the local environment and tools in .local-setup.md.
