@@ -22,9 +22,9 @@ class Nest<E> : Seq<Box<E>> {
     v: E = init
 }
 
-interface Comparator<T> {}
-class StringComparator : Comparator<String> {}
-class Sorted<T, C : Comparator<T>> {
+interface Ordering<T> {}
+class StringOrdering : Ordering<String> {}
+class Sorted<T, C : Ordering<T>> {
     c: C = init
 }
 
@@ -101,11 +101,11 @@ fn main(world: mut World) {
     show(stdout, "Nest<Dog> is Seq<Dog>", nest is Seq<Dog>)
     show(stdout, "Nest<Dog> is Seq<out Box<out Animal>>", nest is Seq<out Box<out Animal>>)
 
-    // a wildcard is the bound of the type parameter, as the other type arguments make it: Comparator<String>, Comparator<S32>
-    sorted: Any = opaque::<mut Any>(Sorted::<String, StringComparator>(StringComparator()))
-    show(stdout, "Sorted<String, StringComparator> is Sorted<String, *>", sorted is Sorted<String, *>)
-    show(stdout, "Sorted<String, StringComparator> is Sorted<S32, *>", sorted is Sorted<S32, *>)
-    show(stdout, "Sorted<String, StringComparator> is Sorted<*, *>", sorted is Sorted<*, *>)
+    // a wildcard is the bound of the type parameter, as the other type arguments make it: Ordering<String>, Ordering<S32>
+    sorted: Any = opaque::<mut Any>(Sorted::<String, StringOrdering>(StringOrdering()))
+    show(stdout, "Sorted<String, StringOrdering> is Sorted<String, *>", sorted is Sorted<String, *>)
+    show(stdout, "Sorted<String, StringOrdering> is Sorted<S32, *>", sorted is Sorted<S32, *>)
+    show(stdout, "Sorted<String, StringOrdering> is Sorted<*, *>", sorted is Sorted<*, *>)
 
     // nullable types and null
     nothing: Any? = null
