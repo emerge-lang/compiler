@@ -52,8 +52,6 @@ export fn removeEnvironmentVariable(borrow environment: mut ProcessEnvironment, 
     }
 }
 
-// Returns alternating names and values. Malformed entries are skipped and the first occurrence of a name wins,
-// matching getenv lookup. Everything is copied: later libc calls cannot invalidate this snapshot.
 export fn snapshotEnvironment(borrow environment: read ProcessEnvironment) -> own Array<OsString> {
     entries: mut _ = ArrayList::<OsString>()
     pointers = currentEnvironment()
@@ -101,7 +99,7 @@ private fn containsName(entries: read ArrayList<OsString>, name: read OsString) 
         if entries[index].equals(name) {
             return true
         }
-        set index = index + 2
+        set index += 2
     }
     return false
 }

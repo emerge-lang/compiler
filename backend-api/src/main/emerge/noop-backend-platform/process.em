@@ -8,4 +8,6 @@ export intrinsic fn setEnvironmentVariable(borrow environment: mut ProcessEnviro
 
 export intrinsic fn removeEnvironmentVariable(borrow environment: mut ProcessEnvironment, borrow name: read OsString)
 
+// Returns alternating names and values. Malformed entries are skipped and the first occurrence of a name wins,
+// matching getenv lookup. Everything is copied: later libc calls cannot invalidate this snapshot.
 export intrinsic fn snapshotEnvironment(borrow environment: read ProcessEnvironment) -> own Array<OsString>

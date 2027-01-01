@@ -181,17 +181,6 @@ fn main(args: const Array<OsString>, world: mut World) {
 }
 ```
 
-`emerge.core.OsString` is a string as the target OS stores it: raw bytes on Linux, and it cannot contain NUL.
-`OsString.of` converts a UTF-8 `String`, and `OsString.ofBytes` constructs one from raw bytes. `toString()` converts
-back to a UTF-8 `String` and throws a catchable `InvalidUtf8Exception` if the bytes are not valid UTF-8; the raw
-`bytes` remain usable after that error.
-
-`emerge.std.process.ProcessEnvironment` is a unique token obtained with `ProcessEnvironment.take(world)`. It
-implements `Map<OsString, OsString>`. Every lookup and mutation goes through libc, so changes made by Emerge code
-are visible to C code calling `getenv`, and changes made by C code are visible to Emerge. Iteration is over a copied
-snapshot and is stable across later mutations; lookup remains live. A failed libc mutation throws a catchable
-`EnvironmentException`.
-
 **`unique` classes** stand for a resource there is one of per process. Any code can declare one, which is how a
 binding to a C library that keeps its state to itself says so:
 
