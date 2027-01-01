@@ -25,7 +25,7 @@ import compiler.lexer.IdentifierToken
 /**
  * Reported when the target function of the invocation expression [expr] cannot be determined
  */
-class UnresolvableFunctionOverloadDiagnostic(
+open class UnresolvableFunctionOverloadDiagnostic(
     val functionNameReference: IdentifierToken,
     val receiverType: BoundTypeReference?,
     val parameterTypes: List<BoundTypeReference?>,
@@ -34,8 +34,6 @@ class UnresolvableFunctionOverloadDiagnostic(
     val hasUnresolvableImportForFunctionName: Boolean,
     /** see [isHidden] */
     determineIsHidden: () -> Boolean = { false },
-    /** The first omitted value parameter when the called name has exactly one candidate. */
-    val missingArgumentName: String? = null,
 ) : Diagnostic(
     if (hasUnresolvableImportForFunctionName) Severity.CONSECUTIVE else Severity.ERROR,
     "Cannot resolve function ${functionNameReference.value}",
@@ -50,9 +48,7 @@ class UnresolvableFunctionOverloadDiagnostic(
     val isHidden: Boolean by lazy(determineIsHidden)
 
     override val message: String by lazy {
-        if (missingArgumentName != null) {
-            "Missing argument $missingArgumentName for function ${functionNameReference.value}"
-        } else if (functionDeclaredAtAll) {
+        if (functionDeclaredAtAll) {
             "Function ${functionNameReference.value} is not declared for types ${parameterTypes.typeTupleToString()}"
         } else if (receiverType == null) {
             "Cannot resolve function or type ${functionNameReference.value}"

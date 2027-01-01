@@ -667,6 +667,21 @@ class BoundInvocationExpression(
             receiverExceptReferringType,
         ).toSet()
 
+        val legalMatches = evaluations.filter { it.isLegalCandidate }
+        if (legalMatches.isEmpty() && !constructorsConsidered) {
+            val missingArguments = findMissingArgumentsForSoleCandidate(allCandidates)
+            if (missingArguments != null) {
+                diagnosis.missingCallArguments(
+                    context,
+                    functionNameToken,
+                    receiverTypeForDispatch,
+                    valueArguments,
+                    missingArguments,
+                )
+                return null
+            }
+        }
+
         if (evaluations.isEmpty()) {
             // TODO: pass on the mismatch reason for all candidates?
             if (constructorsConsidered) {
@@ -676,20 +691,6 @@ class BoundInvocationExpression(
                     anyTopLevelFunctions,
                 )
             } else {
-                val onlyCandidate = allCandidates
-                    .flatMap { it.overloads }
-                    .distinct()
-                    .singleOrNull()
-                val missingArgumentName = onlyCandidate
-                    ?.takeIf { it.declaresReceiver == (receiverExceptReferringType != null) }
-                    ?.let { candidate ->
-                        val valueParameters = valueParametersOf(candidate)
-                        if (valueArguments.size < valueParameters.size) {
-                            valueParameters[valueArguments.size].name
-                        } else {
-                            null
-                        }
-                    }
                 diagnosis.noMatchingFunctionOverload(
                     context,
                     functionNameToken,
@@ -697,14 +698,12 @@ class BoundInvocationExpression(
                     valueArguments,
                     anyTopLevelFunctions,
                     emptyList(),
-                    missingArgumentName,
                 )
             }
 
             return null
         }
 
-        val legalMatches = evaluations.filter { it.isLegalCandidate }
         when (legalMatches.size) {
             0 -> {
                 val (applicableInvalidCandidates, inapplicableCandidates) = evaluations.partition { it.inapplicableReason == null }
@@ -746,6 +745,35 @@ class BoundInvocationExpression(
         }
     }
 
+    /** Returns all omitted trailing parameters when name or prefix resolution leaves one candidate. */
+    private fun findMissingArgumentsForSoleCandidate(
+        allCandidates: Collection<BoundOverloadSet<*>>,
+    ): List<BoundParameter>? {
+        val candidates = allCandidates.flatMap { it.overloads }.distinct()
+        val onlyCandidate = candidates.singleOrNull()
+        if (onlyCandidate != null) {
+            if (onlyCandidate.declaresReceiver != (receiverExceptReferringType != null)) {
+                return null
+            }
+            return valueParametersOf(onlyCandidate)
+                .drop(valueArguments.size)
+                .takeIf { it.isNotEmpty() }
+        }
+
+        return allCandidates.asSequence()
+            .flatMap { it.overloads }
+            .evaluateInvocationCandidates(
+                receiverExceptReferringType,
+                allowMissingArguments = true,
+            )
+            .toSet()
+            .filter { it.isLegalCandidate }
+            .distinctBy { it.candidate }
+            .singleOrNull()
+            ?.missingArguments
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     /** @param matches at least two of [evaluations], all of which could be invoked */
     private fun disambiguate(
         matches: List<OverloadCandidateEvaluation>,
@@ -779,6 +807,7 @@ class BoundInvocationExpression(
     private fun Sequence<BoundFunction>.evaluateInvocationCandidates(
         receiver: BoundExpression<*>?,
         receiverType: BoundTypeReference? = if (receiver == null) null else receiverTypeForDispatch,
+        allowMissingArguments: Boolean = false,
     ): Sequence<OverloadCandidateEvaluation> {
         check((receiver != null) xor (receiver?.type == null))
         val argumentsIncludingReceiver = listOfNotNull(receiver) + valueArguments
@@ -787,20 +816,28 @@ class BoundInvocationExpression(
         return this
             // filter by (declared receiver)
             .filter { candidateFn -> (receiverType != null) == candidateFn.declaresReceiver }
-            // filter by incompatible number of parameters
-            .filter { it.parameters.parameters.size == argumentsIncludingReceiver.size }
+            // filter by incompatible number of parameters; the diagnostic-only pass also retains omitted trailing arguments
+            .filter { candidateFn ->
+                candidateFn.parameters.parameters.size == argumentsIncludingReceiver.size ||
+                    (allowMissingArguments && candidateFn.parameters.parameters.size > argumentsIncludingReceiver.size)
+            }
             .mapNotNull { candidateFn ->
                 if (candidateFn.parameterTypes.any { it == null }) {
                     // types not fully resolved, don't consider
                     return@mapNotNull null
                 }
 
+                val missingArguments = if (allowMissingArguments) {
+                    valueParametersOf(candidateFn).drop(valueArguments.size)
+                } else {
+                    emptyList()
+                }
                 val returnTypeWithVariables = returnTypeWithVariables(candidateFn)
 
                 @Suppress("UNCHECKED_CAST") // the check is right above
                 val rightSideTypes = (candidateFn.parameterTypes as List<BoundTypeReference>)
                     .map { it.withTypeVariables(candidateFn.allTypeParameters) }
-                check(rightSideTypes.size == argumentsIncludingReceiver.size)
+                check(rightSideTypes.size >= argumentsIncludingReceiver.size)
 
                 val indicesOfErroneousParameters = ArrayList<Int>(argumentsIncludingReceiver.size)
                 val indicesOfParametersWithMismatchingBaseType = ArrayList<Int>(argumentsIncludingReceiver.size)
@@ -827,7 +864,12 @@ class BoundInvocationExpression(
                         unificationAfterParameters.plusErroneous(variablesOfErroneousParameters)
                     }
                 val unificationAfterExpectedType = plusExpectedEvaluationResultType(candidateFn, unificationAfterParameters)
-                val unification = unificationAfterExpectedType.plusFinalValueChecks(declaration.span)
+                val unification = if (missingArguments.isEmpty()) {
+                    unificationAfterExpectedType.plusFinalValueChecks(declaration.span)
+                } else {
+                    // Missing arguments may still provide the information needed by the final checks.
+                    unificationAfterExpectedType
+                }
 
                 val inapplicableReason = when (val inspectResult = candidateFilter?.inspect(candidateFn)) {
                     null, Result.Applicable -> null
@@ -854,7 +896,8 @@ class BoundInvocationExpression(
                     isLegalCandidate = unificationBeforeParameters.diagnostics.none { it.severity >= Diagnostic.Severity.ERROR }
                         && inapplicableReason == null
                         && allDisambiguatingArgumentsAreErrorFree
-                        && unification.getErrorsNotIn(unificationAfterExpectedType).none()
+                        && unification.getErrorsNotIn(unificationAfterExpectedType).none(),
+                    missingArguments = missingArguments,
                 )
             }
     }
@@ -1171,6 +1214,7 @@ private data class OverloadCandidateEvaluation(
     val indicesOfParametersWithMismatchingBaseType: Collection<Int>,
     val inapplicableReason: InvocationCandidateNotApplicableDiagnostic?,
     val isLegalCandidate: Boolean,
+    val missingArguments: List<BoundParameter> = emptyList(),
 )
 
 private fun Collection<OverloadCandidateEvaluation>.indicesOfDisjointlyTypedParameters(): Sequence<Int> {

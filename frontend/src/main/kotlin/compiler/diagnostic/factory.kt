@@ -319,7 +319,6 @@ fun Diagnosis.noMatchingFunctionOverload(
     valueArguments: List<BoundExpression<*>>,
     functionDeclaredAtAll: Boolean,
     inapplicableCandidates: List<InvocationCandidateNotApplicableDiagnostic>,
-    missingArgumentName: String? = null,
 ) {
     if (inapplicableCandidates.size == 1) {
         add(inapplicableCandidates.single().asDiagnostic())
@@ -337,7 +336,26 @@ fun Diagnosis.noMatchingFunctionOverload(
             receiverType is RootResolvedTypeReference
                 && context.swCtx.isHiddenInCompiledModule(receiverType.baseType.canonicalName, functionNameReference.value)
         },
-        missingArgumentName = missingArgumentName,
+    ))
+}
+
+fun Diagnosis.missingCallArguments(
+    context: CTContext,
+    functionNameReference: IdentifierToken,
+    receiverType: BoundTypeReference?,
+    valueArguments: List<BoundExpression<*>>,
+    missingArguments: List<BoundParameter>,
+) {
+    add(MissingCallArguments(
+        functionNameReference = functionNameReference,
+        receiverType = receiverType,
+        parameterTypes = valueArguments.map { it.type },
+        hasUnresolvableImportForFunctionName = context.hasUnresolvableImportForSimpleName(functionNameReference.value),
+        missingArguments = missingArguments,
+        determineIsHidden = {
+            receiverType is RootResolvedTypeReference
+                && context.swCtx.isHiddenInCompiledModule(receiverType.baseType.canonicalName, functionNameReference.value)
+        },
     ))
 }
 

@@ -324,8 +324,49 @@ class FunctionErrors : FreeSpec({
                 foo(0)
             }
         """.trimIndent())
-            .shouldFind<UnresolvableFunctionOverloadDiagnostic> {
+            .shouldFind<MissingCallArguments> {
+                it.missingArguments.map { parameter -> parameter.name } shouldBe listOf("second")
                 it.message shouldBe "Missing argument second for function foo"
+            }
+    }
+
+    "calling a unique function with multiple missing arguments" {
+        validateModule("""
+            fn foo(first: S32, second: String, third: Bool) {}
+            fn test() {
+                foo(0)
+            }
+        """.trimIndent())
+            .shouldFind<MissingCallArguments> {
+                it.missingArguments.map { parameter -> parameter.name } shouldBe listOf("second", "third")
+                it.message shouldBe "Missing arguments second, third for function foo"
+            }
+    }
+
+    "calling a member function with multiple missing arguments" {
+        validateModule("""
+            class Box {
+                fn foo(self, first: S32, second: String, third: Bool) {}
+            }
+            fn test(box: Box) {
+                box.foo(0)
+            }
+        """.trimIndent())
+            .shouldFind<MissingCallArguments> {
+                it.missingArguments.map { parameter -> parameter.name } shouldBe listOf("second", "third")
+            }
+    }
+
+    "calling the sole compatible overload with multiple missing arguments" {
+        validateModule("""
+            fn foo(first: S32, second: String, third: Bool) {}
+            fn foo(first: String, second: String, third: Bool) {}
+            fn test(value: S32) {
+                foo(value)
+            }
+        """.trimIndent())
+            .shouldFind<MissingCallArguments> {
+                it.missingArguments.map { parameter -> parameter.name } shouldBe listOf("second", "third")
             }
     }
 
