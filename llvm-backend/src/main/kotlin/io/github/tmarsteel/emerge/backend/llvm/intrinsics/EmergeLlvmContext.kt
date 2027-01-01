@@ -565,7 +565,7 @@ class EmergeLlvmContext(
         val llvmParameterTypes = fn.parameters.map { getReferenceSiteType(it.type) } +
             (if (receivesReifiedTypeArguments) fn.typeParameters.map { PointerToReifiedType } else emptyList())
         val coreReturnValueLlvmType = returnTypeOverride ?: when {
-            fn.returnType.isUnit -> LlvmVoidType
+            fn.returnType.isUnit && !fn.returnType.isNullable -> LlvmVoidType
             !fn.returnType.isNullable && (fn.returnType as? IrSimpleType)?.baseType?.isNothing == true -> LlvmVoidType
             else  -> getReferenceSiteType(fn.returnType)
         }

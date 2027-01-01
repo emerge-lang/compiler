@@ -143,6 +143,18 @@ fn exerciseSetIteration(stdout: mut PrintStream) {
     stdout.println(sumSetElements(numbers).toString())
 }
 
+fn exerciseSetAddAndRemove(stdout: mut PrintStream) {
+    var numbers = MapSet.newHashSet::<U64>(PolynomialRollingHash.default())
+    stdout.println(numbers.add(0).toString())
+    stdout.println(numbers.add(0).toString())
+    stdout.println(numbers.add(1).toString())
+    stdout.println(numbers.add(1).toString())
+    stdout.println(numbers.remove(0).toString())
+    stdout.println(numbers.remove(0).toString())
+    stdout.println(numbers.contains(0).toString())
+    stdout.println(numbers.contains(1).toString())
+}
+
 fn main(world: mut World) {
     stdout = StandardOut.take(world)!!
 
@@ -182,4 +194,5 @@ fn main(world: mut World) {
     exerciseIteration(stdout)
     exerciseNumericKeys(stdout)
     exerciseSetIteration(stdout)
+    exerciseSetAddAndRemove(stdout)
 }
