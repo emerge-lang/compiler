@@ -92,7 +92,7 @@ export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key,
 
     export override fn asRange(capture self) -> own HashMapRange<Key, Value> = HashMapRange(self)
 
-    export override get fn size(self) -> UWord = self._size
+    export override nothrow get fn size(self) -> UWord = self._size
     
     private fn growAndRehash(self: mut _) {
         self.bumpVersion()

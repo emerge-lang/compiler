@@ -20,6 +20,8 @@ export class MapSet<Element : const Equatable<Element>, MapT : Map<Element, Unit
         return MapSetRange(self.map.asRange())
     }
 
+    export override get fn size(self) -> UWord = self.map.size
+
     export fn newHashSet<E : const Hashable & Equatable<E>>(algorithm: HashAlgorithm<UWord>) -> own MapSet<E, HashMap<E, Unit>> {
         return MapSet(HashMap::<E, Unit>(algorithm))
     }

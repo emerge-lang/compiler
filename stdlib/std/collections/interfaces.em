@@ -21,10 +21,11 @@ export interface Set<Element : const Equatable<Element>> : Iterable<Element> {
     export operator fn add(self: mut _, element: Element) -> Bool
     export operator fn remove(self: mut _, borrow element: Element) -> Bool
     export override fn asRange(capture self) -> own InputRange<Element>
+    export get fn size(self) -> UWord
 }
 
 export interface List<Element> : Iterable<Element> {
-    export nothrow get fn size(self) -> UWord
+    export get fn size(self) -> UWord
 
     export override fn asRange<^m>(capture self: ^m _) -> own SizedRange<^m Element>
 
