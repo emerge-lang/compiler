@@ -47,7 +47,7 @@ export class U8Range : Interval<U8> & Iterable<U8> & SizedRange<U8> & Bidirectio
             return
         }
 
-        set self._start = self._start + 1
+        set self._start += 1
     }
 
     export override fn popBack(self: mut _) {
@@ -62,7 +62,7 @@ export class U8Range : Interval<U8> & Iterable<U8> & SizedRange<U8> & Bidirectio
             return
         }
 
-        set self._endInclusive = self._endInclusive - 1
+        set self._endInclusive -= 1
     }
 
     export override fn getAtIndex(self, index: UWord) -> U8 {

@@ -16,12 +16,12 @@ fn ninetyEntries() -> HashMap<String, UWord> {
     var i: UWord = 0
     while i < 100 {
         set m["k" + i.toString()] = i
-        set i = i + 1
+        set i += 1
     }
     set i = 0
     while i < 10 {
         m.remove("k" + i.toString())
-        set i = i + 1
+        set i += 1
     }
     return m
 }
@@ -60,7 +60,7 @@ fn exerciseIteration(stdout: mut PrintStream) {
     while forward.size > 0 {
         entry = forward.front
         forwardKeys.append(entry.key)
-        set forwardSum = forwardSum + entry.value
+        set forwardSum += entry.value
         forward.popFront()
     }
     stdout.println(forwardKeys.size.toString())
@@ -76,7 +76,7 @@ fn exerciseIteration(stdout: mut PrintStream) {
     var i: UWord = 0
     while reversed and i < forwardKeys.size {
         set reversed = forwardKeys[i].equals(backwardKeys[backwardKeys.size - 1 - i])
-        set i = i + 1
+        set i += 1
     }
     stdout.println(reversed.toString())
 
@@ -84,13 +84,13 @@ fn exerciseIteration(stdout: mut PrintStream) {
     var bothEndsCount: UWord = 0
     var bothEndsSum: UWord = 0
     while bothEnds.size > 0 {
-        set bothEndsSum = bothEndsSum + bothEnds.front.value
+        set bothEndsSum += bothEnds.front.value
         bothEnds.popFront()
-        set bothEndsCount = bothEndsCount + 1
+        set bothEndsCount += 1
         if bothEnds.size > 0 {
-            set bothEndsSum = bothEndsSum + bothEnds.back.value
+            set bothEndsSum += bothEnds.back.value
             bothEnds.popBack()
-            set bothEndsCount = bothEndsCount + 1
+            set bothEndsCount += 1
         }
     }
     stdout.println(bothEndsCount.toString())
@@ -104,7 +104,7 @@ fn exerciseNumericKeys(stdout: mut PrintStream) {
     var i: U32 = 0
     while i < 100 {
         set squares[i] = i.toU64() * i.toU64()
-        set i = i + 1
+        set i += 1
     }
     set squares[7 as U32] = 1 as U64
     stdout.println(squares.size.toString())
@@ -126,7 +126,7 @@ fn exerciseNumericKeys(stdout: mut PrintStream) {
 fn sumSetElements(elements: Set<U32>) -> U32 {
     var sum: U32 = 0
     foreach element in elements {
-        set sum = sum + element
+        set sum += element
     }
     return sum
 }
@@ -166,7 +166,7 @@ fn main(world: mut World) {
     var i: UWord = 0
     while i < 200 {
         set m["k" + i.toString()] = i.toString()
-        set i = i + 1
+        set i += 1
     }
     stdout.println(m.size.toString())
     stdout.println(lookup(m, "k0"))

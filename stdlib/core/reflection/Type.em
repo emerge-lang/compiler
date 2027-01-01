@@ -64,17 +64,17 @@ export class NamedType : const Type {
         }
 
         if self.arguments.size > 0 {
-            set str = str + "<" + self.arguments.getOrPanic(0).toString()
+            set str += "<" + self.arguments.getOrPanic(0).toString()
             var index: UWord = 1
             while index < self.arguments.size {
-                set str = str + ", " + self.arguments.getOrPanic(index).toString()
+                set str += ", " + self.arguments.getOrPanic(index).toString()
                 set index = index.plusModulo(1 as UWord)
             }
-            set str = str + ">"
+            set str += ">"
         }
 
         if self.nullable {
-            set str = str + "?"
+            set str += "?"
         }
 
         return str
@@ -103,7 +103,7 @@ export class IntersectionType : const Type {
         var str = self.components.getOrPanic(0).toString()
         var index: UWord = 1
         while index < self.components.size {
-            set str = str + " & " + self.components.getOrPanic(index).toString()
+            set str += " & " + self.components.getOrPanic(index).toString()
             set index = index.plusModulo(1 as UWord)
         }
 
@@ -144,7 +144,7 @@ export class UnionType : const Type {
         var str = unionComponentToString(self.components.getOrPanic(0))
         var index: UWord = 1
         while index < self.components.size {
-            set str = str + " | " + unionComponentToString(self.components.getOrPanic(index))
+            set str += " | " + unionComponentToString(self.components.getOrPanic(index))
             set index = index.plusModulo(1 as UWord)
         }
 

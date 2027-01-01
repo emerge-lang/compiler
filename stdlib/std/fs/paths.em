@@ -111,7 +111,7 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
                 }
                 set start = index + 1
             }
-            set index = index + 1
+            set index += 1
         }
 
         if components.size == 0 {
@@ -148,7 +148,7 @@ export class RelativePath : const NonToken & Equatable<RelativePath> & Hashable 
     export fn toString(self) -> String {
         var result = self.components[0].toDisplayString()
         foreach index in 1..<self.components.size {
-            set result = result + "/" + self.components[index].toDisplayString()
+            set result += "/" + self.components[index].toDisplayString()
         }
         return result
     }
@@ -193,7 +193,7 @@ private fn componentProblem(borrow bytes: read Array<S8>) -> String? {
         if byte == 0 {
             return "a name cannot contain NUL"
         }
-        set index = index + 1
+        set index += 1
     }
     return null
 }
@@ -211,7 +211,7 @@ private fn bytesEqual(borrow a: read Array<S8>, borrow b: read Array<S8>) -> Boo
         if a.getOrPanic(index) != b.getOrPanic(index) {
             return false
         }
-        set index = index + 1
+        set index += 1
     }
     return true
 }

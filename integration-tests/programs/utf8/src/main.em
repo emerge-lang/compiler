@@ -10,7 +10,7 @@ fn toS8(borrow unsigned: read Array<U8>) -> own Array<S8> {
     var i: UWord = 0
     while i < unsigned.size {
         set signed[i] = unsigned[i].toS8Lossy()
-        set i = i + 1
+        set i += 1
     }
     return signed
 }
@@ -20,7 +20,7 @@ fn check(stdout: mut PrintStream, description: String, borrow data: read Array<U
         str = String.fromUtf8(toS8(data))
         var codepoints: String = ""
         foreach codepoint in str {
-            set codepoints = codepoints + " " + codepoint.toString()
+            set codepoints += " " + codepoint.toString()
         }
         stdout.println(description + ": valid," + codepoints)
         if String.fromCodepoints(str) != str {

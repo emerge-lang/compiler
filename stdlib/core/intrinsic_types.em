@@ -97,7 +97,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export fn pow(self, power: UWord) -> S8 {
         var result = 1 as S8
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -190,7 +190,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     export fn pow(self, power: UWord) -> U8 {
         var result = 1 as U8
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -269,7 +269,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export fn pow(self, power: UWord) -> S16 {
         var result = 1 as S16
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -363,7 +363,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     export fn pow(self, power: UWord) -> U16 {
         var result = 1 as U16
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -444,7 +444,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     export fn pow(self, power: UWord) -> S32 {
         var result = 1 as S32
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -540,7 +540,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     export fn pow(self, power: UWord) -> U32 {
         var result = 1 as U32
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -626,7 +626,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
     export fn pow(self, power: UWord) -> S64 {
         var result = 1 as S64
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -730,7 +730,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     export fn pow(self, power: UWord) -> U64 {
         var result = 1 as U64
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -792,16 +792,16 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
         var remainingNumber = self.copy()
         baseU64 = base.toU64()
         while remainingNumber != 0 {
-            set insertionIndex = insertionIndex - 1
+            set insertionIndex -= 1
             digitAsNumber = remainingNumber.rem(baseU64)
             digitCodepoint = DIGIT_CODEPOINTS_FOR_TO_STRING[digitAsNumber.asUWord()]
             set buf[insertionIndex] = digitCodepoint
 
-            set remainingNumber = remainingNumber / baseU64
+            set remainingNumber /= baseU64
         }
 
         if addMinusSign {
-            set insertionIndex = insertionIndex - 1
+            set insertionIndex -= 1
             set buf[insertionIndex] = MINUS_SIGN_CODEPOINT
         }
 
@@ -859,7 +859,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export fn pow(self, power: UWord) -> SWord {
         var result = 1 as SWord
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -943,7 +943,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     export fn pow(self, power: UWord) -> UWord {
         var result = 1 as UWord
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -1157,11 +1157,11 @@ private fn parseDigitsU64(borrow string: String, base: UWord, skipSign: Bool, ma
         if value > limitBeforeShift {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value * baseU64
+        set value *= baseU64
         if digitValue > maxValue - value {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value + digitValue
+        set value += digitValue
     }
 
     return value
@@ -1190,11 +1190,11 @@ private fn parseDigitsU32(borrow string: String, base: UWord, skipSign: Bool, ma
         if value > limitBeforeShift {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value * baseU32
+        set value *= baseU32
         if digitValue > maxValue - value {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value + digitValue
+        set value += digitValue
     }
 
     return value

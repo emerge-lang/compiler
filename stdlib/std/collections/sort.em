@@ -19,8 +19,8 @@ export fn sortWith<T>(capture self: mut Array<T>, borrow comparator: read Compar
             tmp = self[j]
             set self[j] = self[j - 1]
             set self[j - 1] = tmp
-            set j = j - 1
+            set j -= 1
         }
-        set i = i + 1
+        set i += 1
     }
 }

@@ -49,7 +49,7 @@ export class S8Range : Interval<S8> & Iterable<S8> & SizedRange<S8> & Bidirectio
             return
         }
 
-        set self._start = self._start + 1
+        set self._start += 1
     }
 
     export override fn popBack(self: mut _) {
@@ -64,7 +64,7 @@ export class S8Range : Interval<S8> & Iterable<S8> & SizedRange<S8> & Bidirectio
             return
         }
 
-        set self._endInclusive = self._endInclusive - 1
+        set self._endInclusive -= 1
     }
 
     export override fn getAtIndex(self, index: UWord) -> S8 {

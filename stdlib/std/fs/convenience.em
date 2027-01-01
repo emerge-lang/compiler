@@ -55,7 +55,7 @@ private fn writeAtomicallyIn(borrow directory: mut Directory, name: PathComponen
     var tempName = temporaryNameFor(name, attempt)
     var writer = createOrNull(directory, tempName)
     while isNull(writer) {
-        set attempt = attempt + 1
+        set attempt += 1
         set tempName = temporaryNameFor(name, attempt)
         set writer = createOrNull(directory, tempName)
     }

@@ -76,7 +76,7 @@ fn main(world: mut World) {
         entry = snapshot.front
         if entry.key.equals(snapshotName) {
             set snapshotValue = entry.value.toString()
-            set snapshotMatches = snapshotMatches + 1
+            set snapshotMatches += 1
         }
         if entry.key.equals(otherName) {
             set snapshotSeesC = entry.value.toString() == "from C again"

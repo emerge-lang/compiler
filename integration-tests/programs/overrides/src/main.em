@@ -73,7 +73,7 @@ fn main(world: mut World) {
     while i < 100 {
         s = duplicate(Polygon(i))
         r = firstOf(UpTo(i + 1))
-        set i = i + 1
+        set i += 1
     }
     stdout.println("done")
 }

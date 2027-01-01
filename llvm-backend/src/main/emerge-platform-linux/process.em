@@ -79,7 +79,7 @@ export fn snapshotEnvironment(borrow environment: read ProcessEnvironment) -> ow
                 }
             }
         }
-        set index = index + 1
+        set index += 1
     }
     return entries.copyToArrayOfConst()
 }

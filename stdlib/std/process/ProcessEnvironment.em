@@ -53,7 +53,7 @@ private class ProcessEnvironmentRange : SizedRange<read MapEntry<OsString, OsStr
 
     export override fn popFront(self: mut _) {
         if self.nextIndex < self.entries.size {
-            set self.nextIndex = self.nextIndex + 2
+            set self.nextIndex += 2
         }
     }
 }

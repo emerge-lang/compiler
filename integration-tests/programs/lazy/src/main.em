@@ -80,7 +80,7 @@ fn main(world: mut World) {
         y = l.value
         z = Lazy(Constant::<S32>(i))
         w = z.value
-        set i = i + 1
+        set i += 1
     }
 
     h: const Holder = Holder(Lazy(Greeting("holder")))

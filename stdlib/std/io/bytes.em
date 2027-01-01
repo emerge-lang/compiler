@@ -53,7 +53,7 @@ export fn readBytes(self: mut ByteSource) -> own Array<S8> {
         if nRead == 0 {
             break
         }
-        set length = length + nRead
+        set length += nRead
     }
 
     result: own _ = Array.new::<S8>(length, 0 as S8)

@@ -18,8 +18,8 @@ fn sumS32(borrow arr: read Array<S32>) -> S32 {
     var sum: S32 = 0
     var i: UWord = 0
     while i < arr.size {
-        set sum = sum + arr[i]
-        set i = i + 1
+        set sum += arr[i]
+        set i += 1
     }
     return sum
 }
@@ -29,8 +29,8 @@ fn countOutAny(borrow arr: read Array<out Any>) -> UWord {
     var i: UWord = 0
     while i < arr.size {
         x = arr[i]
-        set n = n + 1
-        set i = i + 1
+        set n += 1
+        set i += 1
     }
     return n
 }
@@ -72,7 +72,7 @@ fn main(world: mut World) {
 
     var total: S32 = 0
     foreach x in ints {
-        set total = total + x
+        set total += x
     }
     stdout.println(total.toString())
 

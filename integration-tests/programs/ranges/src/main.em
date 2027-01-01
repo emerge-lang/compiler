@@ -593,7 +593,7 @@ fn testUWord(stdout: mut PrintStream) {
 fn count(r: read Iterable<out Any>) -> UWord {
     var n: UWord = 0
     foreach _ in r {
-        set n = n + 1
+        set n += 1
     }
     return n
 }

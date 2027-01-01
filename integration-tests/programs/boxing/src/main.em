@@ -256,7 +256,7 @@ private fn collections() {
     assert(list.removeAtIndex(0) == 0)
     var sum: S32 = 0
     foreach i in list {
-        set sum = sum + i
+        set sum += i
     }
     assert(sum == 1322)
     loops()
@@ -276,7 +276,7 @@ private fn loops() {
         if copy.n == 10 {
             break
         }
-        set sum = sum + copy.n
+        set sum += copy.n
     }
     assert(sum == 42)
     assert(findIn(list, 5).n == 5)
@@ -324,7 +324,7 @@ interface Sink<T> {
 class Sum : Sink<S32> {
     var sum: S32 = 0
     override fn put(self: mut _, x: S32) {
-        set self.sum = self.sum + x
+        set self.sum += x
     }
 }
 fn putTwice<T>(borrow sink: mut Sink<T>, capture x: T) {

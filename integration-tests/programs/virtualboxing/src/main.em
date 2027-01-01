@@ -48,7 +48,7 @@ interface Sink<T> {
 class S32Sum : Sink<S32> {
     var sum: S32 = 0
     override fn put(self: mut _, v: S32) {
-        set self.sum = self.sum + v
+        set self.sum += v
     }
 }
 
@@ -88,7 +88,7 @@ fn main(world: mut World) {
     while i < 100 {
         x = makeGeneric(S32Maker())
         y = makeGeneric(ArrayMaker())
-        set i = i + 1
+        set i += 1
     }
 
     sum: mut S32Sum = S32Sum()

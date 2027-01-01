@@ -48,7 +48,7 @@ fn collectStackTrace(nFramesToSkip: U32, includeRuntimeFrames: Bool) -> const It
         if nSkipped >= nFramesToSkip {
             stackList.append(StackTraceElement(ip, procName))
         } else {
-            set nSkipped = nSkipped + 1
+            set nSkipped += 1
         }
     } while (unwindCursorTryStepUp(cursorBuffer.addressOfFirst()))
 
@@ -213,7 +213,7 @@ private fn unwindCursorGetProcedureName(cursorPtr: COpaquePointer) -> const Stri
 
     var actualNameLength = 0 as UWord
     while nameBuf[actualNameLength] != 0 and actualNameLength < nameBuf.size {
-        set actualNameLength = actualNameLength + 1
+        set actualNameLength += 1
     }
 
     trimmedName: own _ = Array.new::<S8>(actualNameLength, 0 as S8)
@@ -252,7 +252,7 @@ private fn writeProcedureName(borrow collector: mut StackTraceCollector, cursorP
         var actualNameLength = 0 as UWord
         while collector.procedureNameBuffer[actualNameLength] != 0 and actualNameLength < collector.procedureNameBuffer.size {
             // TODO: use safe/modular math to enable nothrow
-            set actualNameLength = actualNameLength + 1
+            set actualNameLength += 1
         }
         #[Suppress(SideEffectInCondition)]
         if collector.demangler.demangle(collector.procedureNameBuffer, actualNameLength) {

@@ -21,9 +21,9 @@ fn countNulls(borrow arr: read Array<out Any?>) -> UWord {
     var i: UWord = 0
     while i < arr.size {
         if isNull(arr[i]) {
-            set n = n + 1
+            set n += 1
         }
-        set i = i + 1
+        set i += 1
     }
     return n
 }
