@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonMappingException
 import com.fasterxml.jackson.databind.KeyDeserializer
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.deser.std.StringDeserializer
+import com.fasterxml.jackson.databind.exc.InvalidNullException
 import com.fasterxml.jackson.databind.exc.MismatchedInputException
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException
 import com.fasterxml.jackson.databind.module.SimpleModule
@@ -151,6 +152,10 @@ class ConfigParseException(
             is MissingKotlinParameterException -> {
                 pathRef = localCause.path.dropLast(1)
                 message = "Missing property ${localCause.path.last().fieldName}"
+            }
+            is InvalidNullException if localCause.targetType == ProjectConfig.Executable::class.java -> {
+                pathRef = localCause.path
+                message = "Missing property module"
             }
             is UnrecognizedPropertyException -> {
                 pathRef = localCause.path
