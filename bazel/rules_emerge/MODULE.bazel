@@ -1,19 +1,19 @@
 module(
     name = "rules_emerge",
-    version = "0.10.0",
+    version = "0.11.0",
 )
 
 # these four lines are syntactically sensitive: the .github/workflows/release.yaml workflows will update these four
 # variables with the correct reference to the release artifacts on all new releases, one pair per windows host
 # architecture. Until the first release that builds a windows aarch64 archive, the aarch64 URL points at an asset
 # that doesn't exist yet; a 404 is a clearer failure than silently handing out the x86_64 toolchain
-_WINDOWS_X86_64_DOWNLOAD_URL = "https://github.com/emerge-lang/compiler/releases/download/v0.10.0/emerge-toolchain-windows-x86_64-0.10.0.zip"
+_WINDOWS_X86_64_DOWNLOAD_URL = "https://github.com/emerge-lang/compiler/releases/download/v0.11.0/emerge-toolchain-windows-x86_64-0.11.0.zip"
 
-_WINDOWS_X86_64_SHA256 = "C4A088CB69BF7D151C1E923B0A4833E6B8D7352523A4E6A1D75E3E906939A870"
+_WINDOWS_X86_64_SHA256 = "B5099E66F0FF53DA7C66D01AC8D48EAD67AB3649DABD31D15BFE2BBA717A3C49"
 
-_WINDOWS_AARCH64_DOWNLOAD_URL = "https://github.com/emerge-lang/compiler/releases/download/v0.10.0/emerge-toolchain-windows-aarch64-0.10.0.zip"
+_WINDOWS_AARCH64_DOWNLOAD_URL = "https://github.com/emerge-lang/compiler/releases/download/v0.11.0/emerge-toolchain-windows-aarch64-0.11.0.zip"
 
-_WINDOWS_AARCH64_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+_WINDOWS_AARCH64_SHA256 = "8DFA1570D5D649C1A667FD3E5D54A3AA757112C63A50169959C8E997247445A1"
 
 bazel_dep(name = "platforms", version = "0.0.10")
 bazel_dep(name = "bazel_skylib", version = "1.7.1")
