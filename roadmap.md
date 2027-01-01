@@ -3,13 +3,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 0. findings from alpha testing, to be implemented
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
-2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
-    the emerge programs in `integration-tests/programs`, runs them and compares their output; CI does that with the
-    toolchain from the linux tarball. Still open:
-    * many more programs. The unit tests in the frontend test the negative cases; these should test the positive
-      ones. E.g. that 2+3=5, refcounting, control flow + exceptions, ...
-3. run all integration tests in valgrind. The programs with a `valgrind.txt` do, and have no known leaks. Missing are the ones
-   that end with an uncaught `Error`: what is alive then is never released
 4. Autocopy / pass-by-value: passing a borrowed `UWord` into a capture slot isn't possible. A `.copy()` call is trivial
    to resolve this; the compiler should automate this:
    1. define a general `Copy` trait/interface

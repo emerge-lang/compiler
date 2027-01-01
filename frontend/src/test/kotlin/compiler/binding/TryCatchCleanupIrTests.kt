@@ -41,6 +41,7 @@ class TryCatchCleanupIrTests : FreeSpec({
         }
         fn mayThrow() {}
         fn pick() -> mut Throwable = Oops()
+        fn opaque<T>(v: T) -> T = v
 
         fn viaCall(a: Thing) {
             try {
@@ -53,6 +54,15 @@ class TryCatchCleanupIrTests : FreeSpec({
                 b = Thing()
                 s = x as String
             } catch e {}
+        }
+        fn viaCastOfOwnedResult(a: Thing, x: Any) {
+            try {
+                b = Thing()
+                s = opaque::<Any>(x) as String
+            } catch e {}
+        }
+        fn viaCastOfOwnedResultWithoutTry(x: Any) {
+            s = opaque::<Any>(x) as String
         }
         fn viaThrowOfError(a: Thing) {
             try {
@@ -102,12 +112,14 @@ class TryCatchCleanupIrTests : FreeSpec({
         }
     """.trimIndent()).moduleBackendIrAssumingNoErrors()
 
+    fun body(functionName: String): IrCodeChunk = module.packages.single().functions
+        .single { it.canonicalName.simpleName == functionName }
+        .overloads.single()
+        .body!!
+
     fun exitsOf(functionName: String): List<ExceptionalExit> {
-        val fn = module.packages.single().functions
-            .single { it.canonicalName.simpleName == functionName }
-            .overloads.single()
         val exits = ArrayList<ExceptionalExit>()
-        collectExceptionalExits(fn.body!!, HashSet(), tryDepth = 0, exits)
+        collectExceptionalExits(body(functionName), HashSet(), tryDepth = 0, exits)
         return exits
     }
 
@@ -140,6 +152,23 @@ class TryCatchCleanupIrTests : FreeSpec({
         // calls in the try block can, with whatever they throw that is no Error
         for (functionName in listOf("viaCast", "viaThrowOfError")) {
             exitsOf(functionName).filter { !it.leavesFunction && it.viaThrowStatement }.shouldBeEmpty()
+        }
+    }
+
+    for (functionName in listOf("viaCastOfOwnedResult", "viaCastOfOwnedResultWithoutTry")) {
+        "$functionName: a failing cast releases the owned value used to build the error" {
+            val droppedValues = collectIr(body(functionName)).filterIsInstance<IrDropStrongReferenceStatement>().map { drop ->
+                var value = drop.reference.declaration.value
+                while (value is IrImplicitEvaluationExpression) {
+                    value = value.implicitValue.declaration.value
+                }
+                when (value) {
+                    is IrVariableAccessExpression -> value.variable.name
+                    is IrInvocationExpression -> value.function.canonicalName.simpleName + "()"
+                    else -> value::class.simpleName.orEmpty()
+                }
+            }
+            droppedValues shouldContain "opaque()"
         }
     }
 
