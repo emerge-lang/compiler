@@ -9,8 +9,11 @@ import io.github.tmarsteel.emerge.common.EmergeConstants
  */
 class IllegalMainSignatureDiagnostic(
     span: Span,
-    problem: String = "takes no parameter, or the root token as its only one: " +
-        "fn main(world: mut ${EmergeConstants.PlatformModule.WORLD_TYPE_NAME})",
+    problem: String = "has unsupported parameters. It can declare the root token and " +
+        "`const Array<${EmergeConstants.CoreModule.OS_STRING_TYPE_NAME.simpleName}>` as arguments, " +
+        "each at most once and in any order; for example: " +
+        "fn main(world: mut ${EmergeConstants.PlatformModule.WORLD_TYPE_NAME}, " +
+        "args: const Array<${EmergeConstants.CoreModule.OS_STRING_TYPE_NAME.simpleName}>)",
 ) : Diagnostic(
     Severity.ERROR,
     "The main function $problem",

@@ -68,4 +68,19 @@ export fn main(world: mut World) {
     stdout.println("(5 as S8).toF64().asF32().asS64() = " + (5 as S8).toF64().asF32().asS64().toString())
     stdout.println("(5 as S8).toF64().toF32Lossy().asS64() = " + (5 as S8).toF64().toF32Lossy().asS64().toString())
     stdout.println("(-5 as S8).toF32().asS64() = " + (-5 as S8).toF32().asS64().toString())
+
+    // formatting integers in bases from 2 through 16
+    stdout.println("(-127 as S8).toString(16) = " + (-127 as S8).toString(16))
+    stdout.println("(255 as U8).toString(16) = " + (255 as U8).toString(16))
+    stdout.println("S16.min().toString(16) = " + S16.min().toString(16))
+    stdout.println("U16.max().toString(16) = " + U16.max().toString(16))
+    stdout.println("S32.min().toString(16) = " + S32.min().toString(16))
+    stdout.println("(127 as U32).toString(8) = " + (127 as U32).toString(8))
+    stdout.println("(127 as U32).toString(3) = " + (127 as U32).toString(3))
+    stdout.println("S64.min().toString(2) = " + S64.min().toString(2))
+    stdout.println("U64.max().toString(2) = " + U64.max().toString(2))
+    stdout.println("(-127 as SWord).toString(8) = " + (-127 as SWord).toString(8))
+    stdout.println("(255 as UWord).toString(16) = " + (255 as UWord).toString(16))
+    stdout.println("(0 as U64).toString(2) = " + (0 as U64).toString(2))
+    stdout.println("(42 as S32).toString(10) = " + (42 as S32).toString(10))
 }

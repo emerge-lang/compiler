@@ -3,8 +3,8 @@ package io.github.tmarsteel.emerge.backend.llvm.intrinsics
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 
 /**
- * The names of functions through which the separately compiled parts of a program are connected. All of them take no
- * parameters and return void.
+ * The names of functions through which the separately compiled parts of a program are connected. They return void;
+ * the main functions carry the C `argc` and `argv`, and module initializers take no parameters.
  */
 internal object RuntimeSymbols {
     /**

@@ -41,3 +41,5 @@ true
 false
 true
 false
+0
+6

@@ -66,13 +66,13 @@ fn main(world: mut World) {
     var n = 0
     while n < 5 {
         stdout.println(describe(pick(n)))
-        set n = n + 1
+        set n += 1
     }
 
     set n = 0
     while n < 5 {
         stdout.println(describeParenthesized(pick(n)))
-        set n = n + 1
+        set n += 1
     }
 
     set n = 0
@@ -83,7 +83,7 @@ fn main(world: mut World) {
             is Circle -> "circle"
             is Label -> "label " + m.text
         })
-        set n = n + 1
+        set n += 1
     }
 
     // runtime checks against union types

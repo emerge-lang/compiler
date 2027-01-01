@@ -389,6 +389,11 @@ internal sealed interface Autoboxer {
     ) : Autoboxer {
         override val omitConstructorAndDestructor = false
 
+        override fun getReferenceSiteType(context: EmergeLlvmContext, referenceSiteType: IrType, forceBoxed: Boolean): LlvmType {
+            // A null C pointer is a null LLVM pointer, not a null reference to a boxed pointer object.
+            return if (forceBoxed) pointerTo(getBoxedType(context)) else unboxedType
+        }
+
         override fun getBoxedType(context: EmergeLlvmContext): EmergeClassType {
             return boxedTypeGetter(context)
         }
@@ -461,9 +466,22 @@ internal sealed interface Autoboxer {
         override fun box(llvmValue: LlvmValue<*>): LlvmValue<*> {
             with(builder) {
                 check(llvmValue.type == unboxedType)
+                @Suppress("UNCHECKED_CAST")
+                val pointer = llvmValue as LlvmValue<LlvmPointerType<*>>
                 val boxedType = getBoxedType(context)
-                val box = call(boxedType.constructor, listOf(llvmValue))
-                return box
+                val boxed = PhiBucket(pointerTo(boxedType))
+                conditionalBranch(
+                    condition = isNull(pointer),
+                    ifTrue = {
+                        boxed.setBranchResult(context.nullValue(boxed.type))
+                        concludeBranch()
+                    },
+                    ifFalse = {
+                        boxed.setBranchResult(call(boxedType.constructor, listOf(pointer)))
+                        concludeBranch()
+                    },
+                )
+                return boxed.buildPhi()
             }
         }
 

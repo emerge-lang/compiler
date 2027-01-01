@@ -18,7 +18,7 @@ fn printBoundedT<T : Printable>(stdout: mut PrintStream, borrow arr: read Array<
         x = arr[i]
         x.printTo(stdout)
         stdout.put(" ")
-        set i = i + 1
+        set i += 1
     }
     stdout.println("")
 }
@@ -29,7 +29,7 @@ fn printOutPrintable(stdout: mut PrintStream, borrow arr: read Array<out Printab
         x = arr[i]
         x.printTo(stdout)
         stdout.put(" ")
-        set i = i + 1
+        set i += 1
     }
     stdout.println("")
 }
@@ -40,7 +40,7 @@ fn printOutNullablePrintable(stdout: mut PrintStream, borrow arr: read Array<out
         x = arr[i]
         x!!.printTo(stdout)
         stdout.put(" ")
-        set i = i + 1
+        set i += 1
     }
     stdout.println("")
 }
@@ -51,7 +51,7 @@ fn printOutNullableNamed(stdout: mut PrintStream, borrow arr: read Array<out Nam
         x = arr[i]
         x!!.printTo(stdout)
         stdout.put(" ")
-        set i = i + 1
+        set i += 1
     }
     stdout.println("")
 }
@@ -61,8 +61,8 @@ fn sumOutNullableS32(borrow arr: read Array<out S32?>) -> S32 {
     var i: UWord = 0
     while i < arr.size {
         x: S32? = arr[i]
-        set sum = sum + x!!
-        set i = i + 1
+        set sum += x!!
+        set i += 1
     }
     return sum
 }
@@ -71,8 +71,8 @@ fn sumOutS32(borrow arr: read Array<out S32>) -> S32 {
     var sum: S32 = 0
     var i: UWord = 0
     while i < arr.size {
-        set sum = sum + arr[i]
-        set i = i + 1
+        set sum += arr[i]
+        set i += 1
     }
     return sum
 }
@@ -82,8 +82,8 @@ fn sumBoundedNullable<T : S32?>(borrow arr: read Array<T>) -> S32 {
     var i: UWord = 0
     while i < arr.size {
         x: S32? = arr[i]
-        set sum = sum + x!!
-        set i = i + 1
+        set sum += x!!
+        set i += 1
     }
     return sum
 }
@@ -96,7 +96,7 @@ fn printNestedIterables(stdout: mut PrintStream, borrow arr: read Array<out Iter
             stdout.put(" ")
         }
         stdout.put("| ")
-        set i = i + 1
+        set i += 1
     }
     stdout.println("")
 }
@@ -115,8 +115,8 @@ fn sumBoundedAsS32<T : Printable>(borrow arr: read Array<T>) -> S32 {
     var i: UWord = 0
     while i < arr.size {
         x = arr[i]
-        set sum = sum + (x as S32)
-        set i = i + 1
+        set sum += (x as S32)
+        set i += 1
     }
     return sum
 }
@@ -126,8 +126,8 @@ fn sumOutPrintableAsS32(borrow arr: read Array<out Printable>) -> S32 {
     var i: UWord = 0
     while i < arr.size {
         x = arr[i]
-        set sum = sum + (x as S32)
-        set i = i + 1
+        set sum += (x as S32)
+        set i += 1
     }
     return sum
 }
@@ -137,8 +137,8 @@ fn sumOutNullablePrintableAsS32(borrow arr: read Array<out Printable?>) -> S32 {
     var i: UWord = 0
     while i < arr.size {
         x = arr[i]
-        set sum = sum + (x!! as S32)
-        set i = i + 1
+        set sum += (x!! as S32)
+        set i += 1
     }
     return sum
 }

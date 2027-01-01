@@ -55,9 +55,9 @@ class ByAge : Comparator<Person> {
 fn intsToString(arr: read Array<S32>) -> String {
     var output = "["
     foreach x in arr {
-        set output = output + x.toString() + " "
+        set output += x.toString() + " "
     }
-    set output = output + "]"
+    set output += "]"
     return output
 }
 
@@ -79,9 +79,9 @@ fn main(world: mut World) {
     unsigned.sort()
     var uoutput = "["
     foreach u in unsigned {
-        set uoutput = uoutput + u.toString() + " "
+        set uoutput += u.toString() + " "
     }
-    set uoutput = uoutput + "]"
+    set uoutput += "]"
     stdout.println(uoutput)
 
     // already sorted, reverse sorted, empty and single-element arrays
@@ -106,7 +106,7 @@ fn main(world: mut World) {
     employees.sort()
     var eoutput = ""
     foreach e in employees {
-        set eoutput = eoutput + e.name + ":" + e.age.toString() + " "
+        set eoutput += e.name + ":" + e.age.toString() + " "
     }
     stdout.println(eoutput)
 
@@ -115,7 +115,7 @@ fn main(world: mut World) {
     persons.sortWith(ByNameLength())
     var poutput = ""
     foreach p in persons {
-        set poutput = poutput + p.name + " "
+        set poutput += p.name + " "
     }
     stdout.println(poutput)
 
@@ -124,7 +124,7 @@ fn main(world: mut World) {
     stab.sortWith(ByAge())
     var soutput = ""
     foreach p in stab {
-        set soutput = soutput + p.name + " "
+        set soutput += p.name + " "
     }
     stdout.println(soutput)
 
@@ -133,7 +133,7 @@ fn main(world: mut World) {
     ages.sortWith(NaturalOrder::<Employee>())
     var aoutput = ""
     foreach e in ages {
-        set aoutput = aoutput + e.name + ":" + e.age.toString() + " "
+        set aoutput += e.name + ":" + e.age.toString() + " "
     }
     stdout.println(aoutput)
 }

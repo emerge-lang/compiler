@@ -13,7 +13,7 @@ class PiecewiseSource : ByteSource {
     override fn readInto(self: mut _, borrow target: mut Array<S8>) -> UWord {
         nBytes = (self.data.size - self.position).coerceAtMost(self.pieceSize).coerceAtMost(target.size)
         Array.copy(self.data, self.position, target, 0, nBytes)
-        set self.position = self.position + nBytes
+        set self.position += nBytes
         return nBytes
     }
 }

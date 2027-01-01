@@ -74,7 +74,7 @@ fn main(world: mut World) {
 fn describe(s: String) -> String {
     var actualSize: UWord = 0
     foreach _ in s {
-        set actualSize = actualSize + 1
+        set actualSize += 1
     }
     return "[" + s + "]" + (if (s.size == actualSize) "" else " BUG: wrong size " + s.size.toString())
 }
@@ -127,7 +127,7 @@ fn trimming(borrow stdout: mut PrintStream) {
     var nWhitespace = 0
     foreach codepoint in (0 as U32)..=0xFFFF {
         if isWhitespace(codepoint) {
-            set nWhitespace = nWhitespace + 1
+            set nWhitespace += 1
         }
     }
     stdout.println("whitespace codepoints: " + nWhitespace.toString())

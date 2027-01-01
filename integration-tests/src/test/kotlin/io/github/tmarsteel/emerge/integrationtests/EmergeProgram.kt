@@ -24,6 +24,28 @@ class EmergeProgram(val directory: Path) {
     /** whether to run the program in valgrind, too */
     val isCheckedWithValgrind: Boolean get() = directory.resolve(VALGRIND_FILE).exists()
 
+    /** process arguments after argv[0], one per line */
+    val arguments: List<String> by lazy { readOptionalLines(ARGUMENTS_FILE) }
+
+    /** additional environment variables for the process, one NAME=VALUE per line */
+    val environmentVariables: Map<String, String> by lazy {
+        readOptionalLines(ENVIRONMENT_FILE).associate { entry ->
+            val separator = entry.indexOf('=')
+            require(separator > 0) { "Invalid environment entry in ${directory.resolve(ENVIRONMENT_FILE)}: '$entry'" }
+            entry.substring(0, separator) to entry.substring(separator + 1)
+        }
+    }
+
+    private fun readOptionalLines(fileName: String): List<String> {
+        val file = directory.resolve(fileName)
+        return if (file.exists()) Files.readAllLines(file) else emptyList()
+    }
+
+    private fun readUses(moduleDirectory: Path): List<String> {
+        val usesFile = moduleDirectory.resolve(USES_FILE)
+        return if (usesFile.exists()) usesFile.readText().lines().map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
+    }
+
     class ProcessResult(val exitCode: Int, val stdout: String, val stderr: String)
 
     /** the module that is named like the program, and the ones in [MODULES_DIRECTORY] */
@@ -34,14 +56,12 @@ class EmergeProgram(val directory: Path) {
                 Files.list(modulesDirectory).use { entries -> entries.toList() }
                     .sortedBy { it.name }
                     .map { moduleDirectory ->
-                        val usesFile = moduleDirectory.resolve(USES_FILE)
-                        val uses = if (usesFile.exists()) usesFile.readText().lines().map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
-                        Module(moduleDirectory.name, moduleDirectory.resolve("src"), uses)
+                        Module(moduleDirectory.name, moduleDirectory.resolve("src"), readUses(moduleDirectory))
                     }
             }
             ?: emptyList()
 
-        listOf(Module(name, sourceDirectory, furtherModules.map { it.name })) + furtherModules
+        listOf(Module(name, sourceDirectory, furtherModules.map { it.name } + readUses(directory))) + furtherModules
     }
 
     class Module(
@@ -183,7 +203,12 @@ class EmergeProgram(val directory: Path) {
             }
         }
 
-        return run(environment.executor.commandFor(binary), binary.parent, RUN_TIMEOUT_SECONDS)
+        return run(
+            environment.executor.commandFor(binary, arguments, environmentVariables),
+            binary.parent,
+            RUN_TIMEOUT_SECONDS,
+            environmentVariables,
+        )
     }
 
     /** the exit code of the result is [VALGRIND_ERROR_EXIT_CODE] if valgrind found something, and the report is in stderr */
@@ -192,8 +217,10 @@ class EmergeProgram(val directory: Path) {
             binary,
             environment.programsDirectory.resolve(VALGRIND_SUPPRESSIONS_FILE),
             VALGRIND_ERROR_EXIT_CODE,
+            arguments,
+            environmentVariables,
         )
-        return run(command, binary.parent, VALGRIND_TIMEOUT_SECONDS)
+        return run(command, binary.parent, VALGRIND_TIMEOUT_SECONDS, environmentVariables)
     }
 
     override fun toString() = name
@@ -201,8 +228,10 @@ class EmergeProgram(val directory: Path) {
     companion object {
         const val EXPECTED_STDOUT_FILE = "expected-stdout.txt"
         const val EXPECTED_EXIT_CODE_FILE = "expected-exit-code.txt"
+        private const val ARGUMENTS_FILE = "arguments.txt"
+        private const val ENVIRONMENT_FILE = "environment.txt"
         private const val MODULES_DIRECTORY = "modules"
-        /** names the modules that a module in [MODULES_DIRECTORY] uses, one per line */
+        /** module names in the root or a nested module's uses.txt, one per line */
         private const val USES_FILE = "uses.txt"
         const val EXECUTABLE_NAME = "runnable"
         /** its content is not relevant */
@@ -214,16 +243,22 @@ class EmergeProgram(val directory: Path) {
         private const val VALGRIND_TIMEOUT_SECONDS = 300L
         private val NULL_DEVICE = java.io.File(if ("windows" in System.getProperty("os.name").lowercase()) "NUL" else "/dev/null")
 
-        private fun run(command: List<String>, workingDirectory: Path, timeoutSeconds: Long): ProcessResult {
+        private fun run(
+            command: List<String>,
+            workingDirectory: Path,
+            timeoutSeconds: Long,
+            additionalEnvironment: Map<String, String> = emptyMap(),
+        ): ProcessResult {
             val stdoutFile = Files.createTempFile("emerge-integration-test", ".stdout")
             val stderrFile = Files.createTempFile("emerge-integration-test", ".stderr")
             try {
-                val process = ProcessBuilder(command)
+                val processBuilder = ProcessBuilder(command)
                     .directory(workingDirectory.toFile())
                     .redirectInput(ProcessBuilder.Redirect.from(NULL_DEVICE))
                     .redirectOutput(stdoutFile.toFile())
                     .redirectError(stderrFile.toFile())
-                    .start()
+                processBuilder.environment().putAll(additionalEnvironment)
+                val process = processBuilder.start()
                 if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                     process.destroyForcibly()
                     throw AssertionError("`${command.joinToString(" ")}` did not finish within $timeoutSeconds seconds")

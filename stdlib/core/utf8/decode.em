@@ -43,7 +43,7 @@ export fn getNextCodepointAt(borrow data: Array<S8>, index: UWord) -> Pair<out U
     var offset: UWord = 1
     while offset < nBytesInCodepoint {
         set codepoint = codepoint.bitShiftLeft(6) | getContinuationBits(data, index, offset)
-        set offset = offset + 1
+        set offset += 1
     }
 
     // UTF-8 must encode each codepoint in the shortest possible form, so that the encoding is unambiguous
@@ -80,7 +80,7 @@ export fn countCodepoints(borrow bytes: Array<S8>) -> UWord {
     var index = 0 as UWord
     while index < bytes.size {
         codepointAndNextIndex = getNextCodepointAt(bytes, index)
-        set nCodepoints = nCodepoints + 1
+        set nCodepoints += 1
         set index = codepointAndNextIndex.second ?: break
     }
     return nCodepoints

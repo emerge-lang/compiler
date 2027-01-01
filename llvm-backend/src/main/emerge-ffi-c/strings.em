@@ -19,7 +19,7 @@ export class CString : const NonToken {
                 throw EmbeddedNullByteException(index)
             }
             set withNul[index] = byte
-            set index = index + 1
+            set index += 1
         }
         return CString(withNul)
     }

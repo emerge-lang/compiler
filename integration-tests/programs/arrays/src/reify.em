@@ -45,7 +45,7 @@ fn viaMaker(borrow maker: read Maker<S32>) -> S32 {
 fn sumOfRange(capture arr: read Array<S32>) -> S32 {
     var sum: S32 = 0
     foreach x in arr {
-        set sum = sum + x
+        set sum += x
     }
     return sum
 }
@@ -122,7 +122,7 @@ fn reifyTests(stdout: mut PrintStream) {
     list.append(2)
     var listSum: S32 = 0
     foreach x in list {
-        set listSum = listSum + x
+        set listSum += x
     }
     stdout.println(listSum.toString())
 

@@ -17,6 +17,8 @@ import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmContext
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunction
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmFunctionType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmPointerType.Companion.pointerTo
+import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmS32Type
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmTarget
 import io.github.tmarsteel.emerge.backend.llvm.dsl.LlvmVoidType
 import io.github.tmarsteel.emerge.backend.llvm.dsl.PassBuilderOptions
@@ -132,7 +134,8 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
         val moduleInitializers = modulesInInitializationOrder.map {
             llvmContext.declareFunction(RuntimeSymbols.moduleInitializer(it), LlvmFunctionType(LlvmVoidType, emptyList()))
         }
-        val mainWrapper = llvmContext.declareFunction(RuntimeSymbols.mainWrapper(entrypointModule), LlvmFunctionType(LlvmVoidType, emptyList()))
+        val mainType = LlvmFunctionType(LlvmVoidType, listOf(LlvmS32Type, pointerTo(LlvmVoidType)))
+        val mainWrapper = llvmContext.declareFunction(RuntimeSymbols.mainWrapper(entrypointModule), mainType)
 
         KotlinLlvmFunction
             .define<LlvmContext, _>(RuntimeSymbols.INITIALIZE_ALL_MODULES, LlvmVoidType, LlvmLinkage.EXTERNAL) {
@@ -145,8 +148,10 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
             .defineBody()
         KotlinLlvmFunction
             .define<LlvmContext, _>(RuntimeSymbols.MAIN, LlvmVoidType, LlvmLinkage.EXTERNAL) {
+                val argc by param(LlvmS32Type)
+                val argv by param(pointerTo(LlvmVoidType))
                 body {
-                    call(mainWrapper, emptyList())
+                    call(mainWrapper, listOf(argc, argv))
                     retVoid()
                 }
             }
@@ -322,6 +327,9 @@ abstract class LinuxBackend<TC : LinuxBackend.ToolchainConfig> : EmergeBackend<T
             COLLECT_STACK_TRACE_FUNCTION_NAME -> {
                 @Suppress("UNCHECKED_CAST")
                 context.collectStackTraceImpl = fn as LlvmFunction<EmergeFallibleCallResult<LlvmPointerType<out EmergeHeapAllocated>>>
+            }
+            EmergeConstants.PlatformModule.COPY_ARGV_FUNCTION_NAME -> {
+                context.copyArgvFunction = fn
             }
         }
     }

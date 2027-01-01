@@ -1,14 +1,19 @@
 package compiler.binding
 
 import compiler.ast.FunctionDeclaration
+import compiler.ast.type.SlotOwnership
+import compiler.ast.type.TypeMutability
+import compiler.ast.type.TypeVariance
 import compiler.binding.context.CTContext
 import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.type.BoundTypeParameter
+import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.RootResolvedTypeReference
 import compiler.diagnostic.Diagnosis
 import compiler.diagnostic.IllegalMainSignatureDiagnostic
 import compiler.diagnostic.illegalFunctionBody
 import compiler.diagnostic.missingFunctionBody
+import compiler.lexer.Span
 import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
 import io.github.tmarsteel.emerge.backend.api.ir.IrFunction
 import io.github.tmarsteel.emerge.common.CanonicalElementName
@@ -53,30 +58,81 @@ class BoundTopLevelFunction(
     }
 
     /**
-     * The entry point of a program takes no parameter, or the root token as its only one. The platform module has
-     * nothing else to pass. It returns nothing: there is nobody to receive a value once the program ends.
+     * The entry point can ask for the root token and the process arguments, each at most once and in any order.
+     * It is not generic, and returns nothing: there is nobody to receive a value once the program ends.
      */
     private fun validateMainSignature(diagnosis: Diagnosis) {
         if (name != MAIN_FUNCTION_NAME) {
             return
         }
 
-        val parameterTypes = parameters.parameters.map { it.typeAtDeclarationTime ?: return }
-        val isLegal = when (parameterTypes.size) {
-            0 -> true
-            1 -> (parameterTypes.single() as? RootResolvedTypeReference)
-                ?.takeUnless { it.isNullable }
-                ?.baseType?.canonicalName == EmergeConstants.PlatformModule.WORLD_TYPE_NAME
-            else -> false
-        }
-        if (!isLegal) {
-            diagnosis.add(IllegalMainSignatureDiagnostic(parameters.parameters.first().declaration.span))
+        if (declaredTypeParameters.isNotEmpty()) {
+            diagnosis.add(IllegalMainSignatureDiagnostic(declaredAt, "is not generic: the platform module cannot provide type arguments"))
+        } else {
+            var seenWorld = false
+            var seenArgv = false
+            var illegalParameterSpan: Span? = null
+            for (parameter in parameters.parameters) {
+                val type = parameter.typeAtDeclarationTime ?: return
+                when {
+                    isWorldParameter(type) -> {
+                        if (seenWorld) {
+                            illegalParameterSpan = parameter.declaration.span
+                            break
+                        }
+                        seenWorld = true
+                    }
+                    isArgvParameter(type) -> {
+                        if (seenArgv) {
+                            illegalParameterSpan = parameter.declaration.span
+                            break
+                        }
+                        seenArgv = true
+                    }
+                    else -> {
+                        illegalParameterSpan = parameter.declaration.span
+                        break
+                    }
+                }
+            }
+            if (illegalParameterSpan != null) {
+                diagnosis.add(IllegalMainSignatureDiagnostic(illegalParameterSpan))
+            }
         }
 
         val localReturnType = returnType
         if (localReturnType != null && !localReturnType.isErroneous && !(localReturnType is RootResolvedTypeReference && localReturnType.baseType == functionRootContext.swCtx.unit)) {
             diagnosis.add(IllegalMainSignatureDiagnostic(declaredAt, "returns nothing: `fn main() { ... }`, or a single expression that has no value"))
         }
+    }
+
+    private fun isWorldParameter(type: BoundTypeReference): Boolean {
+        val world = type as? RootResolvedTypeReference ?: return false
+        return !world.isNullable
+            && world.baseType.canonicalName == EmergeConstants.PlatformModule.WORLD_TYPE_NAME
+            && (world.mutability == TypeMutability.READONLY || world.mutability == TypeMutability.MUTABLE)
+            && world.arguments.isNullOrEmpty()
+    }
+
+    private fun isArgvParameter(type: BoundTypeReference): Boolean {
+        val array = type as? RootResolvedTypeReference ?: return false
+        if (array.isNullable
+            || array.baseType.canonicalName != EmergeConstants.CoreModule.ARRAY_TYPE_NAME
+            || array.mutability != TypeMutability.IMMUTABLE
+        ) {
+            return false
+        }
+
+        val elementArgument = array.arguments?.singleOrNull() ?: return false
+        if (elementArgument.variance != TypeVariance.UNSPECIFIED || elementArgument.ownership != SlotOwnership.OWNED) {
+            return false
+        }
+
+        val element = elementArgument.type as? RootResolvedTypeReference ?: return false
+        return !element.isNullable
+            && element.baseType.canonicalName == EmergeConstants.CoreModule.OS_STRING_TYPE_NAME
+            && element.mutability == TypeMutability.IMMUTABLE
+            && element.arguments.isNullOrEmpty()
     }
 
     companion object {

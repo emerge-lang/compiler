@@ -16,12 +16,20 @@ programs/
       main.em
     expected-stdout.txt     required: the exact standard output
     expected-exit-code.txt  optional, defaults to 0
+    arguments.txt           optional: arguments after argv[0], one per line
+    environment.txt         optional: additional environment variables, one NAME=VALUE per line
+    uses.txt                optional: additional modules that the root module uses, one per line
     valgrind.txt            optional; if it exists, valgrind must find no memory errors or leaks
     modules/                optional: further modules. The module myprogram uses all of them
       mymodule/             named like the module
         src/
         uses.txt            optional: names of the other modules that this one uses, one per line
 ```
+
+An empty line in `arguments.txt` is an empty argument. In `environment.txt`, only the first `=` separates the name
+from the value, so the value may contain `=` itself. The arguments and environment apply to ordinary and valgrind
+runs. A root `uses.txt` can name a builtin module such as `emerge.ffi.c`. Modules under `modules/` are used by the
+root module automatically and do not need to be listed there.
 
 Every program is compiled in two ways: as a whole, with `compile-project` and a profile with `whole-program`; and module
 by module, with `compile-module` and `link`. It has to behave the same.

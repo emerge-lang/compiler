@@ -60,14 +60,14 @@ token class LinuxDirectory : Directory {
                 nameStart = offset + 19
                 var nameEnd = nameStart
                 while buffer[nameEnd] != 0 {
-                    set nameEnd = nameEnd + 1
+                    set nameEnd += 1
                 }
                 if not isDotOrDotDot(buffer, nameStart, nameEnd) {
                     name: own _ = Array.new::<S8>(nameEnd - nameStart, 0 as S8)
                     Array.copy(buffer, nameStart, name, 0, nameEnd - nameStart)
                     names.append(PathComponent.ofBytes(name))
                 }
-                set offset = offset + recordLength
+                set offset += recordLength
             }
         }
         return names.copyToArrayOfConst()

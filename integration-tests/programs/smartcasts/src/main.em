@@ -118,7 +118,7 @@ fn sumOfList(start: Node?) -> S32 {
     var sum: S32 = 0
     var node = start
     while not isNull(node) {
-        set sum = sum + node.value
+        set sum += node.value
         set node = node.next
     }
     return sum
@@ -156,7 +156,7 @@ fn sumSkippingNulls(values: Array<S32?>) -> S32 {
         if isNull(v) {
             continue
         }
-        set sum = sum + v
+        set sum += v
     }
     return sum
 }
@@ -167,7 +167,7 @@ fn sumUntilNull(values: Array<S32?>) -> S32 {
         if isNull(v) {
             break
         }
-        set sum = sum + v
+        set sum += v
     }
     return sum
 }
@@ -179,7 +179,7 @@ fn doWhileBreak() -> S32 {
         do {
             break
         } while true
-        set iterations = iterations + 1
+        set iterations += 1
     }
     return iterations
 }

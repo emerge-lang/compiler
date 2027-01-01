@@ -48,7 +48,7 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
         var size: UWord = 0
         foreach codepoint in codepoints {
             encodeCodepoint(codepoint, utf8Data)
-            set size = size + 1
+            set size += 1
         }
         return String(utf8Data.copyToArrayOfConst(), size)
     }
@@ -151,8 +151,8 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
             if not isWhitespace(getNextCodepointAt(self.utf8Data, startByteOffset).first) {
                 break
             }
-            set startByteOffset = startByteOffset + nBytesOfCodepointStartingWith(self.utf8Data[startByteOffset])
-            set nCodepoints = nCodepoints - 1
+            set startByteOffset += nBytesOfCodepointStartingWith(self.utf8Data[startByteOffset])
+            set nCodepoints -= 1
         }
 
         return String(self.utf8Data[startByteOffset..<$], nCodepoints)
@@ -165,13 +165,13 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
         while endByteOffset > 0 {
             var lastCodepointOffset = endByteOffset - 1
             while not startsCodepoint(self.utf8Data[lastCodepointOffset]) {
-                set lastCodepointOffset = lastCodepointOffset - 1
+                set lastCodepointOffset -= 1
             }
             if not isWhitespace(getNextCodepointAt(self.utf8Data, lastCodepointOffset).first) {
                 break
             }
             set endByteOffset = lastCodepointOffset
-            set nCodepoints = nCodepoints - 1
+            set nCodepoints -= 1
         }
 
         return String(self.utf8Data[0..<endByteOffset], nCodepoints)
@@ -212,7 +212,7 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
         var nCodepoints = 0 as UWord
         foreach codepoint in self {
             state.addRaw(codepoint.toUWord())
-            set nCodepoints = nCodepoints + 1
+            set nCodepoints += 1
         }
         state.addRaw(nCodepoints)
     }
@@ -294,8 +294,8 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
         var byteOffset = startByteOffset
         var currentCodepointIndex = startCodepointIndex
         while currentCodepointIndex < codepointIndex {
-            set byteOffset = byteOffset + nBytesOfCodepointStartingWith(self.utf8Data[byteOffset])
-            set currentCodepointIndex = currentCodepointIndex + 1
+            set byteOffset += nBytesOfCodepointStartingWith(self.utf8Data[byteOffset])
+            set currentCodepointIndex += 1
         }
 
         return byteOffset
@@ -327,7 +327,7 @@ export class StringCodepointsRange : FiniteRange<U32> {
             return
         }
 
-        set self.byteOffset = self.byteOffset + nBytesOfCodepointStartingWith(self.utf8Data[self.byteOffset])
+        set self.byteOffset += nBytesOfCodepointStartingWith(self.utf8Data[self.byteOffset])
         if self.byteOffset < self.utf8Data.size {
             set self.cachedFront = getNextCodepointAt(self.utf8Data, self.byteOffset).first
             set self.frontCached = true
@@ -399,7 +399,7 @@ export class StringLinesRange : FiniteRange<String> & Iterable<String> & Copyabl
 
         var endByteOffset: UWord = lineFeedByteOffset
         if endByteOffset > startByteOffset and self.text.utf8Data[endByteOffset - 1] == CARRIAGE_RETURN {
-            set endByteOffset = endByteOffset - 1
+            set endByteOffset -= 1
         }
         set self.line = self.text.substringOfBytes(startByteOffset, endByteOffset)
         set self.nextLineByteOffset = lineFeedByteOffset + 1

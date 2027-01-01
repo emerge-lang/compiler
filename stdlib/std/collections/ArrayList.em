@@ -27,7 +27,7 @@ export class ArrayList<X : Any> : List<X> {
             self.enlarge()
         }
         set self.storage[self._size] = element
-        set self._size = self._size + 1
+        set self._size += 1
     }
 
     export override fn prepend(self: mut _, element: X) {
@@ -40,7 +40,7 @@ export class ArrayList<X : Any> : List<X> {
         }
         Array.copy(self.storage, index, self.storage, index + 1, self._size - index)
         set self.storage[index] = element
-        set self._size = self._size + 1
+        set self._size += 1
     }
 
     export override operator fn getAtIndex<^m>(self: ^m _, index: UWord) -> ^m X {
@@ -67,7 +67,7 @@ export class ArrayList<X : Any> : List<X> {
         value = self.storage[index]!!
 
         Array.copy(self.storage, index + 1, self.storage, index, self._size - index - 1)
-        set self._size = self._size - 1
+        set self._size -= 1
         set self.storage[self._size] = null
 
         return value
@@ -147,7 +147,7 @@ private class ArrayListRange<^m, T : Any> : SizedRange<^m T> & RandomAccessRange
             return
         }
 
-        set self.frontIndex = self.frontIndex + 1
+        set self.frontIndex += 1
     }
 
     override fn popBack(self: mut _) {
@@ -155,7 +155,7 @@ private class ArrayListRange<^m, T : Any> : SizedRange<^m T> & RandomAccessRange
             return
         }
 
-        set self.backIndexPlus1 = self.backIndexPlus1 - 1
+        set self.backIndexPlus1 -= 1
     }
 
     override fn getAtIndex(self, index: UWord) -> ^m T {

@@ -33,7 +33,7 @@ export class ArrayRange<^m, Element> : SizedRange<^m Element> & RandomAccessRang
             return
         }
 
-        set self.frontIndex = self.frontIndex + 1
+        set self.frontIndex += 1
     }
 
     export override fn popBack(self: mut _) {
@@ -41,7 +41,7 @@ export class ArrayRange<^m, Element> : SizedRange<^m Element> & RandomAccessRang
             return
         }
 
-        set self.backIndexPlus1 = self.backIndexPlus1 - 1
+        set self.backIndexPlus1 -= 1
     }
 
     export override fn getAtIndex(self, index: UWord) -> ^m Element {

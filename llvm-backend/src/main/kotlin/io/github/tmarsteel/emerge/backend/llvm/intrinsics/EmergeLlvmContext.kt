@@ -110,6 +110,47 @@ import io.github.tmarsteel.emerge.common.EmergeConstants
 import java.util.Collections
 import java.util.IdentityHashMap
 
+internal enum class EmergeMainParameterKind {
+    WORLD,
+    ARGV,
+}
+
+internal data class EmergeMainParameter(
+    val kind: EmergeMainParameterKind,
+    val type: IrType,
+)
+
+private fun classifyMainParameter(type: IrType): EmergeMainParameterKind? {
+    if (type is IrSimpleType
+        && !type.isNullable
+        && type.baseType.canonicalName == EmergeConstants.PlatformModule.WORLD_TYPE_NAME
+        && (type.mutability == IrTypeMutability.READONLY || type.mutability == IrTypeMutability.MUTABLE)
+    ) {
+        return EmergeMainParameterKind.WORLD
+    }
+
+    if (type !is IrParameterizedType
+        || type.isNullable
+        || type.simpleType.baseType.canonicalName != EmergeConstants.CoreModule.ARRAY_TYPE_NAME
+        || type.mutability != IrTypeMutability.IMMUTABLE
+    ) {
+        return null
+    }
+    val elementArgument = type.arguments.values.singleOrNull() ?: return null
+    if (elementArgument.variance != IrTypeVariance.INVARIANT) {
+        return null
+    }
+    val element = elementArgument.type as? IrSimpleType ?: return null
+    return if (!element.isNullable
+        && element.baseType.canonicalName == EmergeConstants.CoreModule.OS_STRING_TYPE_NAME
+        && element.mutability == IrTypeMutability.IMMUTABLE
+    ) {
+        EmergeMainParameterKind.ARGV
+    } else {
+        null
+    }
+}
+
 class EmergeLlvmContext(
     target: LlvmTarget,
     val emitDebugInfo: Boolean,
@@ -145,7 +186,7 @@ class EmergeLlvmContext(
     /**
      * The main function that starts the program, if it is in one of the modules that are being compiled: the one named
      * `main` in [entrypointModule], or, if the modules are compiled separately, the one in the module being compiled.
-     * `fun main() -> Unit`. Set by [registerFunction].
+     * Set by [registerFunction].
      */
     internal lateinit var mainFunction: LlvmFunction<*>
 
@@ -155,9 +196,12 @@ class EmergeLlvmContext(
     internal lateinit var mainFunctionModule: CanonicalElementName.Package
         private set
 
-    /** whether [mainFunction] takes the root token (`emerge.platform.World`) as its only parameter */
-    internal var mainFunctionTakesWorld: Boolean = false
+    /** The requested root-token and argv parameters, in declaration order; set along with [mainFunction]. */
+    internal var mainFunctionParameters: List<EmergeMainParameter> = emptyList()
         private set
+
+    /** `emerge.platform.copyArgv`, set by [registerFunction] through the Linux backend. */
+    internal lateinit var copyArgvFunction: LlvmFunction<*>
 
     /** `emerge.platform.World`, set by [registerClass]; the entrypoint constructs the one instance of it */
     internal lateinit var worldType: EmergeClassType
@@ -489,6 +533,7 @@ class EmergeLlvmContext(
         return rawFn as LlvmFunction<R>
     }
 
+    private val externalCFunctions = mutableMapOf<String, LlvmFunction<*>>()
     private val unimplementedIntrinsics = ArrayList<IrFunction>()
 
     /**
@@ -583,6 +628,16 @@ class EmergeLlvmContext(
         } else if (!fn.isExternalC) {
             fn.llvmName = uniqueSymbolName(fn.llvmName)
         }
+        if (fn.isExternalC) {
+            val existing = externalCFunctions[fn.llvmName]
+            if (existing != null) {
+                if (existing.type != functionType) {
+                    throw CodeGenerationException("Conflicting external(C) declarations for ${fn.llvmName}: ${existing.type} and $functionType")
+                }
+                fn.llvmRef = existing
+                return existing
+            }
+        }
         val rawRef = Llvm.LLVMAddFunction(module, fn.llvmName, functionType.getRawInContext(this))
         if (!fn.isExternalC) {
             assureHasSymbolName(rawRef, fn.llvmName)
@@ -591,6 +646,9 @@ class EmergeLlvmContext(
             LlvmConstant(rawRef, LlvmFunctionAddressType),
             functionType,
         )
+        if (fn.isExternalC) {
+            externalCFunctions[fn.llvmName] = fn.llvmRef!!
+        }
         fn.llvmRef!!.addAttributeToFunction(LlvmFunctionAttribute.FramePointerAll)
         fn.llvmRef!!.addAttributeToFunction(LlvmFunctionAttribute.UnwindTableAsync)
         fn.llvmRef!!.addAttributeToFunction(LlvmFunctionAttribute.NoUnwind) // emerge doesn't use unwinding as of now
@@ -651,10 +709,18 @@ class EmergeLlvmContext(
             if (hasMainFunction) {
                 throw CodeGenerationException("Found multiple main functions in $moduleOfMain!")
             }
-            if (fn.parameters.size > 1) {
-                throw CodeGenerationException("Main function must declare no parameter, or one of type ${EmergeConstants.PlatformModule.WORLD_TYPE_NAME}")
+            if (fn.typeParameters.isNotEmpty()) {
+                throw CodeGenerationException("Main function ${fn.canonicalName} must not be generic")
             }
-            mainFunctionTakesWorld = fn.parameters.isNotEmpty()
+            val mainParameters = fn.parameters.map { parameter ->
+                val kind = classifyMainParameter(parameter.type)
+                    ?: throw CodeGenerationException("Main function ${fn.canonicalName} has an unsupported parameter type: ${parameter.type}")
+                EmergeMainParameter(kind, parameter.type)
+            }
+            if (mainParameters.map { it.kind }.distinct().size != mainParameters.size) {
+                throw CodeGenerationException("Main function ${fn.canonicalName} declares the same parameter kind more than once")
+            }
+            mainFunctionParameters = mainParameters
             if (!fn.returnType.isUnit) {
                 throw CodeGenerationException("Main function ${fn.canonicalName} must return Unit")
             }
@@ -1384,6 +1450,8 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
     (
         listOf(
             arrayAddressOfFirst,
+            cPointerAt,
+            currentEnvironment,
             arraySize,
             arraySlice,
             arraySliceOrPanic,

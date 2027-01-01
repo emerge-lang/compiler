@@ -1,6 +1,7 @@
 package compiler.compiler.negative
 
 import compiler.diagnostic.*
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.should
 import io.kotest.matchers.string.shouldContain
@@ -183,23 +184,44 @@ class UniqueClassErrors : FreeSpec({
             """.trimIndent()) should haveNoDiagnostics()
         }
 
-        "takes nothing else" {
+        "or the process arguments, independently and in any order with the root" {
             validateModule("""
-                fn main(args: Array<String>) {}
-            """.trimIndent())
-                .shouldFind<IllegalMainSignatureDiagnostic>()
+                fn main(args: const Array<OsString>) {}
+            """.trimIndent()) should haveNoDiagnostics()
 
             validateModule("""
                 import emerge.platform.World
-                fn main(world: mut World, n: S32) {}
-            """.trimIndent())
-                .shouldFind<IllegalMainSignatureDiagnostic>()
+                fn main(world: mut World, args: const Array<OsString>) {}
+            """.trimIndent()) should haveNoDiagnostics()
 
             validateModule("""
                 import emerge.platform.World
-                fn main(world: mut World?) {}
-            """.trimIndent())
-                .shouldFind<IllegalMainSignatureDiagnostic>()
+                fn main(args: const Array<OsString>, world: read World) {}
+            """.trimIndent()) should haveNoDiagnostics()
+        }
+
+        "rejects unsupported parameter types and duplicates" {
+            for (main in listOf(
+                "fn main(args: Array<String>) {}",
+                "fn main(args: Array<OsString>) {}",
+                "fn main(args: own Array<OsString>) {}",
+                "fn main(args: const Array<String>) {}",
+                "fn main(args: const Array<OsString>? ) {}",
+                "fn main(args: const Array<OsString?>) {}",
+                "fn main(args: const Array<ref const OsString>) {}",
+                "fn main(args: const Array<out OsString>) {}",
+                "fn main(first: const Array<OsString>, second: const Array<OsString>) {}",
+                "import emerge.platform.World\nfn main(first: mut World, second: read World) {}",
+                "import emerge.platform.World\nfn main(world: mut World, n: S32) {}",
+                "import emerge.platform.World\nfn main(world: own World) {}",
+                "import emerge.platform.World\nfn main(world: const World) {}",
+                "import emerge.platform.World\nfn main(world: mut World?) {}",
+            )) {
+                withClue(main) {
+                    validateModule(main)
+                        .shouldFind<IllegalMainSignatureDiagnostic>()
+                }
+            }
         }
     }
 })

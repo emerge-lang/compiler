@@ -14,7 +14,7 @@ export class LinkedList<Element> : List<Element> {
 
     export override fn append(self: mut _, element: Element) {
         node = Node(element)
-        set self._size = self._size + 1
+        set self._size += 1
         self.bumpVersion()
         if isNull(self.head) {
             set self.head = node
@@ -35,7 +35,7 @@ export class LinkedList<Element> : List<Element> {
         node = Node(element)
         set node.next = self.head
         set self.head = node
-        set self._size = self._size + 1
+        set self._size += 1
         self.bumpVersion()
     }
 
@@ -63,7 +63,7 @@ export class LinkedList<Element> : List<Element> {
                 if isNull(self.tail) {
                     set self.tail = node
                 }
-                set self._size = self._size + 1
+                set self._size += 1
                 self.bumpVersion()
             }
         }
@@ -74,7 +74,7 @@ export class LinkedList<Element> : List<Element> {
         var carryNode = self.head
         while not isNull(carryNode) and nodesRemaining > 0 {
             set carryNode = carryNode.next ?: break
-            set nodesRemaining = nodesRemaining - 1
+            set nodesRemaining -= 1
         }
 
         return carryNode ?: throw LinkedListIndexOutOfBoundsError(index)
@@ -98,7 +98,7 @@ export class LinkedList<Element> : List<Element> {
             newHead = self.head!!.next
             set self.head!!.next = null
             set self.head = newHead
-            set self._size = self._size - 1
+            set self._size -= 1
             self.bumpVersion()
             return
         }
@@ -109,7 +109,7 @@ export class LinkedList<Element> : List<Element> {
         nodeAfter = nodeToRemove.next
         set nodeBefore.next = nodeAfter
         set nodeToRemove.next = null
-        set self._size = self._size - 1
+        set self._size -= 1
         self.bumpVersion()
         return nodeToRemove.value
     }
@@ -155,7 +155,7 @@ private class LinkedListRange<^m, Element> : SizedRange<^m Element> {
         }
 
         set self.head = self.head?.next
-        set self.remainingSize = self.remainingSize - 1
+        set self.remainingSize -= 1
     }
 
     private fn checkNotModified(self) {

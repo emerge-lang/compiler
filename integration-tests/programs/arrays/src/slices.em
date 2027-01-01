@@ -7,7 +7,7 @@ import emerge.std.collections.ArrayList
 fn sumIterable(it: read Iterable<S32>) -> S32 {
     var sum: S32 = 0
     foreach x in it {
-        set sum = sum + x
+        set sum += x
     }
     return sum
 }

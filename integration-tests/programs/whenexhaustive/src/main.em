@@ -64,6 +64,6 @@ fn main(world: mut World) {
         if not isNull(shape) {
             stdout.println(describe(shape) + " is " + kind(shape) + " with " + sides(shape).toString() + " sides")
         }
-        set n = n + 1
+        set n += 1
     }
 }

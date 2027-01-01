@@ -97,7 +97,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export fn pow(self, power: UWord) -> S8 {
         var result = 1 as S8
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -133,6 +133,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -189,7 +190,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     export fn pow(self, power: UWord) -> U8 {
         var result = 1 as U8
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -218,6 +219,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -267,7 +269,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export fn pow(self, power: UWord) -> S16 {
         var result = 1 as S16
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -304,6 +306,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -360,7 +363,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     export fn pow(self, power: UWord) -> U16 {
         var result = 1 as U16
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -391,6 +394,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -440,7 +444,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     export fn pow(self, power: UWord) -> S32 {
         var result = 1 as S32
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -479,6 +483,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -535,7 +540,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     export fn pow(self, power: UWord) -> U32 {
         var result = 1 as U32
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -570,6 +575,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     export intrinsic nothrow fn toF64(self) -> F64
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -620,7 +626,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
     export fn pow(self, power: UWord) -> S64 {
         var result = 1 as S64
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -662,6 +668,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
 
     // the magnitude is computed in U64, because -S64.min() does not fit S64
     export fn toString(self) -> String = if (self >= 0) self.asU64().toString() else (self.toU64Lossy().bitwiseNot() + 1).toString(true)
+    export fn toString(self, base: UWord) -> String = if (self >= 0) self.asU64().toString(base) else (self.toU64Lossy().bitwiseNot() + 1).toString(base, true)
 
     export override fn printTo(self, borrow stream: mut PrintStream) {
         if self < 0 {
@@ -723,7 +730,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     export fn pow(self, power: UWord) -> U64 {
         var result = 1 as U64
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -761,6 +768,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     export intrinsic nothrow fn toF64Lossy(self) -> F64
 
     export fn toString(self) -> String = self.toString(false)
+    export fn toString(self, base: UWord) -> String = self.toString(base, false)
 
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.printTo(stream, false)
@@ -770,30 +778,34 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
         stream.put(self.toString(addMinusSign))
     }
     
-    private fn toString(self: U64, addMinusSign: Bool) -> const String {
+    private fn toString(self: U64, addMinusSign: Bool) -> const String = self.toString(10, addMinusSign)
+
+    private fn toString(self: U64, base: UWord, addMinusSign: Bool) -> const String {
+        requireValidBase(base)
         if self == 0 {
             return "0"
         }
 
-        // 2^64-1 plus sign is at MOST 21 chars
-        var buf: own _ = Array.new::<S8>(21, SPACE_CODEPOINT)
-        var insertionIndex: UWord = buf.size - 1
+        // 2^64-1 in base 2, plus a sign, is at most 65 chars
+        var buf: own _ = Array.new::<S8>(65, SPACE_CODEPOINT)
+        var insertionIndex: UWord = buf.size
         var remainingNumber = self.copy()
+        baseU64 = base.toU64()
         while remainingNumber != 0 {
-            digitAsNumber = remainingNumber.rem(10)
+            set insertionIndex -= 1
+            digitAsNumber = remainingNumber.rem(baseU64)
             digitCodepoint = DIGIT_CODEPOINTS_FOR_TO_STRING[digitAsNumber.asUWord()]
             set buf[insertionIndex] = digitCodepoint
 
-            set remainingNumber = remainingNumber / (10 as U64)
-            set insertionIndex = insertionIndex - 1
+            set remainingNumber /= baseU64
         }
 
         if addMinusSign {
+            set insertionIndex -= 1
             set buf[insertionIndex] = MINUS_SIGN_CODEPOINT
-            set insertionIndex = insertionIndex - 1
         }
 
-        return String.fromUtf8(buf.sliceOrPanic::<const Array<S8>>(insertionIndex + 1, buf.size))
+        return String.fromUtf8(buf.sliceOrPanic::<const Array<S8>>(insertionIndex, buf.size))
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
@@ -847,7 +859,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export fn pow(self, power: UWord) -> SWord {
         var result = 1 as SWord
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -888,6 +900,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export intrinsic nothrow fn toF64Lossy(self) -> F64
 
     export fn toString(self) -> String = self.toS64().toString()
+    export fn toString(self, base: UWord) -> String = self.toS64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toS64().printTo(stream)
     }
@@ -930,7 +943,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     export fn pow(self, power: UWord) -> UWord {
         var result = 1 as UWord
         foreach _ in 0..<power {
-            set result = result * self
+            set result *= self
         }
         return result
     }
@@ -978,6 +991,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     export operator fn rangeToInclusive(capture self, endInclusive: UWord) -> own UWordRange = UWordRange(self, endInclusive)
 
     export fn toString(self) -> String = self.toU64().toString()
+    export fn toString(self, base: UWord) -> String = self.toU64().toString(base)
     export override fn printTo(self, borrow stream: mut PrintStream) {
         self.toU64().printTo(stream)
     }
@@ -1143,11 +1157,11 @@ private fn parseDigitsU64(borrow string: String, base: UWord, skipSign: Bool, ma
         if value > limitBeforeShift {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value * baseU64
+        set value *= baseU64
         if digitValue > maxValue - value {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value + digitValue
+        set value += digitValue
     }
 
     return value
@@ -1176,11 +1190,11 @@ private fn parseDigitsU32(borrow string: String, base: UWord, skipSign: Bool, ma
         if value > limitBeforeShift {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value * baseU32
+        set value *= baseU32
         if digitValue > maxValue - value {
             throw NumberFormatException(string + " is out of range for " + typeName)
         }
-        set value = value + digitValue
+        set value += digitValue
     }
 
     return value

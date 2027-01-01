@@ -127,7 +127,7 @@ class NameDemangler {
             if input.getOrPanic(self.position) != prefix.getOrPanic(self.position) {
                 return false
             }
-            set self.position = self.position + 1
+            set self.position += 1
         }
 
         return true
@@ -140,7 +140,7 @@ class NameDemangler {
         }
 
         byte = input.getOrPanic(self.position)
-        set self.position = self.position + 1
+        set self.position += 1
         return byte
     }
 
@@ -163,14 +163,14 @@ class NameDemangler {
         while nDigits < MAX_NUMBER_DIGITS {
             byte = self.readByte(input)
             if byte >= CHAR_LOWER_A and byte <= CHAR_LOWER_Z {
-                set value = value + (byte - CHAR_LOWER_A).asU8().toUWord() * digitValue
+                set value += (byte - CHAR_LOWER_A).asU8().toUWord() * digitValue
             } else if byte >= CHAR_UPPER_A and byte <= CHAR_UPPER_Z {
                 return value + (byte - CHAR_UPPER_A).asU8().toUWord() * digitValue
             } else {
                 return NO_INDEX
             }
-            set digitValue = digitValue * 26
-            set nDigits = nDigits + 1
+            set digitValue *= 26
+            set nDigits += 1
         }
 
         // all numbers in a name that fits into the memory of the demangler are smaller
@@ -202,7 +202,7 @@ class NameDemangler {
         }
 
         self.putInput(input, self.position, length)
-        set self.position = self.position + length
+        set self.position += length
         return true
     }
 
@@ -236,8 +236,8 @@ class NameDemangler {
         self.packagePrefix.setOrPanic(self.nPackages, prefixIndex)
         self.packageTextStart.setOrPanic(self.nPackages, self.position)
         self.packageTextLength.setOrPanic(self.nPackages, textLength)
-        set self.position = self.position + textLength
-        set self.nPackages = self.nPackages + 1
+        set self.position += textLength
+        set self.nPackages += 1
         return N_PREDEFINED_PACKAGES + self.nPackages - 1
     }
 
@@ -257,8 +257,8 @@ class NameDemangler {
         self.baseTypePackage.setOrPanic(self.nBaseTypes, packageIndex)
         self.baseTypeNameStart.setOrPanic(self.nBaseTypes, self.position)
         self.baseTypeNameLength.setOrPanic(self.nBaseTypes, nameLength)
-        set self.position = self.position + nameLength
-        set self.nBaseTypes = self.nBaseTypes + 1
+        set self.position += nameLength
+        set self.nBaseTypes += 1
         return self.nBaseTypes - 1
     }
 
@@ -278,7 +278,7 @@ class NameDemangler {
             } else {
                 self.putString(" | ")
             }
-            set self.position = self.position + 1
+            set self.position += 1
 
             #[Suppress(SideEffectInCondition)]
             if not self.readAndPutTypeComponent(input) {
@@ -317,9 +317,9 @@ class NameDemangler {
                 }
                 self.typeParameterNameStart.setOrPanic(self.nTypeParameters, self.position)
                 self.typeParameterNameLength.setOrPanic(self.nTypeParameters, nameLength)
-                set self.nTypeParameters = self.nTypeParameters + 1
+                set self.nTypeParameters += 1
                 self.putInput(input, self.position, nameLength)
-                set self.position = self.position + nameLength
+                set self.position += nameLength
             }
         } else {
             var baseTypeIndex = NO_INDEX
@@ -342,7 +342,7 @@ class NameDemangler {
         }
 
         // type arguments, see the IrParameterizedType case of appendType
-        set self.position = self.position + 1
+        set self.position += 1
         self.putString("<")
         var isFirstArgument = true
         while self.peekByte(input) != CHAR_GREATER_THAN {
@@ -358,7 +358,7 @@ class NameDemangler {
                 return false
             }
         }
-        set self.position = self.position + 1
+        set self.position += 1
         self.putString(">")
 
         return true
@@ -423,7 +423,7 @@ class NameDemangler {
         }
 
         Array.copy(source, start, self.output, self.outputLength, length)
-        set self.outputLength = self.outputLength + length
+        set self.outputLength += length
     }
 }
 
@@ -479,7 +479,7 @@ private fn indexOfTypeSigil(byte: S8) -> UWord {
         if sigils.getOrPanic(index) == byte {
             return index
         }
-        set index = index + 1
+        set index += 1
     }
 
     return NO_INDEX
@@ -499,7 +499,7 @@ private fn lengthWithoutLlvmSuffix(borrow input: read Array<S8>, length: UWord) 
         if byte < CHAR_DIGIT_0 or byte > CHAR_DIGIT_9 {
             return length
         }
-        set index = index - 1
+        set index -= 1
     }
 
     return length

@@ -44,7 +44,7 @@ export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key,
 
         self.bumpVersion()
         bucket.append(entry)
-        set self._size = self._size + 1
+        set self._size += 1
         return null
     }
 
@@ -80,7 +80,7 @@ export class HashMap<Key : const Hashable & Equatable<in Key>, Value> : Map<Key,
                 entry = bucket[entryIndex]
                 if entry.key.equals(key) {
                     bucket.removeAtIndex(entryIndex)
-                    set self._size = self._size - 1
+                    set self._size -= 1
                     self.bumpVersion()
                     return entry.value
                 }
@@ -188,8 +188,8 @@ export class HashMapRange<Key : const Hashable & Equatable<in Key>, Value> : Siz
             return
         }
 
-        set self.remaining = self.remaining - 1
-        set self.indexInFrontBucket = self.indexInFrontBucket + 1
+        set self.remaining -= 1
+        set self.indexInFrontBucket += 1
         if self.indexInFrontBucket >= self.map.bucketSizeOrZero(self.frontBucketIndex) {
             set self.frontBucketIndex = self.map.nextNonEmptyBucket(self.frontBucketIndex + 1)
             set self.indexInFrontBucket = 0
@@ -214,9 +214,9 @@ export class HashMapRange<Key : const Hashable & Equatable<in Key>, Value> : Siz
             return
         }
 
-        set self.remaining = self.remaining - 1
+        set self.remaining -= 1
         if self.indexInBackBucketPlus1 > 1 {
-            set self.indexInBackBucketPlus1 = self.indexInBackBucketPlus1 - 1
+            set self.indexInBackBucketPlus1 -= 1
             return
         }
 

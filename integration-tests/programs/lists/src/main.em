@@ -57,7 +57,7 @@ fn assertListEquals(list: List<S32>, expected: Array<S32>) {
         if element != expected[index] {
             panic("Mismatch at index " + index.toString() + "; expected " + expected[index].toString() + " but got " + element.toString())
         }
-        set index = index + 1
+        set index += 1
     }
 }
 
@@ -97,7 +97,7 @@ class Countdown : FiniteRange<S32> {
     override get fn front(self) -> S32 = if (self.current > 0) self.current else throw EmptyRangeException()
     override fn popFront(self: mut _) {
         if self.current > 0 {
-            set self.current = self.current - 1
+            set self.current -= 1
         }
     }
 }

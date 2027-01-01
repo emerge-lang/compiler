@@ -42,7 +42,7 @@ private fn putHexAddressTo(address: UWord, borrow stream: mut PrintStream) {
     while index >= 2 {
         text.setOrPanic(index, hexDigits.getOrPanic(remaining.bitwiseAnd(0xF)))
         set remaining = remaining.logicalBitShiftRight(4)
-        set index = index - 1
+        set index -= 1
     }
     stream.put(String.fromUtf8(text))
 }
@@ -159,13 +159,13 @@ class SourceLocationResolver {
         decimalDigits = DECIMAL_DIGITS.utf8Data
         var divisor: UWord = 1
         while self.lineNumber / divisor >= 10 {
-            set divisor = divisor * 10
+            set divisor *= 10
         }
         var nDigits: UWord = 0
         while divisor > 0 {
             self.digits.setOrPanic(nDigits, decimalDigits.getOrPanic((self.lineNumber / divisor).rem(10)))
-            set nDigits = nDigits + 1
-            set divisor = divisor / 10
+            set nDigits += 1
+            set divisor /= 10
         }
         write(fd, self.digits.addressOfFirst(), nDigits)
 
@@ -260,7 +260,7 @@ class SourceLocationResolver {
                 set self.debugLineStart = sectionOffset
                 set self.debugLineEnd = sectionOffset + sectionSize
             }
-            set index = index + 1
+            set index += 1
         }
         if self.readFailed {
             return false
@@ -314,7 +314,7 @@ class SourceLocationResolver {
                         set foundAddress = true
                     }
                 }
-                set index = index + 1
+                set index += 1
             }
         }
 
@@ -336,7 +336,7 @@ class SourceLocationResolver {
             if byte != nameData.getOrPanic(index) {
                 return false
             }
-            set index = index + 1
+            set index += 1
         }
 
         terminator = self.readByte()
@@ -363,7 +363,7 @@ class SourceLocationResolver {
                     return self.readFunctionName(self.symbolNamesOffset + nameOffset)
                 }
             }
-            set symbolOffset = symbolOffset + SYMBOL_SIZE
+            set symbolOffset += SYMBOL_SIZE
         }
 
         return false
@@ -376,7 +376,7 @@ class SourceLocationResolver {
         var byte = self.readByte()
         while byte != 0 and self.functionNameLength < self.functionName.size {
             self.functionName.setOrPanic(self.functionNameLength, byte)
-            set self.functionNameLength = self.functionNameLength + 1
+            set self.functionNameLength += 1
             set byte = self.readByte()
         }
 
@@ -449,7 +449,7 @@ class SourceLocationResolver {
         var opcode: UWord = 1
         while opcode < self.opcodeBase {
             self.standardOpcodeLengths.setOrPanic(opcode, self.readU8())
-            set opcode = opcode + 1
+            set opcode += 1
         }
 
         // include_directories, a list of strings that ends with an empty one
@@ -486,8 +486,8 @@ class SourceLocationResolver {
             if opcode >= self.opcodeBase {
                 // special opcode
                 adjustedOpcode = opcode - self.opcodeBase
-                set address = address + (adjustedOpcode / self.lineRange) * self.minimumInstructionLength
-                set line = line + self.lineBase + adjustedOpcode.rem(self.lineRange).asSWord()
+                set address += (adjustedOpcode / self.lineRange) * self.minimumInstructionLength
+                set line += self.lineBase + adjustedOpcode.rem(self.lineRange).asSWord()
                 set appendsRow = true
             } else if opcode == 0 {
                 // extended opcode
@@ -509,21 +509,21 @@ class SourceLocationResolver {
             } else if opcode == DW_LNS_COPY {
                 set appendsRow = true
             } else if opcode == DW_LNS_ADVANCE_PC {
-                set address = address + self.readUleb128() * self.minimumInstructionLength
+                set address += self.readUleb128() * self.minimumInstructionLength
             } else if opcode == DW_LNS_ADVANCE_LINE {
-                set line = line + self.readSleb128()
+                set line += self.readSleb128()
             } else if opcode == DW_LNS_SET_FILE {
                 set file = self.readUleb128()
             } else if opcode == DW_LNS_CONST_ADD_PC {
-                set address = address + ((255 - self.opcodeBase) / self.lineRange) * self.minimumInstructionLength
+                set address += ((255 - self.opcodeBase) / self.lineRange) * self.minimumInstructionLength
             } else if opcode == DW_LNS_FIXED_ADVANCE_PC {
-                set address = address + self.readU16()
+                set address += self.readU16()
             } else {
                 // all other standard opcodes only change registers that don't matter here
                 var nOperands = self.standardOpcodeLengths.getOrPanic(opcode)
                 while nOperands > 0 {
                     self.readUleb128()
-                    set nOperands = nOperands - 1
+                    set nOperands -= 1
                 }
             }
 
@@ -579,7 +579,7 @@ class SourceLocationResolver {
             self.readUleb128()
             self.readUleb128()
             self.readUleb128()
-            set index = index + 1
+            set index += 1
         }
 
         set self.fileNameLength = 0
@@ -595,7 +595,7 @@ class SourceLocationResolver {
                     return false
                 }
                 self.fileName.setOrPanic(self.fileNameLength, byte)
-                set self.fileNameLength = self.fileNameLength + 1
+                set self.fileNameLength += 1
             }
             set byte = self.readByte()
         }
@@ -617,7 +617,7 @@ class SourceLocationResolver {
         }
 
         byte = self.window.getOrPanic(self.position - self.windowStart)
-        set self.position = self.position + 1
+        set self.position += 1
         return byte
     }
 
@@ -667,7 +667,7 @@ class SourceLocationResolver {
             set byte = self.readU8()
             if shift < 64 {
                 set value = value.bitwiseOr(byte.bitwiseAnd(0x7F).bitShiftLeft(shift))
-                set shift = shift + 7
+                set shift += 7
             }
         }
 
@@ -682,7 +682,7 @@ class SourceLocationResolver {
             set byte = self.readU8()
             if shift < 64 {
                 set value = value.bitwiseOr(byte.bitwiseAnd(0x7F).bitShiftLeft(shift))
-                set shift = shift + 7
+                set shift += 7
             }
         }
 

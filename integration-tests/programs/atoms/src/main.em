@@ -54,7 +54,7 @@ fn main(world: mut World) {
     var n = 0
     while n < 3 {
         stdout.println(describe(pick(n)))
-        set n = n + 1
+        set n += 1
     }
 
     // dynamic dispatch on the static instance
