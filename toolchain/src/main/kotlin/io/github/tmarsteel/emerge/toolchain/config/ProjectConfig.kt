@@ -1,5 +1,7 @@
 package io.github.tmarsteel.emerge.toolchain.config
 
+import com.fasterxml.jackson.annotation.JsonSetter
+import com.fasterxml.jackson.annotation.Nulls
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.github.tmarsteel.emerge.common.config.ConfigModuleDefinition
@@ -14,6 +16,7 @@ data class ProjectConfig(
     /** has a subdirectory for each target and profile */
     val buildDirectory: Path,
     val modules: Map<CanonicalElementName.Package, Module>,
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
     val executables: Map<String, Executable> = emptyMap(),
     val profiles: Map<String, ProfileDefinition> = emptyMap(),
 ) {

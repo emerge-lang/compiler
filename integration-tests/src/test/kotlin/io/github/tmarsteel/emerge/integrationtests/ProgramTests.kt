@@ -393,6 +393,7 @@ class ProgramTests : FreeSpec({
             for ((original, replacement, message) in listOf(
                 Triple("uses: []", "uses: [unknown]", "uses unknown, which is not in the project"),
                 Triple("module: hello", "module: unknown", "made of the module unknown, which is not in the project"),
+                Triple("  runnable:\n    module: hello", "  runnable:", "Missing property module"),
                 Triple("  hello:", "  emerge.std.foo:", "conflicts with emerge.std"),
                 Triple("  hello:", "  \"a b\":", "a b is not a valid name for a module"),
                 Triple("  whole:", "  whole:\n    extends: whole", "extends itself: whole -> whole"),
