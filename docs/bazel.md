@@ -13,6 +13,8 @@ bazel documentation and sources quite a bunch. However, setting up a project by 
 Linux and Windows are supported as compiler hosts on `x86_64` and on `arm64`, and either host architecture can
 build for either target architecture; see [Cross-compilation](#cross-compilation) below.
 
+The supported Bazel version is 9.4.0 or a later Bazel 9 release. Bazel 8 and earlier are not supported.
+
 #### On Linux
 
 1. install the latest version of the emerge toolchain, see [the main readme](../readme.md). Take the package or
@@ -45,20 +47,24 @@ choco install bazelisk
 
 ### 3. Configure Bazel
 
-1. Add a new file `.bazelrc` with the following content:
+1. Add a new file `.bazelversion` to select the supported Bazel release:
+   ```
+   9.4.0
+   ```
+2. Add a new file `.bazelrc` with the following content:
    ```
    common --registry=https://raw.githubusercontent.com/emerge-lang/bazel-registry/refs/heads/main
    common --registry=https://bcr.bazel.build
    build --platforms=//:linux_x64
    ```
-2. Add a new file `MODULE.bazel` with the following content:
+3. Add a new file `MODULE.bazel` with the following content:
     ```python
     bazel_dep(
         name = "rules_emerge",
         version = "0.2.0",       # !!! replace with the latest version of emerge
     )
     ```
-3. Add a new file `BUILD` with the following content:
+4. Add a new file `BUILD` with the following content:
    ```python
    # imports
    load("@rules_emerge//:binary.bzl", "emerge_binary")
@@ -91,7 +97,7 @@ choco install bazelisk
    the `@platforms` constraints select the distinct **Emerge target** `x86_64-pc-linux-gnu`. The `--platforms` option
    in `.bazelrc` selects that Bazel platform for the build.
 
-4. Create the source directory
+5. Create the source directory
    ```bash
    mkdir src
    ```
@@ -101,6 +107,7 @@ Your project directory should now look like so:
 ```
 ~/coding/emerge-demo
 ├── .bazelrc
+├── .bazelversion
 ├── BUILD
 ├── MODULE.bazel
 └── src
