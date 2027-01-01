@@ -319,6 +319,7 @@ fun Diagnosis.noMatchingFunctionOverload(
     valueArguments: List<BoundExpression<*>>,
     functionDeclaredAtAll: Boolean,
     inapplicableCandidates: List<InvocationCandidateNotApplicableDiagnostic>,
+    missingArgumentName: String? = null,
 ) {
     if (inapplicableCandidates.size == 1) {
         add(inapplicableCandidates.single().asDiagnostic())
@@ -336,6 +337,7 @@ fun Diagnosis.noMatchingFunctionOverload(
             receiverType is RootResolvedTypeReference
                 && context.swCtx.isHiddenInCompiledModule(receiverType.baseType.canonicalName, functionNameReference.value)
         },
+        missingArgumentName = missingArgumentName,
     ))
 }
 

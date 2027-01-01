@@ -676,6 +676,20 @@ class BoundInvocationExpression(
                     anyTopLevelFunctions,
                 )
             } else {
+                val onlyCandidate = allCandidates
+                    .flatMap { it.overloads }
+                    .distinct()
+                    .singleOrNull()
+                val missingArgumentName = onlyCandidate
+                    ?.takeIf { it.declaresReceiver == (receiverExceptReferringType != null) }
+                    ?.let { candidate ->
+                        val valueParameters = valueParametersOf(candidate)
+                        if (valueArguments.size < valueParameters.size) {
+                            valueParameters[valueArguments.size].name
+                        } else {
+                            null
+                        }
+                    }
                 diagnosis.noMatchingFunctionOverload(
                     context,
                     functionNameToken,
@@ -683,6 +697,7 @@ class BoundInvocationExpression(
                     valueArguments,
                     anyTopLevelFunctions,
                     emptyList(),
+                    missingArgumentName,
                 )
             }
 

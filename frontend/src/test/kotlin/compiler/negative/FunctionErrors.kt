@@ -317,6 +317,18 @@ class FunctionErrors : FreeSpec({
             .shouldFind<UnresolvableFunctionOverloadDiagnostic>()
     }
 
+    "calling a unique function with a missing argument" {
+        validateModule("""
+            fn foo(first: S32, second: String) {}
+            fn test() {
+                foo(0)
+            }
+        """.trimIndent())
+            .shouldFind<UnresolvableFunctionOverloadDiagnostic> {
+                it.message shouldBe "Missing argument second for function foo"
+            }
+    }
+
     "termination" - {
         "empty body in non-unit function" {
             validateModule("""
