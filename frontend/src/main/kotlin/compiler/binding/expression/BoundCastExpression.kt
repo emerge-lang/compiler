@@ -314,7 +314,16 @@ class BoundCastExpression(
             IrTemporaryValueReferenceImpl(valueToCastTemporary),
             typeToCheck!!,
             value.type,
-        )
+        ).let { castError ->
+            // the conversion that consumes the owned value is only reached on success; after using it for the error,
+            // the failure path has to drop it, too
+            val dropValue = IrDropStrongReferenceStatementImpl(valueToCastTemporary)
+                .takeIf { isEvaluationResultReferenceCounted }
+            IrImplicitEvaluationExpressionImpl(
+                IrCodeChunkImpl(castError.code.components + listOfNotNull(dropValue)),
+                castError.implicitValue,
+            )
+        }
 
         return IrImplicitEvaluationExpressionImpl(
             IrCodeChunkImpl(listOfNotNull(

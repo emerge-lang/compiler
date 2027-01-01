@@ -264,7 +264,7 @@ jobs:
         if: steps.cache-emerge-toolchain-maven.outputs.cache-hit != 'true'
         uses: actions/checkout@v7
         with:
-          ref: "${{ github.kotlin-ref || github.sha }}"
+          ref: "${{ inputs.kotlin-ref || github.sha }}"
       - name: Set up JDK 25
         if: steps.cache-emerge-toolchain-maven.outputs.cache-hit != 'true'
         uses: actions/setup-java@v6
@@ -309,7 +309,7 @@ jobs:
       - name: checkout
         uses: actions/checkout@v7
         with:
-          ref: "${{ inputs.ref || github.sha }}"
+          ref: "${{ inputs.kotlin-ref || github.sha }}"
       - name: get LLVM binaries
         uses: actions/download-artifact@v8
         with:

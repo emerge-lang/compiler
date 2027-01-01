@@ -82,6 +82,7 @@ private fun writeProgram(programName: String, origin: String, typeNames: List<St
         "package $programName\n\n" + sourceWithDeclarations
     )
     File(programDirectory, "expected-stdout.txt").writeText(summaryLine(types.size) + "\n")
+    File(programDirectory, "valgrind.txt").writeText("This program is checked with valgrind, see the readme of the integration tests.\n")
 }
 
 private val OWN_BUT_NOTHING = Regex("""\bown\s+(?!Nothing\b)""")
