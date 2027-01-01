@@ -147,7 +147,6 @@ import io.github.tmarsteel.emerge.backend.llvm.intrinsics.typeinfoPointerOf
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.uWord
 import io.github.tmarsteel.emerge.backend.llvm.intrinsics.unregisterWeakReferenceToAnyValue
 import io.github.tmarsteel.emerge.backend.llvm.isNothing
-import io.github.tmarsteel.emerge.backend.llvm.isUnit
 import io.github.tmarsteel.emerge.backend.llvm.jna.LlvmIntPredicate
 import io.github.tmarsteel.emerge.backend.llvm.llvmFunctionType
 import io.github.tmarsteel.emerge.backend.llvm.llvmName
@@ -761,7 +760,8 @@ internal fun BasicBlockBuilder<EmergeLlvmContext, LlvmType>.emitExpressionCode(
                 else -> callInstruction
             }
 
-            val returnValueOrUnit = if (expression.evaluatesTo.isUnit) {
+            // Plain Unit has no LLVM return value. Unit? does, and its null must not be replaced by the Unit singleton.
+            val returnValueOrUnit = if (rawNonThrowableReturnValue.type == LlvmVoidType) {
                 context.pointerToUnitInstance
             } else {
                 rawNonThrowableReturnValue

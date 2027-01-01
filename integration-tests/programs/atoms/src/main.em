@@ -44,6 +44,13 @@ fn pick(n: S32) -> Color = when {
 
 fn nameOf(n: Named) -> String = n.name()
 
+fn unitOrNull(returnNull: Bool) -> Unit? {
+    if returnNull {
+        return null
+    }
+    return Unit
+}
+
 fn show(stdout: mut PrintStream, what: String, result: Bool) {
     stdout.println(what + ": " + (if (result) "yes" else "no"))
 }
@@ -79,6 +86,8 @@ fn main(world: mut World) {
     show(stdout, "Red == red", Red == red)
     show(stdout, "Unit == Unit", Unit == Unit)
     show(stdout, "Red == null", Red == null)
+    show(stdout, "Unit? with Unit is null", isNull(unitOrNull(false)))
+    show(stdout, "Unit? with null is null", isNull(unitOrNull(true)))
 
     // the hash depends on the simple name only, and is the same on every compilation
     stdout.println("hash of Red: " + Red.hashWith(PolynomialRollingHash.default()).toString())
