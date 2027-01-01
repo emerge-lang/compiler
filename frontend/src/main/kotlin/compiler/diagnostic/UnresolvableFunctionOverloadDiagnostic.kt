@@ -25,7 +25,7 @@ import compiler.lexer.IdentifierToken
 /**
  * Reported when the target function of the invocation expression [expr] cannot be determined
  */
-class UnresolvableFunctionOverloadDiagnostic(
+open class UnresolvableFunctionOverloadDiagnostic(
     val functionNameReference: IdentifierToken,
     val receiverType: BoundTypeReference?,
     val parameterTypes: List<BoundTypeReference?>,

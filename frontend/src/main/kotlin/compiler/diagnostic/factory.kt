@@ -339,6 +339,26 @@ fun Diagnosis.noMatchingFunctionOverload(
     ))
 }
 
+fun Diagnosis.missingCallArguments(
+    context: CTContext,
+    functionNameReference: IdentifierToken,
+    receiverType: BoundTypeReference?,
+    valueArguments: List<BoundExpression<*>>,
+    missingArguments: List<BoundParameter>,
+) {
+    add(MissingCallArguments(
+        functionNameReference = functionNameReference,
+        receiverType = receiverType,
+        parameterTypes = valueArguments.map { it.type },
+        hasUnresolvableImportForFunctionName = context.hasUnresolvableImportForSimpleName(functionNameReference.value),
+        missingArguments = missingArguments,
+        determineIsHidden = {
+            receiverType is RootResolvedTypeReference
+                && context.swCtx.isHiddenInCompiledModule(receiverType.baseType.canonicalName, functionNameReference.value)
+        },
+    ))
+}
+
 fun Diagnosis.overloadSetHasNoDisjointParameter(overloadSet: BoundOverloadSet<*>) {
     val baseReporting = OverloadSetHasNoDisjointParameterDiagnostic(overloadSet)
 
