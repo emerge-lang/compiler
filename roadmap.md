@@ -2,8 +2,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 
 0. findings from alpha testing, to be implemented
    11. provide access to argv, env and aux
-   29. "T cannot be proven to be a subtype of T": when a `T` is read through a `read` reference, the error doesn't show that the
-       value is only a read view of a `T`. E.g. `fn f<T>(r: read InputRange<T>) -> T = r.front`
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
 2. integration tests: the harness is in, see [integration-tests/readme.md](integration-tests/readme.md). It compiles
