@@ -59,6 +59,9 @@ choco install bazelisk
    ```
 3. Add a new file `MODULE.bazel` with the following content:
     ```python
+    # BUILD refers to @platforms directly.
+    bazel_dep(name = "platforms", version = "1.0.0")
+
     bazel_dep(
         name = "rules_emerge",
         version = "0.2.0",       # !!! replace with the latest version of emerge
