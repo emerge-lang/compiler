@@ -2,9 +2,9 @@ package sizes
 
 import shapes.Box
 import shapes.COMPUTED
-import shapes.createSquare
+import shapes.createSquare as createSquareWithSize
 import shapes.Named
-import shapes.Shape
+import shapes.Shape as ShapeBase
 import shapes.ShapeTrait
 
 export interface Sized {
@@ -12,7 +12,7 @@ export interface Sized {
 }
 
 // implements interfaces of two modules, and inherits a function from the other one
-export class Rectangle : Shape & Named & Sized {
+export class Rectangle : ShapeBase & Named & Sized {
     export width: S32 = init
     export height: S32 = init
 
@@ -27,7 +27,7 @@ export class Rectangle : Shape & Named & Sized {
 // depends on a variable of the other module
 export SUM: S32 = COMPUTED + 100
 
-export fn squareOfSize(size: S32) -> Shape = createSquare(size)
+export fn squareOfSize(size: S32) -> ShapeBase = createSquareWithSize(size)
 
 export fn isRectangle(value: Any) -> Bool = value is Rectangle
 export fn isBoxOfNumber(value: Any) -> Bool = value is Box<S32>

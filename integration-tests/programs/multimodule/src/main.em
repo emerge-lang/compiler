@@ -6,7 +6,7 @@ import emerge.std.coresupport.printTo
 import emerge.std.io.PrintStream
 import emerge.std.io.StandardOut
 import shapes.boxOf
-import shapes.Color
+import shapes.Color as ColorChoice
 import shapes.COMPUTED
 import shapes.createNumbers
 import shapes.favoriteColor
@@ -21,18 +21,18 @@ import shapes.NegativeSizeException
 import shapes.otherColor
 import shapes.Rating
 import shapes.Red
-import shapes.Shape
+import shapes.Shape as ShapeBase
 import shapes.Square
 import shapes.UNIT_SQUARE
 import shapes.weaklyRefer
 import sizes.isBoxOfNumber
 import sizes.isRectangle
-import sizes.Rectangle
+import sizes.Rectangle as RectangleShape
 import sizes.Sized
-import sizes.squareOfSize
-import sizes.SUM
+import sizes.squareOfSize as squareOfSizeChecked
+import sizes.SUM as TOTAL_SIZE
 
-class Point : Shape & Sized {
+class Point : ShapeBase & Sized {
     override fn area(self) -> S32 = 0
     override fn describe(self) -> String = "a point"
     override fn size(self) -> S32 = 0
@@ -43,7 +43,7 @@ fn show(stdout: mut PrintStream, what: String, result: Bool) {
 }
 
 fn describeAll(stdout: mut PrintStream, value: Any) {
-    if value is Shape {
+    if value is ShapeBase {
         stdout.println("Shape: " + value.describe())
     }
     if value is Named {
@@ -56,7 +56,7 @@ fn describeAll(stdout: mut PrintStream, value: Any) {
 
 // exhaustive, as all the types behind the alias are known
 #[Rating(LITERAL)]
-fn nameOf(color: Color) -> String = when color {
+fn nameOf(color: ColorChoice) -> String = when color {
     is Red -> "red"
     is Green -> "green"
 }
@@ -65,10 +65,10 @@ fn main(world: mut World) {
     stdout = StandardOut.take(world)!!
 
     describeAll(stdout, Square(3))
-    describeAll(stdout, Rectangle(2, 5))
+    describeAll(stdout, RectangleShape(2, 5))
     describeAll(stdout, Point())
 
-    show(stdout, "Rectangle is Rectangle", isRectangle(Rectangle(1, 1)))
+    show(stdout, "Rectangle is Rectangle", isRectangle(RectangleShape(1, 1)))
     show(stdout, "Square is Rectangle", isRectangle(Square(1)))
     show(stdout, "Box<S32> is Box<S32>", isBoxOfNumber(boxOf::<S32>(1)))
     show(stdout, "Box<String> is Box<S32>", isBoxOfNumber(boxOf::<String>("1")))
@@ -98,11 +98,11 @@ fn main(world: mut World) {
 
     stdout.println(LITERAL.toString())
     stdout.println(COMPUTED.toString())
-    stdout.println(SUM.toString())
+    stdout.println(TOTAL_SIZE.toString())
     stdout.println(UNIT_SQUARE.describe())
 
     try {
-        squareOfSize(-1)
+        squareOfSizeChecked(-1)
     } catch e {
         show(stdout, "caught a NegativeSizeException", e is NegativeSizeException)
         e.printTo(stdout, StackTraceCollector.create(world))

@@ -88,15 +88,27 @@ val SingleElementImportDeclaration: Rule<AstImportDeclaration> = sequence("singl
     }
 
     ref(Identifier)
+    optional {
+        keyword(Keyword.AS)
+        ref(Identifier)
+    }
     ref(SemanticNewline)
 }
     .astTransformation { tokens ->
         val keyword = tokens.next()!! as KeywordToken
-        val identifiers = tokens.remainingToList().filterIsInstance<IdentifierToken>()
+        val identifiers = tokens.takeWhile { token ->
+            (token !is KeywordToken || token.keyword != Keyword.AS) &&
+                (token !is OperatorToken || !isSemanticNewline(token))
+        }.filterIsInstance<IdentifierToken>()
+        val alias = (tokens.peek() as? KeywordToken)?.takeIf { it.keyword == Keyword.AS }?.let {
+            tokens.next()
+            tokens.next() as IdentifierToken
+        }
         AstImportDeclaration(
-            keyword.span..identifiers.last().span,
+            keyword.span..(alias?.span ?: identifiers.last().span),
             identifiers.subList(0, identifiers.size - 1),
-            identifiers.subList(identifiers.size - 1, identifiers.size)
+            identifiers.subList(identifiers.size - 1, identifiers.size),
+            alias,
         )
     }
 

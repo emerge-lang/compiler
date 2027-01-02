@@ -24,7 +24,11 @@ fun Diagnosis.consecutive(message: String, span: Span = Span.UNKNOWN) {
 }
 
 fun Diagnosis.unknownType(erroneousType: ErroneousType) {
-    add(UnknownTypeDiagnostic(erroneousType.astNode, erroneousType.context.hasUnresolvableImportForSimpleName(erroneousType.simpleName)))
+    val localName = (erroneousType.astNode as? NamedTypeReference)?.simpleName
+    add(UnknownTypeDiagnostic(
+        erroneousType.astNode,
+        localName != null && erroneousType.context.hasUnresolvableImportForSimpleName(localName),
+    ))
 }
 
 fun Diagnosis.typeParameterUnavailableWithoutReceiver(reference: AstSimpleTypeReference, parameter: BoundTypeParameter) {
@@ -32,7 +36,12 @@ fun Diagnosis.typeParameterUnavailableWithoutReceiver(reference: AstSimpleTypeRe
 }
 
 fun Diagnosis.ambiguousType(errorneousType: ErroneousType) {
-    add(AmbiguousTypeReferenceDiagnostic(errorneousType.astNode, errorneousType.candidates.map { it.canonicalName }, errorneousType.context.hasAmbiguousImportOrDeclarationsForSimpleName(errorneousType.simpleName)))
+    val localName = (errorneousType.astNode as? NamedTypeReference)?.simpleName
+    add(AmbiguousTypeReferenceDiagnostic(
+        errorneousType.astNode,
+        errorneousType.candidates.map { it.canonicalName },
+        localName != null && errorneousType.context.hasAmbiguousImportOrDeclarationsForSimpleName(localName),
+    ))
 }
 
 fun Diagnosis.simplifiableIntersectionType(verbose: AstIntersectionType, simpler: BoundTypeReference) {
@@ -442,7 +451,13 @@ fun Diagnosis.unresolvableMemberVariable(accessExpression: MemberAccessExpressio
 
 fun Diagnosis.ambiguousOrRedundantImports(imports: Iterable<BoundImportDeclaration>, simpleName: String) {
     val declarations = imports.map { it.declaration }
-    if (imports.distinctBy { it.packageName }.size == 1) {
+    val sourceTargets = declarations.flatMap { declaration ->
+        val packageName = CanonicalElementName.Package(declaration.packageIdentifiers.map { it.value })
+        declaration.symbols
+            .filter { declaration.localName(it) == simpleName }
+            .map { symbol -> packageName to symbol.value }
+    }
+    if (sourceTargets.distinct().size == 1) {
         // all importing the same element
         add(RedundantImportsDiagnostic(declarations, simpleName))
     } else {
