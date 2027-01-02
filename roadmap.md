@@ -29,8 +29,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       `String.fromCodepoints([0x61])` gives an error because it takes an `Iterable<U32>`, and the elements are `S32`
     * where there are several overloads, only numeric literals get an expected type, not the other arguments
       (`argumentsSemanticAnalysisPhase2` in `BoundInvocationExpression`)
-5. a file-private class having a default-visibility member of another file-private class, that should be fine.
-   Right now, emits an error (see e.g. LinkedList.em class Node)
 6. Function types
    1. add function types to the grammar and type system.
       * do it like Kotlin where function types are syntax sugar for `FunctionN<...>`?
