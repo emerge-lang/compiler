@@ -53,6 +53,14 @@ abstract class GrammarReceiver {
         ref(StringLiteralContentRule)
     }
 
+    fun stringInterpolationOpen() {
+        ref(StringInterpolationOpenRule)
+    }
+
+    fun stringInterpolationClose() {
+        ref(StringInterpolationCloseRule)
+    }
+
     fun optional(grammar: Grammar) {
         ref(RepeatingRule(sequence(null, grammar), false, 1u))
     }

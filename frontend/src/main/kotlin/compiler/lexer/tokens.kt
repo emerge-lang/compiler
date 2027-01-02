@@ -230,6 +230,18 @@ class StringLiteralContentToken(
     override fun toStringWithoutLocation() = "string literal"
 }
 
+enum class StringInterpolationDelimiter {
+    OPEN,
+    CLOSE,
+}
+
+class StringInterpolationDelimiterToken(
+    val delimiter: StringInterpolationDelimiter,
+    override val span: Span,
+) : Token() {
+    override fun toStringWithoutLocation() = "string interpolation ${delimiter.name.lowercase()} delimiter"
+}
+
 class DelimitedIdentifierContentToken(
     override val span: Span,
     val content: String,

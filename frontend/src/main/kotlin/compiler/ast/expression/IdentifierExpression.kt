@@ -1,6 +1,7 @@
 package compiler.ast.expression
 
 import compiler.ast.Expression
+import compiler.ast.type.AstAbsoluteTypeReference
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.expression.BoundIdentifierExpression
 import compiler.lexer.IdentifierToken
@@ -14,7 +15,11 @@ import compiler.lexer.IdentifierToken
  * * within a method invocation: [InvocationExpression] may read the [identifier] and treat it as a method name
  * * within a constructor invocation: [InvocationExpression] may read the [identifier] and treat it as a type name
  */
-class IdentifierExpression(val identifier: IdentifierToken) :Expression {
+class IdentifierExpression(
+    val identifier: IdentifierToken,
+    /** Set by compiler-generated code that needs a static type receiver without relying on imports. */
+    val absoluteTypeReference: AstAbsoluteTypeReference? = null,
+) :Expression {
     override val span = identifier.span
 
     override fun bindTo(context: ExecutionScopedCTContext): BoundIdentifierExpression {

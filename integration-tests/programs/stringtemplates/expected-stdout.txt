@@ -1,0 +1,12 @@
+Hello world! 42 true
+world
+a1b2c
+12
+custom <custom>
+nested inner 42
+braces yes
+escaped \{name}
+literal { braces }
+unicode äworld😀 size 7 bytes 11
+order 1-2-3: 1,2,3
+caught 1 count 1
