@@ -146,9 +146,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       other, which makes it thread-local (the LLVM backend emits globals as such), and `take` reads and sets it
       in separate steps. With threads the flag has to be one per process, and checking and setting it one atomic
       step; a constructor that throws has to release it again. See `UniqueClassCode` in the frontend.
-15. review which other predefined classes should be declared `: const Any`: `String`,
-    `StackTraceElement` and the boxes of the platform module (`S32Box`, ...) are never mutated after construction.
-    Declaring them const changes what their fields read as and lets their values fit any mutability
 16. diagnostics about the static bound of a type variable show the other type variables in it, not their values:
     `b.ordered(Bad())` with `b: Box<Num>` and `fn ordered<T : Ord<in E>>` reports `Required: read Ord<in Var(E)>`
     instead of `read Ord<in Num>`

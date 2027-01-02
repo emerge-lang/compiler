@@ -342,6 +342,86 @@ class MutabilityErrors : FreeSpec({
                 }
             """.trimIndent()) should haveNoDiagnostics()
         }
+
+        listOf(
+            "String" to "",
+            "StackTraceElement" to "import emerge.core.unwind.StackTraceElement\n",
+        ).forEach { (type, importStatement) ->
+            "$type values from read and unmodified parameters are const" {
+                validateModule(importStatement + """
+                    fn acceptMut<T>(value: mut T) {}
+                    fn acceptOwn<T>(value: own T) {}
+
+                    fn readTargetFromRead(source: read $type) {
+                        target: read $type = source
+                    }
+                    fn mutTargetFromRead(source: read $type) {
+                        target: mut $type = source
+                    }
+                    fn constTargetFromRead(source: read $type) {
+                        target: const $type = source
+                    }
+                    fn ownTargetFromRead(source: read $type) {
+                        target: own $type = source
+                    }
+                    fn genericMutFromRead(source: read $type) {
+                        acceptMut(source)
+                    }
+                    fn genericOwnFromRead(source: read $type) {
+                        acceptOwn(source)
+                    }
+
+                    fn readTargetFromUnmodified(source: $type) {
+                        target: read $type = source
+                    }
+                    fn mutTargetFromUnmodified(source: $type) {
+                        target: mut $type = source
+                    }
+                    fn constTargetFromUnmodified(source: $type) {
+                        target: const $type = source
+                    }
+                    fn ownTargetFromUnmodified(source: $type) {
+                        target: own $type = source
+                    }
+                    fn genericMutFromUnmodified(source: $type) {
+                        acceptMut(source)
+                    }
+                    fn genericOwnFromUnmodified(source: $type) {
+                        acceptOwn(source)
+                    }
+                """.trimIndent()) should haveNoDiagnostics()
+            }
+
+            "$type fields read through a read holder are const" {
+                validateModule(importStatement + """
+                    class Holder<T> {
+                        value: T = init
+                    }
+                    fn acceptMut<T>(value: mut T) {}
+                    fn acceptOwn<T>(value: own T) {}
+
+                    fn readTarget(holder: read Holder<$type>) {
+                        target: read $type = holder.value
+                    }
+                    fn mutTarget(holder: read Holder<$type>) {
+                        target: mut $type = holder.value
+                    }
+                    fn constTarget(holder: read Holder<$type>) {
+                        target: const $type = holder.value
+                    }
+                    fn ownTarget(holder: read Holder<$type>) {
+                        target: own $type = holder.value
+                    }
+                    fn genericMut(holder: read Holder<$type>) {
+                        acceptMut(holder.value)
+                    }
+                    fn genericOwn(holder: read Holder<$type>) {
+                        acceptOwn(holder.value)
+                    }
+                """.trimIndent()) should haveNoDiagnostics()
+            }
+        }
+
         "members must be const" - {
             "a member of a read type is rejected" {
                 validateModule("""
