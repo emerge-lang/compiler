@@ -1270,6 +1270,166 @@ class ClassErrors : FreeSpec({
                 .shouldFind<SuperFunctionForOverrideNotFoundDiagnostic>()
         }
 
+        "erroneous signature types" - {
+            "Missing return type" {
+                validateModule("""
+                    class C {
+                        override intrinsic fn foo(self) -> Missing
+                    }
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+            }
+
+            "Array<Missing> return type" {
+                validateModule("""
+                    class C {
+                        override intrinsic fn foo(self) -> Array<Missing>
+                    }
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+            }
+
+            "erroneous parameter type" {
+                validateModule("""
+                    class C {
+                        override intrinsic fn foo(self, value: Missing)
+                    }
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+            }
+
+            "erroneous inferred return type" {
+                validateModule("""
+                    class C {
+                        override fn foo(self) = missing
+                    }
+                """.trimIndent())
+                    .shouldFind<UndefinedIdentifierDiagnostic> {
+                        it.expr.value shouldBe "missing"
+                    }
+                    .shouldNotFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+            }
+
+            "erroneous generic bound" {
+                validateModule("""
+                    class C<T : Missing> {
+                        override intrinsic fn foo(self) -> T
+                    }
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+            }
+
+            "erroneous generic bound with a single-expression return" {
+                validateModule("""
+                    interface Super<T> {
+                        fn foo(self) -> T
+                    }
+                    class C<T : Missing> : Super<T> {
+                        override fn foo(self) -> T = ""
+                    }
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<ReturnTypeMismatchDiagnostic>()
+            }
+
+            "erroneous generic bound with a full-body return" {
+                validateModule("""
+                    interface Super<T> {
+                        fn foo(self) -> T
+                    }
+                    class C<T : Missing> : Super<T> {
+                        override fn foo(self) -> T {
+                            return ""
+                        }
+                    }
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<ReturnTypeMismatchDiagnostic>()
+            }
+
+            "valid generic bound return mismatch controls" - {
+                "single-expression return" {
+                    validateModule("""
+                        interface Super<T> {
+                            fn foo(self) -> T
+                        }
+                        class C<T : Any> : Super<T> {
+                            override fn foo(self) -> T = ""
+                        }
+                    """.trimIndent())
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
+                }
+
+                "full-body return" {
+                    validateModule("""
+                        interface Super<T> {
+                            fn foo(self) -> T
+                        }
+                        class C<T : Any> : Super<T> {
+                            override fn foo(self) -> T {
+                                return ""
+                            }
+                        }
+                    """.trimIndent())
+                        .shouldFind<ReturnTypeMismatchDiagnostic>()
+                }
+            }
+
+            "valid no-override controls" - {
+                "with an inferred return type" {
+                    validateModule("""
+                        class C {
+                            override fn foo(self) = 1
+                        }
+                    """.trimIndent())
+                        .shouldFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+                }
+
+                "with a valid generic bound" {
+                    validateModule("""
+                        class C<T : Any> {
+                            override intrinsic fn foo(self) -> T
+                        }
+                    """.trimIndent())
+                        .shouldFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+                }
+
+                "without an explicit return type" {
+                    validateModule("""
+                        class C {
+                            override fn foo(self) {}
+                        }
+                    """.trimIndent())
+                        .shouldFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+                }
+
+                "with an explicit return type" {
+                    validateModule("""
+                        class C {
+                            override intrinsic fn foo(self) -> S32
+                        }
+                    """.trimIndent())
+                        .shouldFind<SuperFunctionForOverrideNotFoundDiagnostic>()
+                }
+            }
+        }
+
         "widening the type of a parameter does not count as overriding" {
             validateModule("""
                 interface I {

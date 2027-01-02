@@ -4,16 +4,24 @@ import compiler.ast.AstFunctionAttribute
 import compiler.ast.type.NamedTypeReference
 import compiler.binding.AccessorKind
 import compiler.diagnostic.AccessorContractViolationDiagnostic
+import compiler.diagnostic.AmbiguousInvocationDiagnostic
 import compiler.diagnostic.AmbiguousMemberVariableAccessDiagnostic
 import compiler.diagnostic.ConflictingFunctionAttributesDiagnostic
+import compiler.diagnostic.ElementNotAccessibleDiagnostic
 import compiler.diagnostic.FunctionMissingAttributeDiagnostic
 import compiler.diagnostic.GetterAndSetterHaveDifferentTypesDiagnostics
+import compiler.diagnostic.IllegalAssignmentDiagnostic
+import compiler.diagnostic.MissingCallArguments
 import compiler.diagnostic.MultipleAccessorsForVirtualMemberVariableDiagnostic
 import compiler.diagnostic.NotAllMemberVariablesInitializedDiagnostic
 import compiler.diagnostic.OverrideAccessorDeclarationMismatchDiagnostic
+import compiler.diagnostic.SuperfluousSafeObjectTraversal
 import compiler.diagnostic.UnresolvedMemberVariableDiagnostic
+import compiler.diagnostic.UnsafeObjectTraversalDiagnostic
+import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.diagnostic.VirtualAndActualMemberVariableNameClashDiagnostic
 import compiler.lexer.Keyword
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.inspectors.forOne
 import io.kotest.matchers.collections.haveSize
@@ -637,6 +645,271 @@ class VirtualMemberVariableErrors : FreeSpec({
                 }
             """.trimIndent())
                 .shouldFind<NotAllMemberVariablesInitializedDiagnostic>()
+        }
+    }
+
+    "assignment to a getter-only property" - {
+        "member getter" {
+            validateModule("""
+                class C {
+                    get fn p(self) -> S32 = 1
+                }
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAssignmentDiagnostic> {
+                    it.message shouldBe "Member variable p is read-only"
+                }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+        }
+
+        "computed receiver with member getter" {
+            validateModule("""
+                class C {
+                    get fn p(self) -> S32 = 1
+                }
+                fn make() -> C = C()
+                fn test() {
+                    set make().p = 3
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAssignmentDiagnostic> {
+                    it.message shouldBe "Member variable p is read-only"
+                }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+        }
+
+        "computed receiver without a member" {
+            validateModule("""
+                class C {}
+                fn make() -> C = C()
+                fn test() {
+                    set make().p = 3
+                }
+            """.trimIndent())
+                .shouldFind<UnresolvedMemberVariableDiagnostic> {
+                    it.accessExpression.memberName.value shouldBe "p"
+                }
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "package getter" {
+            validateModule("""
+                class C {}
+                get fn p(self: C) -> S32 = 1
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAssignmentDiagnostic> {
+                    it.message shouldBe "Member variable p is read-only"
+                }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+        }
+
+        "unrelated extension with the same name" {
+            validateModule("""
+                class C {}
+                class Other {}
+                get fn p(self: Other) -> S32 = 1
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<UnresolvedMemberVariableDiagnostic> {
+                    it.accessExpression.memberName.value shouldBe "p"
+                }
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "ambiguous package getters" {
+            validateModule("""
+                interface X {}
+                interface Y {}
+                class C : X & Y {}
+                get fn p(self: X) -> S32 = 1
+                get fn p(self: Y) -> S32 = 2
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<AmbiguousInvocationDiagnostic>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "ambiguous member getters" {
+            validateModule("""
+                interface X {
+                    get fn p(self) -> S32
+                }
+                interface Y {
+                    get fn p(self) -> S32
+                }
+                class C : X & Y {}
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<AmbiguousInvocationDiagnostic>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "ambiguous member and package getter" {
+            validateModule("""
+                class C {
+                    get fn p(self) -> S32 = 1
+                }
+                get fn p(self: C) -> S32 = 2
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<AmbiguousInvocationDiagnostic>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "nullable receiver with plain access" {
+            validateModule("""
+                class C {
+                    get fn p(self) -> S32 = 1
+                }
+                fn test(c: mut C?) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<UnsafeObjectTraversalDiagnostic>()
+                .shouldFind<IllegalAssignmentDiagnostic>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+        }
+
+        "nullable receiver with safe access" {
+            validateModule("""
+                class C {
+                    get fn p(self) -> S32 = 1
+                }
+                fn test(c: mut C?) {
+                    set c?.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAssignmentDiagnostic>()
+                .shouldNotFind<UnsafeObjectTraversalDiagnostic>()
+                .shouldNotFind<SuperfluousSafeObjectTraversal>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+        }
+
+        "getter with invalid arity" {
+            validateModule("""
+                class C {
+                    get fn p(self, first: S32, second: S32) -> S32 = 1
+                }
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<AccessorContractViolationDiagnostic>()
+                .shouldFind<MissingCallArguments>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "getter and setter" {
+            validateModule("""
+                class C {
+                    get fn p(self) -> S32 = 1
+                    set fn p(self: mut _, value: S32) {}
+                }
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "generic package getter" {
+            validateModule("""
+                class Box<T> {}
+                get fn p<T>(self: Box<T>) -> S32 = 0
+                fn test(box: mut Box<S32>) {
+                    set box.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAssignmentDiagnostic>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+        }
+
+        "getter with unsatisfiable generic constraints" {
+            validateModule("""
+                interface Marker {}
+                class Box<T> {}
+                class NotMarker {}
+                get fn p<T : Marker>(self: Box<T>) -> S32 = 0
+                fn test(box: mut Box<NotMarker>) {
+                    set box.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    it.reason shouldBe "NotMarker is not a subtype of Marker"
+                }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "getter with an unsatisfiable direct receiver constraint" {
+            validateModule("""
+                interface Marker {}
+                class NotMarker {}
+                get fn p<T : Marker>(self: T) -> S32 = 0
+                fn test(value: mut NotMarker) {
+                    set value.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    it.reason shouldBe "NotMarker is not a subtype of Marker"
+                }
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+                .shouldNotFind<IllegalAssignmentDiagnostic>()
+        }
+
+        "inherited member getter" {
+            validateModule("""
+                interface I {
+                    get fn p(self) -> S32
+                }
+                class C : I {
+                    override get fn p(self) -> S32 = 1
+                }
+                fn test(c: mut C) {
+                    set c.p = 3
+                }
+            """.trimIndent())
+                .shouldFind<IllegalAssignmentDiagnostic>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
+        }
+
+        "inaccessible member getter" {
+            val dependency = CanonicalElementName.Package(listOf("module_A"))
+            validateModules(
+                IntegrationTestModule.of("module_A", """
+                    package module_A
+                    export class C {
+                        module get fn p(self) -> S32 = 1
+                    }
+                """.trimIndent()),
+                IntegrationTestModule.of("module_B", """
+                    package module_B
+                    import module_A.C
+                    fn test(c: mut C) {
+                        set c.p = 3
+                    }
+                """.trimIndent(), uses = setOf(dependency)),
+            )
+                .shouldFind<IllegalAssignmentDiagnostic>()
+                .shouldFind<ElementNotAccessibleDiagnostic>()
+                .shouldNotFind<UnresolvedMemberVariableDiagnostic>()
         }
     }
 

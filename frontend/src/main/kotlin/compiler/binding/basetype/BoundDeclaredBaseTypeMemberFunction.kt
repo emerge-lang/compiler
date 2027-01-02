@@ -120,6 +120,8 @@ class BoundDeclaredBaseTypeMemberFunction(
         isVirtual = determineVirtualityInner(receiverType, true)
     }
 
+    private var missingOverrideDiagnosticPendingReturnType = false
+
     private fun determineOverride(diagnosis: Diagnosis) {
         val isDeclaredOverride = attributes.firstOverrideAttribute != null
         if (isDeclaredOverride && !declaresReceiver) {
@@ -130,8 +132,13 @@ class BoundDeclaredBaseTypeMemberFunction(
 
         val superFns = findOverriddenFunctions(diagnosis)
         if (isDeclaredOverride) {
-            if (superFns.none() && parameters.parameters.none { it.typeAtDeclarationTime?.isErroneous ?: true }) {
-                diagnosis.functionDoesNotOverride(this)
+            if (superFns.none() && parameters.parameters.none { it.typeAtDeclarationTime?.isPartiallyUnresolved ?: true }) {
+                when {
+                    returnType == null && body is Body.SingleExpression -> {
+                        missingOverrideDiagnosticPendingReturnType = true
+                    }
+                    returnType?.isPartiallyUnresolved != true -> diagnosis.functionDoesNotOverride(this)
+                }
             }
         } else {
             if (superFns.any()) {
@@ -223,6 +230,14 @@ class BoundDeclaredBaseTypeMemberFunction(
     override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
             super.semanticAnalysisPhase2(diagnosis)
+
+            val inferredReturnType = returnType
+            if (missingOverrideDiagnosticPendingReturnType && inferredReturnType != null) {
+                missingOverrideDiagnosticPendingReturnType = false
+                if (!inferredReturnType.isPartiallyUnresolved) {
+                    diagnosis.functionDoesNotOverride(this)
+                }
+            }
         }
     }
 

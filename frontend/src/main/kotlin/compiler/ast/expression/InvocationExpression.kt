@@ -37,6 +37,10 @@ class InvocationExpression(
         boundArguments: List<BoundExpression<*>> = argumentExpressions.chain(nullSafeAccess?.contextWhenReceiverNotNull ?: boundReceiver?.modifiedContext ?: context).toList(),
         operandUsagesAppliedByCaller: Boolean = false,
         preferredFunction: BoundInvocationExpression.PreferredFunction? = null,
+        /** for error recovery after an unsafe traversal was reported: select overloads as if the receiver were non-null */
+        dispatchOnNonNullReceiver: Boolean = false,
+        /** true when the caller completed both receiver phases and owns its diagnostics and effects */
+        receiverAlreadyAnalysed: Boolean = false,
     ): BoundInvocationExpression {
         val contextForArguments = nullSafeAccess?.contextWhenReceiverNotNull ?: boundReceiver?.modifiedContext ?: context
         val contextAfterArguments = boundArguments.lastOrNull()?.modifiedContext ?: contextForArguments
@@ -58,6 +62,8 @@ class InvocationExpression(
             disambiguationBehavior,
             operandUsagesAppliedByCaller,
             preferredFunction,
+            dispatchOnNonNullReceiver,
+            receiverAlreadyAnalysed,
         )
     }
 }

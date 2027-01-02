@@ -123,7 +123,7 @@ class BoundIntersectionTypeReference private constructor(
         components.forEach { it.validate(forUsage, diagnosis) }
         inherentTypeBindings.diagnosticsForReporting().forEach(diagnosis::add)
 
-        if (astNode != null) {
+        if (astNode != null && !isPartiallyUnresolved) {
             val simplified = simplify()
             if (simplified !== this) {
                 diagnosis.simplifiableIntersectionType(astNode, simplified)

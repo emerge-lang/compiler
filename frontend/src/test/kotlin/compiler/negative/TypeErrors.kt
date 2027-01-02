@@ -999,6 +999,46 @@ class TypeErrors : FreeSpec({
                 }
         }
 
+        "erroneous components" - {
+            "directly erroneous" {
+                validateModule("""
+                    fn trigger(p: Missing & read Any) {}
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SimplifiableIntersectionTypeDiagnostic>()
+            }
+
+            "erroneous type argument" {
+                validateModule("""
+                    class Box<T> {}
+                    fn trigger(p: Box<Missing> & read Any) {}
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SimplifiableIntersectionTypeDiagnostic>()
+            }
+
+            "erroneous generic bound" {
+                validateModule("""
+                    fn trigger<T : Missing>(p: T & read Any) {}
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SimplifiableIntersectionTypeDiagnostic>()
+            }
+        }
+
+        "valid generic bound control" {
+            validateModule("""
+                fn trigger<T : Any>(p: T & read Any) {}
+            """.trimIndent())
+                .shouldFind<SimplifiableIntersectionTypeDiagnostic>()
+        }
+
         "conflicting components - same base type twice with different params" {
             validateModule("""
                 interface X<T> {}

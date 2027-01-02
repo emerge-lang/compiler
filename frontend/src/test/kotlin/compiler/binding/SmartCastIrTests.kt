@@ -1,7 +1,11 @@
 package compiler.compiler.binding
 
+import compiler.binding.BoundDeclaredFunction
+import compiler.binding.expression.BoundMemberVariableReadExpression
 import compiler.compiler.negative.moduleBackendIrAssumingNoErrors
+import compiler.compiler.negative.shouldFind
 import compiler.compiler.negative.validateModule
+import compiler.diagnostic.UnsafeObjectTraversalDiagnostic
 import io.github.tmarsteel.emerge.backend.api.ir.IrBooleanLiteralExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrClassFieldAccessExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIfExpression
@@ -12,9 +16,11 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrImplicitEvaluationExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrIntersectionType
 import io.github.tmarsteel.emerge.backend.api.ir.IrInvocationExpression
 import io.github.tmarsteel.emerge.backend.api.ir.IrModule
+import io.github.tmarsteel.emerge.backend.api.ir.IrReturnStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrSimpleType
 import io.github.tmarsteel.emerge.backend.api.ir.IrType
 import io.github.tmarsteel.emerge.backend.api.ir.IrVariableAccessExpression
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -94,6 +100,14 @@ class SmartCastIrTests : FreeSpec({
         fn rhsOfAnd(v: Bar?) -> Bool = not isNull(v) and v.p == "x"
         fn rhsOfOr(v: Bar?) -> Bool = isNull(v) or v.p == "x"
 
+        class SafeHolder {
+            field: S32 = 0
+            get fn computed(self) -> S32 = 1
+        }
+        fn nonNullFieldRead(holder: SafeHolder) -> S32 = holder.field
+        fn safeFieldRead(holder: SafeHolder?) -> S32? = holder?.field
+        fn safeGetterRead(holder: SafeHolder?) -> S32? = holder?.computed
+
         typealias Entry = own FileReader | read Directory | own Link
         token interface FileReader {
             fn currentSize(self: read _) -> U64
@@ -124,6 +138,13 @@ class SmartCastIrTests : FreeSpec({
         .single { it.canonicalName.simpleName == name }
         .overloads.single()
         .body!!
+
+    fun returnedExpression(name: String): IrExpression = collectIr(body(name))
+        .filterIsInstance<IrReturnStatement>()
+        .single()
+        .value
+        .declaration
+        .value
 
     fun readsOf(variableName: String, fnName: String): List<IrVariableAccessExpression> = collectIr(body(fnName))
         .filterIsInstance<IrVariableAccessExpression>()
@@ -184,6 +205,57 @@ class SmartCastIrTests : FreeSpec({
         val readsOfF = fieldAccesses.filter { it !== readOfP }
         // Foo & NonToken: the member variable of a NonToken class
         readsOfF.map { it.evaluatesTo.simpleName } shouldContainExactlyInAnyOrder listOf("Foo & NonToken", "Bar")
+    }
+
+    "a field read from a non-null receiver has non-null IR types" {
+        val result = returnedExpression("nonNullFieldRead")
+        val fieldAccess = collectIr(result).filterIsInstance<IrClassFieldAccessExpression>().single()
+
+        result.evaluatesTo.isNullable shouldBe false
+        fieldAccess.base.type.isNullable shouldBe false
+        fieldAccess.evaluatesTo.isNullable shouldBe false
+    }
+
+    "a safe field read has a non-null guarded access and a nullable final result" {
+        val result = returnedExpression("safeFieldRead")
+        val fieldAccess = collectIr(result).filterIsInstance<IrClassFieldAccessExpression>().single()
+
+        val guard = collectIr(result).filterIsInstance<IrIfExpression>().single { candidate ->
+            candidate.elseBranch?.let { branch -> collectIr(branch).any { it === fieldAccess } } == true
+        }
+        collectIr(guard.thenBranch).any { it === fieldAccess } shouldBe false
+        fieldAccess.base.type.isNullable shouldBe true
+        fieldAccess.evaluatesTo.isNullable shouldBe false
+        result.evaluatesTo.isNullable shouldBe true
+        result.evaluatesTo.simpleName shouldBe "S32"
+    }
+
+    "a plain field read from a nullable receiver has a nullable bound result" {
+        val (context, findings) = validateModule("""
+            class PlainHolder {
+                field: S32 = 0
+            }
+            fn plainNullableFieldRead(holder: PlainHolder?) -> S32? = holder.field
+        """.trimIndent())
+        findings.shouldFind<UnsafeObjectTraversalDiagnostic>()
+
+        val testModule = context.getRegisteredModule(CanonicalElementName.Package(listOf("testmodule")))
+        val function = testModule.sourceFiles.single().context.functions.single { it.name == "plainNullableFieldRead" }
+        val body = function.body.shouldBeInstanceOf<BoundDeclaredFunction.Body.SingleExpression>()
+        val read = body.expression.shouldBeInstanceOf<BoundMemberVariableReadExpression>()
+
+        read.type!!.isNullable shouldBe true
+    }
+
+    "a safe getter read has a non-null guarded invocation and a nullable final result" {
+        val result = returnedExpression("safeGetterRead")
+        val invocation = collectIr(result)
+            .filterIsInstance<IrInvocationExpression>()
+            .single { it.function.canonicalName.simpleName == "computed" }
+
+        invocation.evaluatesTo.isNullable shouldBe false
+        result.evaluatesTo.isNullable shouldBe true
+        result.evaluatesTo.simpleName shouldBe "S32"
     }
 
     "the right-hand side of and is evaluated only in the then-branch, with the refinement from the left-hand side" {

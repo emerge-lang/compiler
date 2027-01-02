@@ -60,7 +60,7 @@ class BoundMemberVariableReadExpression(
         val valueType = valueExpression.type ?: return null
 
         val unrefinedType = typeIfObjectNotNull
-            ?.withCombinedNullability(if (valueType.isNullable && isNullSafeAccess) TypeReference.Nullability.NULLABLE else TypeReference.Nullability.UNSPECIFIED)
+            ?.withCombinedNullability(if (valueType.isNullable) TypeReference.Nullability.NULLABLE else TypeReference.Nullability.UNSPECIFIED)
             ?: return null
 
         val path = refinablePath ?: return unrefinedType

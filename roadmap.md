@@ -158,14 +158,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     structurally equal types
 21. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-23. Diagnostic clarity
-    1. superfluous warning: given `Class X { y: S32 = 0 }`, `x: X?`, then `z: S32 = x.y ?: 1` produces two diagnostics:
-       an error that `x` may be null: correct  
-       a warning that `.y` is never null and thus the `?: 1` would be superfluous  
-       In this case, the warning should be omitted, preferably by having `.y` report type `S32?` because the receiver is nullable
-    2. with only a getter defined for a virtual property, `set o.v` should report that `v` is readonly, not that "X does not have a member named v".
-    3. suppress "does not override anything" if the function signature contains erroneous types
-    4. suppress "intersection can be simplified" if any of the intersected types has or contains an erroneous type
 24. freezing and ownership (see [docs/freezing.md](docs/freezing.md)), left for later:
     * a constructor call doesn't infer `ref` from the type it is assigned to: `h: own Holder<ref mut Box> = Holder(b)`
       needs `Holder::<ref mut Box>(b)`
