@@ -186,3 +186,33 @@ interface BoundExpression<out AstNode : Expression> : BoundStatement<AstNode> {
         }
     }
 }
+
+/**
+ * Applies [valueUsage] and returns the expression that must be used for phase 3 and IR generation.
+ * Usually this is `this`, but a directly captured expression can insert an implicit copy and return the resulting
+ * invocation. This is an extension so a wrapper delegating [BoundExpression] cannot accidentally return the hidden
+ * expression instead of itself.
+ */
+fun BoundExpression<*>.applyEvaluationResultUsage(valueUsage: ValueUsage, diagnosis: Diagnosis): BoundExpression<*> {
+    return when (this) {
+        is BoundIdentifierExpression -> applyAutocopyEvaluationResultUsage(valueUsage, diagnosis)
+        is BoundMemberVariableReadExpression -> applyAutocopyEvaluationResultUsage(valueUsage, diagnosis)
+        is BoundIndexAccessExpression -> applyAutocopyEvaluationResultUsage(valueUsage, diagnosis)
+        is BoundSharedValueExpression -> applyAutocopyEvaluationResultUsage(valueUsage, diagnosis)
+        else -> {
+            setEvaluationResultUsage(valueUsage)
+            this
+        }
+    }
+}
+
+/** Whether applying [valueUsage] would insert an autocopy instead of capturing this expression directly. */
+fun BoundExpression<*>.isAutocopyNeeded(valueUsage: ValueUsage): Boolean {
+    return when (this) {
+        is BoundIdentifierExpression -> isAutocopyNeededForCapture(valueUsage)
+        is BoundMemberVariableReadExpression -> isAutocopyNeededForCapture(valueUsage)
+        is BoundIndexAccessExpression -> isAutocopyNeededForCapture(valueUsage)
+        is BoundSharedValueExpression -> isAutocopyNeededForCapture(valueUsage)
+        else -> false
+    }
+}

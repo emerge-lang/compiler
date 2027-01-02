@@ -6,6 +6,7 @@ import compiler.binding.context.CTContext
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.binding.expression.BoundExpression
 import compiler.binding.expression.ValueUsage
+import compiler.binding.expression.applyEvaluationResultUsage
 import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.type.BoundTypeReference
 import compiler.diagnostic.Diagnosis
@@ -17,8 +18,11 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrTemporaryValueReference
 abstract class BoundAssignmentStatement<AstTarget : Expression>(
     override val context: ExecutionScopedCTContext,
     override val declaration: AssignmentStatement<AstTarget>,
-    val toAssignExpression: BoundExpression<*>
+    toAssignExpression: BoundExpression<*>
 ) : BoundStatement<AssignmentStatement<AstTarget>> {
+    var toAssignExpression = toAssignExpression
+        private set
+
     private val seanHelper = SeanHelper()
 
     final override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
@@ -47,6 +51,9 @@ abstract class BoundAssignmentStatement<AstTarget : Expression>(
 
     abstract fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis)
 
+    /** Called when applying the assigned value usage replaces the right-hand side with an effective expression. */
+    protected open fun assignedExpressionReplaced(original: BoundExpression<*>, replacement: BoundExpression<*>) {}
+
     final override fun semanticAnalysisPhase2(diagnosis: Diagnosis) {
         return seanHelper.phase2(diagnosis) {
             toAssignExpression.markEvaluationResultUsed()
@@ -58,7 +65,12 @@ abstract class BoundAssignmentStatement<AstTarget : Expression>(
 
             toAssignExpression.semanticAnalysisPhase2(diagnosis)
             additionalSemanticAnalysisPhase2(diagnosis)
-            toAssignExpression.setEvaluationResultUsage(assignedValueUsage)
+            val originalExpression = toAssignExpression
+            val effectiveExpression = originalExpression.applyEvaluationResultUsage(assignedValueUsage, diagnosis)
+            toAssignExpression = effectiveExpression
+            if (effectiveExpression !== originalExpression) {
+                assignedExpressionReplaced(originalExpression, effectiveExpression)
+            }
 
             toAssignExpression.type?.also { assignedType ->
                 assignmentTargetType?.also { targetType ->

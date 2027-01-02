@@ -3,12 +3,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 0. findings from alpha testing, to be implemented
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
-4. Autocopy / pass-by-value: passing a borrowed `UWord` into a capture slot isn't possible. A `.copy()` call is trivial
-   to resolve this; the compiler should automate this:
-   1. define a general `Copy` trait/interface
-   2. define an empty `Autocopy` on top of that
-   3. when a borrowed `Autocopy` is assigned to a `capture` slot, the compiler should insert `.copy()` automatically
-   4. make all core primitives (and string!) implement `Autocopy`
 6. documentation and presentation
    * from a user perspective. Github pages?
      * language syntax and semantics, maybe a good tutorial

@@ -697,7 +697,7 @@ class TypeErrors : FreeSpec({
                 x: A<S32> = A(2, false)
             """.trimIndent())
                 .shouldFind<ValueNotAssignableDiagnostic> {
-                    it.sourceType.toString() shouldBe "const Copyable & Equatable<out read Any?> & emerge.core.hash.Hashable & Printable"
+                    it.sourceType.toString() shouldBe "const Autocopy & Equatable<out read Any?> & emerge.core.hash.Hashable & Printable"
                     it.targetType.toString() shouldBe "const S32"
                 }
         }

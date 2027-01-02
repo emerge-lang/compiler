@@ -232,6 +232,19 @@ for the duration of the call (the default for the `self` receiver), `capture` me
 a reference (the default for all other parameters). This determines whether the reference is counted;
 see [refcounting optimizations.md](refcounting optimizations.md).
 
+### Autocopy
+
+`Copyable` declares the explicit `copy()` operation. `Autocopy : const Copyable` marks const values for which copying
+and sharing are observationally equivalent. Mutable `Copyable` types do not implement `Autocopy`.
+
+When a direct variable reference, member read, or index access of an `Autocopy` type would be rejected on entering a
+capture slot, the compiler inserts `copy()`. This covers capture parameters and receivers, local initializers and
+assignments, member and array assignments, and array literal elements. If the capture is valid, the reference is
+shared and no copy is inserted; in particular, valid read and const captures keep sharing.
+
+Returns, throws, and mixins never autocopy. Use an explicit `copy()` when one of those operations needs an independent
+value.
+
 ## More Syntax
 
 The general syntax is a mix of Kotlin and D, with some syntax-sugar from groovy.

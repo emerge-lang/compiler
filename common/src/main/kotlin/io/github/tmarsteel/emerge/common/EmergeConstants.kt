@@ -38,6 +38,7 @@ data object EmergeConstants {
         val STRING_TYPE_NAME = CanonicalElementName.BaseType(NAME, "String")
         val OS_STRING_TYPE_NAME = CanonicalElementName.BaseType(NAME, "OsString")
         val ANNOTATABLE_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Annotatable")
+        val AUTOCOPY_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Autocopy")
 
         /** Not in [NAME] itself, so it isn't imported by default */
         data object Annotations {
@@ -59,6 +60,7 @@ data object EmergeConstants {
             val STATEMENT_TARGET = CanonicalElementName.BaseType(NAME, "StatementTarget")
         }
 
+        const val COPY_FN_NAME = "copy"
         val IS_NULL_FN_NAME = CanonicalElementName.Function(NAME, "isNull")
         val BOOL_BITWISE_NOT_FN_NAME = CanonicalElementName.Function(BOOL_TYPE_NAME, "bitwiseNot")
         val BOOL_BITWISE_AND_FN_NAME = CanonicalElementName.Function(BOOL_TYPE_NAME, "bitwiseAnd")

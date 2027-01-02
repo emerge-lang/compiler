@@ -1487,6 +1487,7 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
             collectStackTrace,
             fillStackTraceOnThrow,
             identityCopy,
+            stringCopy,
         )
             + intrinsicNumberOperations
     )

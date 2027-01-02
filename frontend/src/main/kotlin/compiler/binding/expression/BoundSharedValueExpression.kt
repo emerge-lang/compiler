@@ -28,7 +28,7 @@ import io.github.tmarsteel.emerge.backend.api.ir.IrImplicitEvaluationExpression
  * [BoundSharedValueReference]s read.
  */
 class BoundSharedValueExpression(
-    val value: BoundExpression<*>,
+    value: BoundExpression<*>,
     /**
      * If true, the references may be evaluated after the code using this expression is done with it. The value is then
      * held by the statement that this expression is a part of, which has to
@@ -37,8 +37,39 @@ class BoundSharedValueExpression(
      * * execute [releaseCode] at its end
      */
     private val isHeldByStatement: Boolean = false,
-) : BoundExpression<Expression> by value {
+) : BoundExpression<Expression> {
+    /** The effective expression, which may differ from the original after autocopy is inserted. */
+    private var value = value
     private var irTemporary: IrCreateTemporaryValue? = null
+
+    // Explicit delegation is necessary because [value] can be replaced after semantic analysis phase 2. Kotlin's
+    // interface delegation would keep forwarding to the original expression.
+    override val context get() = value.context
+    override val declaration: Expression get() = value.declaration
+    override val modifiedContext get() = value.modifiedContext
+    override val isNoop get() = value.isNoop
+    override val type get() = value.type
+    override val borrowsFrom get() = value.borrowsFrom
+    override val notIsolatedBecause get() = value.notIsolatedBecause
+    override val implications get() = value.implications
+    override val isCompileTimeConstant get() = value.isCompileTimeConstant
+
+    override fun setExpectedEvaluationResultType(type: BoundTypeReference, diagnosis: Diagnosis) =
+        value.setExpectedEvaluationResultType(type, diagnosis)
+
+    override fun setExpectedElementType(elementType: BoundTypeReference, diagnosis: Diagnosis) =
+        value.setExpectedElementType(elementType, diagnosis)
+
+    override fun setExpectedReturnType(type: BoundTypeReference, diagnosis: Diagnosis) =
+        value.setExpectedReturnType(type, diagnosis)
+
+    override fun markEvaluationResultUsed() = value.markEvaluationResultUsed()
+    override fun setNothrow(boundary: NothrowViolationDiagnostic.SideEffectBoundary) = value.setNothrow(boundary)
+    override fun semanticAnalysisPhase1(diagnosis: Diagnosis) = value.semanticAnalysisPhase1(diagnosis)
+    override fun semanticAnalysisPhase2(diagnosis: Diagnosis) = value.semanticAnalysisPhase2(diagnosis)
+    override fun semanticAnalysisPhase3(diagnosis: Diagnosis) = value.semanticAnalysisPhase3(diagnosis)
+    override fun visitReadsBeyond(boundary: CTContext, visitor: ImpurityVisitor) = value.visitReadsBeyond(boundary, visitor)
+    override fun visitWritesBeyond(boundary: CTContext, visitor: ImpurityVisitor) = value.visitWritesBeyond(boundary, visitor)
 
     /** for [isHeldByStatement]: from its evaluation on, the value is one of the temporaries that the statement holds */
     lateinit var statementTemporaries: HeldTemporaries
@@ -62,7 +93,7 @@ class BoundSharedValueExpression(
     /**
      * An expression has only one usage; that is the most demanding one of this expression and all references to it.
      */
-    fun applyUsages() {
+    fun applyUsages(diagnosis: Diagnosis) {
         check(isHeldByStatement)
         usages
             .maxWithOrNull(compareBy(
@@ -71,7 +102,22 @@ class BoundSharedValueExpression(
                 { it.usageOwnership == VariableOwnership.CAPTURED },
                 { it.createsReference },
             ))
-            ?.let(value::setEvaluationResultUsage)
+            ?.let { applyToValue(it, diagnosis) }
+    }
+
+    internal fun applyAutocopyEvaluationResultUsage(valueUsage: ValueUsage, diagnosis: Diagnosis): BoundExpression<*> {
+        if (isHeldByStatement) {
+            usages.add(valueUsage)
+        } else {
+            applyToValue(valueUsage, diagnosis)
+        }
+        return this
+    }
+
+    internal fun isAutocopyNeededForCapture(valueUsage: ValueUsage): Boolean = value.isAutocopyNeeded(valueUsage)
+
+    private fun applyToValue(valueUsage: ValueUsage, diagnosis: Diagnosis) {
+        value = value.applyEvaluationResultUsage(valueUsage, diagnosis)
     }
 
     // if held by the statement, that is what keeps the value alive

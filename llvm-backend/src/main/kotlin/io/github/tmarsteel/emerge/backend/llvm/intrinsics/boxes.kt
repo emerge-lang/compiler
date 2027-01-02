@@ -19,3 +19,17 @@ internal val identityCopy = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmPoi
         ret(self)
     }
 }
+
+internal val stringCopy = KotlinLlvmFunction.define<EmergeLlvmContext, LlvmPointerType<out EmergeHeapAllocated>>(
+    "emerge.core.String::copy",
+    PointerToAnyEmergeValue,
+) {
+    instructionAliasAttributes()
+
+    val self by param(PointerToAnyEmergeValue)
+
+    body {
+        self.afterReferenceCreated(false)
+        ret(self)
+    }
+}

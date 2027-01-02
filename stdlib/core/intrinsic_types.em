@@ -21,7 +21,7 @@ export class Nothing : const Any {
     }
 }
 
-export class F32 : const Any {
+export class F32 : Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow fn toF64(self) -> F64
@@ -46,9 +46,11 @@ export class F32 : const Any {
     export intrinsic nothrow fn toSWordLossy(self) -> SWord
     export intrinsic fn asUWord(self) -> UWord
     export intrinsic nothrow fn toUWordLossy(self) -> UWord
+
+    export override nothrow intrinsic fn copy(self) -> F32
 }
 
-export class F64 : const Any {
+export class F64 : Autocopy {
     private nothrow constructor {}
 
     export intrinsic fn asS8(self) -> S8
@@ -74,6 +76,8 @@ export class F64 : const Any {
 
     export intrinsic fn asF32(self) -> F32
     export intrinsic nothrow fn toF32Lossy(self) -> F32
+
+    export override nothrow intrinsic fn copy(self) -> F64
 }
 
 // Conversions between the number types come in three names:
@@ -83,7 +87,7 @@ export class F64 : const Any {
 //   target type and read with its sign, floats are rounded to the nearest representable value.
 // There is no identity conversion; copy() exists for that.
 
-export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<S8> & Copyable {
+export class S8 : Printable & Hashable & Equatable<S8> & Comparable<S8> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S8
@@ -177,7 +181,7 @@ export class S8 : const Any & Printable & Hashable & Equatable<S8> & Comparable<
     }
 }
 
-export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<U8> & Copyable {
+export class U8 : Printable & Hashable & Equatable<U8> & Comparable<U8> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U8
@@ -255,7 +259,7 @@ export class U8 : const Any & Printable & Hashable & Equatable<U8> & Comparable<
     }
 }
 
-export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparable<S16> & Copyable {
+export class S16 : Printable & Hashable & Equatable<S16> & Comparable<S16> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S16
@@ -350,7 +354,7 @@ export class S16 : const Any & Printable & Hashable & Equatable<S16> & Comparabl
     }
 }
 
-export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparable<U16> & Copyable {
+export class U16 : Printable & Hashable & Equatable<U16> & Comparable<U16> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U16
@@ -430,7 +434,7 @@ export class U16 : const Any & Printable & Hashable & Equatable<U16> & Comparabl
     }
 }
 
-export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparable<S32> & Copyable {
+export class S32 : Printable & Hashable & Equatable<S32> & Comparable<S32> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S32
@@ -527,7 +531,7 @@ export class S32 : const Any & Printable & Hashable & Equatable<S32> & Comparabl
     }
 }
 
-export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparable<U32> & Copyable {
+export class U32 : Printable & Hashable & Equatable<U32> & Comparable<U32> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U32
@@ -612,7 +616,7 @@ export class U32 : const Any & Printable & Hashable & Equatable<U32> & Comparabl
     }
 }
 
-export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparable<S64> & Copyable {
+export class S64 : Printable & Hashable & Equatable<S64> & Comparable<S64> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> S64
@@ -717,7 +721,7 @@ export class S64 : const Any & Printable & Hashable & Equatable<S64> & Comparabl
     }
 }
 
-export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparable<U64> & Copyable {
+export class U64 : Printable & Hashable & Equatable<U64> & Comparable<U64> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> U64
@@ -789,7 +793,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
         // 2^64-1 in base 2, plus a sign, is at most 65 chars
         var buf: own _ = Array.new::<S8>(65, SPACE_CODEPOINT)
         var insertionIndex: UWord = buf.size
-        var remainingNumber = self.copy()
+        var remainingNumber = self
         baseU64 = base.toU64()
         while remainingNumber != 0 {
             set insertionIndex -= 1
@@ -845,7 +849,7 @@ export class U64 : const Any & Printable & Hashable & Equatable<U64> & Comparabl
     }
 }
 
-export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Comparable<SWord> & Copyable {
+export class SWord : Printable & Hashable & Equatable<SWord> & Comparable<SWord> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn unaryMinus(self) -> SWord
@@ -930,7 +934,7 @@ export class SWord : const Any & Printable & Hashable & Equatable<SWord> & Compa
     export intrinsic fn fromString(borrow string: String, base: UWord) -> SWord
 }
 
-export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Comparable<UWord> & Copyable {
+export class UWord : Printable & Hashable & Equatable<UWord> & Comparable<UWord> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> UWord
@@ -997,7 +1001,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
-        state.addRaw(self.copy())
+        state.addRaw(self)
     }
 
     export override nothrow intrinsic fn copy(self) -> UWord
@@ -1011,7 +1015,7 @@ export class UWord : const Any & Printable & Hashable & Equatable<UWord> & Compa
     export intrinsic fn fromString(borrow string: String, base: UWord) -> UWord
 }
 
-export class Bool : const Any & Printable & Hashable & Equatable<Bool> & Copyable {
+export class Bool : Printable & Hashable & Equatable<Bool> & Autocopy {
     private nothrow constructor {}
 
     export intrinsic nothrow operator fn bitwiseNot(self) -> Bool
