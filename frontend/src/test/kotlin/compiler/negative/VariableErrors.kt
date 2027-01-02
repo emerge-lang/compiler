@@ -10,6 +10,7 @@ import compiler.diagnostic.MultipleVariableDeclarationsDiagnostic
 import compiler.diagnostic.TypeDeductionErrorDiagnostic
 import compiler.diagnostic.UndefinedIdentifierDiagnostic
 import compiler.diagnostic.UnknownTypeDiagnostic
+import compiler.diagnostic.UnreachableCodeDiagnostic
 import compiler.diagnostic.ValueNotAssignableDiagnostic
 import compiler.diagnostic.VariableAccessedBeforeInitializationDiagnostic
 import io.kotest.core.spec.style.FreeSpec
@@ -463,6 +464,253 @@ class VariableErrors : FreeSpec({
                     """.trimIndent())
                         .shouldFind<IllegalAssignmentDiagnostic> {
                             it.message shouldContain "may have already been initialized"
+                        }
+                }
+            }
+
+            "branches that do not continue normally" - {
+                "initialization on the continuing branch is sufficient" - {
+                    for ((exitKind, declarations, exit) in listOf(
+                        Triple("return", "", "return"),
+                        Triple("throw", "intrinsic fn makeEx() -> own Throwable", "throw makeEx()"),
+                        Triple("definitely throwing call", "intrinsic fn definitelyThrows() -> Nothing", "definitelyThrows()"),
+                        Triple("termination", "intrinsic nothrow fn terminateProgram() -> Nothing", "terminateProgram()"),
+                    )) {
+                        "a guaranteed $exitKind branch is excluded from the join" {
+                            validateModule("""
+                                intrinsic fn cond() -> Bool
+                                fn use(p: S32) {}
+                                $declarations
+                                fn test() {
+                                    x: S32
+                                    if cond() {
+                                        $exit
+                                    } else {
+                                        set x = 1
+                                    }
+                                    use(x)
+                                }
+                            """.trimIndent())
+                                .shouldHaveNoDiagnostics()
+                        }
+                    }
+                }
+
+                "a write followed by return does not count on the continuing path" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        fn use(p: S32) {}
+                        fn test() {
+                            x: S32
+                            if cond() {
+                                set x = 1
+                                return
+                            }
+                            use(x)
+                        }
+                    """.trimIndent())
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe false
+                        }
+                }
+
+                "a branch that only may return remains in the join" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        fn use(p: S32) {}
+                        fn test() {
+                            x: S32
+                            if cond() {
+                                if cond() {
+                                    return
+                                }
+                                set x = 1
+                            }
+                            use(x)
+                        }
+                    """.trimIndent())
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe true
+                        }
+                }
+
+                "a returning loop body does not count after the loop" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        fn use(p: S32) {}
+                        fn test() {
+                            var x: S32
+                            while cond() {
+                                set x = 1
+                                return
+                            }
+                            use(x)
+                        }
+                    """.trimIndent())
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe false
+                        }
+                }
+
+                "a write followed by break does not count later in the iteration" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        fn use(p: S32) {}
+                        fn test() {
+                            while cond() {
+                                var x: S32
+                                if cond() {
+                                    set x = 1
+                                    break
+                                }
+                                use(x)
+                            }
+                        }
+                    """.trimIndent())
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe false
+                        }
+                }
+
+                "a write followed by continue does not count later in the iteration" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        fn use(p: S32) {}
+                        fn test() {
+                            while cond() {
+                                var x: S32
+                                if cond() {
+                                    set x = 1
+                                    continue
+                                }
+                                use(x)
+                            }
+                        }
+                    """.trimIndent())
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe false
+                        }
+                }
+
+                "a break origin still counts after the loop" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        fn use(p: S32) {}
+                        fn test() {
+                            var x: S32
+                            while cond() {
+                                set x = 1
+                                break
+                            }
+                            use(x)
+                        }
+                    """.trimIndent())
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe true
+                        }
+                }
+
+                "a write before a caught throw remains in the initialization join" {
+                    validateModule("""
+                        intrinsic fn makeEx() -> own Throwable
+                        fn use(p: S32) {}
+                        fn test() {
+                            x: S32
+                            try {
+                                set x = 1
+                                throw makeEx()
+                            } catch e {
+                            }
+                            use(x)
+                        }
+                    """.trimIndent())
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe true
+                        }
+                }
+
+                "a second initialization after a caught write is rejected" {
+                    validateModule("""
+                        intrinsic fn makeEx() -> own Throwable
+                        fn test() {
+                            x: S32
+                            try {
+                                set x = 1
+                                throw makeEx()
+                            } catch e {
+                            }
+                            set x = 2
+                        }
+                    """.trimIndent())
+                        .shouldFind<IllegalAssignmentDiagnostic> {
+                            it.message shouldContain "may have already been initialized"
+                        }
+                }
+
+                "a write before a nested caught throw also remains in the join" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        intrinsic fn makeEx() -> own Throwable
+                        fn test() {
+                            x: S32
+                            try {
+                                if cond() {
+                                    set x = 1
+                                    throw makeEx()
+                                } else {
+                                }
+                            } catch e {
+                            }
+                            set x = 2
+                        }
+                    """.trimIndent())
+                        .shouldFind<IllegalAssignmentDiagnostic> {
+                            it.message shouldContain "may have already been initialized"
+                        }
+                }
+
+                "normal try and catch paths both contribute initialization" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        intrinsic fn makeEx() -> own Throwable
+                        fn use(p: S32) {}
+                        fn test() {
+                            var x: S32
+                            try {
+                                set x = 1
+                                if cond() {
+                                    throw makeEx()
+                                } else {
+                                    set x = 2
+                                }
+                            } catch e {
+                                set x = 3
+                            }
+                            use(x)
+                        }
+                    """.trimIndent())
+                        .shouldHaveNoDiagnostics()
+                }
+
+                "all branches non-normal are handled without an empty reduction" {
+                    validateModule("""
+                        intrinsic fn cond() -> Bool
+                        intrinsic fn makeEx() -> own Throwable
+                        fn use(p: S32) {}
+                        fn test() {
+                            var x: S32
+                            if cond() {
+                                set x = 1
+                                return
+                            } else {
+                                throw makeEx()
+                            }
+                            use(x)
+                        }
+                    """.trimIndent())
+                        .shouldFind<UnreachableCodeDiagnostic>()
+                        .shouldFind<VariableAccessedBeforeInitializationDiagnostic> {
+                            it.maybeInitialized shouldBe false
                         }
                 }
             }

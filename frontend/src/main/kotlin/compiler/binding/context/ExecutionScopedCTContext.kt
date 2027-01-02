@@ -659,6 +659,19 @@ private interface JoinExecutionScopedCTContext : ExecutionScopedCTContext, Ephem
 private val ExecutionScopedCTContext.withoutJoins: ExecutionScopedCTContext
     get() = if (this is JoinExecutionScopedCTContext) delegateWithoutJoins else this
 
+private fun EphemeralStateClass<*, *, *>.shouldJoinOnlyBranchesThatCompleteNormally(
+    context: ExecutionScopedCTContext,
+    isTryCatchJoin: Boolean = false,
+): Boolean {
+    if (!joinsOnlyBranchesThatCompleteNormally) {
+        return false
+    }
+    if (joinsOnlyBranchesThatCompleteNormallyInTryContext) {
+        return true
+    }
+    return !isTryCatchJoin && !context.isInTryContext
+}
+
 /**
  * Models the context after a conditional branch, where the branch may or may not be taken at runtime.
  * Information from [whenNotTaken] is definitely available and [SideEffect]s from [atEndOfBranch] are considered
@@ -696,7 +709,7 @@ class SingleBranchJoinExecutionScopedCTContext(
         subject: Subject,
     ): State {
         val stateWhenNotTaken = whenNotTaken.getEphemeralStateRelativeTo(beforeBranch, stateOfPredecessor, stateClass, subject)
-        if (stateClass.joinsOnlyBranchesThatCompleteNormally && !atEndOfBranch.canCompleteNormally(beforeBranch)) {
+        if (stateClass.shouldJoinOnlyBranchesThatCompleteNormally(beforeBranch) && !atEndOfBranch.canCompleteNormally(beforeBranch)) {
             return stateWhenNotTaken
         }
 
@@ -714,6 +727,7 @@ class SingleBranchJoinExecutionScopedCTContext(
 class MultiBranchJoinExecutionScopedCTContext(
     private val beforeBranch: ExecutionScopedCTContext,
     private val atEndOfBranches: Iterable<ExecutionScopedCTContext>,
+    private val isTryCatchJoin: Boolean = false,
 ) : ExecutionScopedCTContext by beforeBranch.withoutJoins, JoinExecutionScopedCTContext {
     override val delegate get() = beforeBranch
     override val delegateWithoutJoins = beforeBranch.withoutJoins
@@ -738,7 +752,7 @@ class MultiBranchJoinExecutionScopedCTContext(
         subject: Subject,
     ): State {
         var branches = atEndOfBranches.asSequence()
-        if (stateClass.joinsOnlyBranchesThatCompleteNormally) {
+        if (stateClass.shouldJoinOnlyBranchesThatCompleteNormally(beforeBranch, isTryCatchJoin)) {
             branches = branches.filter { it.canCompleteNormally(beforeBranch) }
             if (branches.none()) {
                 // the code after is unreachable
@@ -802,7 +816,7 @@ class LoopExitJoinExecutionScopedCTContext(
         stateClass: EphemeralStateClass<Subject, State, *>,
         subject: Subject,
     ): State {
-        val exits = if (stateClass.joinsOnlyBranchesThatCompleteNormally) {
+        val exits = if (stateClass.shouldJoinOnlyBranchesThatCompleteNormally(beforeLoop)) {
             listOf(atEndOfBody).filter { it.canCompleteNormally(beforeLoop) } + loopContext.jumpOrigins
         } else {
             listOf(atEndOfBody)

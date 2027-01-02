@@ -3,6 +3,7 @@ package compiler.compiler.negative
 import compiler.ast.type.TypeMutability
 import compiler.binding.context.ExecutionScopedCTContext
 import compiler.diagnostic.AbstractInheritedFunctionNotImplementedDiagnostic
+import compiler.diagnostic.ClassMemberVariableNotInitializedDuringObjectConstructionDiagnostic
 import compiler.diagnostic.IllegalMixinRepetitionDiagnostic
 import compiler.diagnostic.MixinNotAllowedDiagnostic
 import compiler.diagnostic.ObjectUsedBeforeMixinInitializationDiagnostic
@@ -111,6 +112,86 @@ class MixinErrors : FreeSpec({
             }
         """.trimIndent())
             .shouldFind<ObjectUsedBeforeMixinInitializationDiagnostic>()
+    }
+
+    "member initialization with a mixin after branches that may throw" - {
+        "a throwing branch plus an initializing other branch is accepted" {
+            validateModule("""
+                interface I {
+                    fn test(self) -> S32
+                }
+                intrinsic fn provideSomeI() -> own I
+                intrinsic fn flipCoin() -> Bool
+                intrinsic fn makeEx() -> own Throwable
+                class Bar : I {
+                    x: S32
+
+                    constructor {
+                        mixin provideSomeI()
+                        if flipCoin() {
+                            throw makeEx()
+                        } else {
+                            set self.x = 3
+                        }
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "initialization on every throwing path is accepted" {
+            validateModule("""
+                interface I {
+                    fn test(self) -> S32
+                }
+                intrinsic fn provideSomeI() -> own I
+                intrinsic fn flipCoin() -> Bool
+                intrinsic fn makeEx() -> own Throwable
+                class Bar : I {
+                    x: S32
+
+                    constructor {
+                        mixin provideSomeI()
+                        if flipCoin() {
+                            set self.x = 1
+                            throw makeEx()
+                        } else {
+                            set self.x = 2
+                            throw makeEx()
+                        }
+                    }
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "a path that may complete normally without initialization remains diagnosed" {
+            validateModule("""
+                interface I {
+                    fn test(self) -> S32
+                }
+                intrinsic fn provideSomeI() -> own I
+                intrinsic fn flipCoin() -> Bool
+                intrinsic fn makeEx() -> own Throwable
+                class Bar : I {
+                    x: S32
+
+                    constructor {
+                        mixin provideSomeI()
+                        if flipCoin() {
+                            if flipCoin() {
+                                throw makeEx()
+                            }
+                        } else {
+                            set self.x = 3
+                        }
+                    }
+                }
+            """.trimIndent())
+                .shouldFind<ClassMemberVariableNotInitializedDuringObjectConstructionDiagnostic> {
+                    it.memberDeclaration.name.value shouldBe "x"
+                }
+        }
     }
 
     "indirect inheritance" - {

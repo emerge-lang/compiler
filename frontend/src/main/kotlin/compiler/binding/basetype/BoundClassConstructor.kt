@@ -194,9 +194,11 @@ class BoundClassConstructor(
                 )
             }
 
-            val partialInitState = boundBody.modifiedContext.getEphemeralState(PartialObjectInitialization, selfVariableForInitCode)
-            partialInitState.getUninitializedMembers(classDef).forEach {
-                diagnosis.add(ClassMemberVariableNotInitializedDuringObjectConstructionDiagnostic(it.entryDeclaration))
+            if (!boundBody.modifiedContext.getEphemeralState(CallFrameExit).isGuaranteedToReturnThrowOrTerminate) {
+                val partialInitState = boundBody.modifiedContext.getEphemeralState(PartialObjectInitialization, selfVariableForInitCode)
+                partialInitState.getUninitializedMembers(classDef).forEach {
+                    diagnosis.add(ClassMemberVariableNotInitializedDuringObjectConstructionDiagnostic(it.entryDeclaration))
+                }
             }
         }
     }

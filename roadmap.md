@@ -158,20 +158,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     structurally equal types
 21. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-22. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
-    the code after it:
-    ```
-    x: S32
-    if cond() {
-        return
-    } else {
-        set x = 1
-    }
-    use(x) // reported as possibly uninitialized
-    ```
-    The joins after branches can leave such branches out per `EphemeralStateClass` (`joinsOnlyBranchesThatCompleteNormally`,
-    built for the smart casts). `VariableInitialization` (and maybe other classes) could opt in, too; it changes
-    existing analyses, so it needs its own tests.
 23. Diagnostic clarity
     1. superfluous warning: given `Class X { y: S32 = 0 }`, `x: X?`, then `z: S32 = x.y ?: 1` produces two diagnostics:
        an error that `x` may be null: correct  

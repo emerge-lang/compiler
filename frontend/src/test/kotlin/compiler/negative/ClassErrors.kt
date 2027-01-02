@@ -47,6 +47,7 @@ import io.kotest.matchers.collections.haveSize
 import io.kotest.matchers.collections.shouldBeSingleton
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 
 class ClassErrors : FreeSpec({
@@ -524,6 +525,134 @@ class ClassErrors : FreeSpec({
                 .shouldFind<ClassMemberVariableNotInitializedDuringObjectConstructionDiagnostic> {
                     it.memberDeclaration.name.value shouldBe "y"
                 }
+        }
+
+        "initialization after branches that may throw" - {
+            "a throwing branch plus an initializing other branch is accepted" {
+                validateModule("""
+                    class Foo {
+                        cond: Bool = init
+                        x: S32
+
+                        constructor {
+                            if self.cond {
+                                throw makeEx()
+                            } else {
+                                set self.x = 3
+                            }
+                        }
+                    }
+                    intrinsic fn makeEx() -> own Throwable
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "a write before a caught throw remains in the member initialization join" {
+                validateModule("""
+                    intrinsic fn makeEx() -> own Throwable
+                    class Foo {
+                        x: S32
+
+                        constructor {
+                            try {
+                                set self.x = 1
+                                throw makeEx()
+                            } catch e {
+                            }
+                            set self.x = 2
+                        }
+                    }
+                """.trimIndent())
+                    .shouldFind<IllegalAssignmentDiagnostic> {
+                        it.message shouldContain "may already have been initialized"
+                    }
+            }
+
+            "initialization on every throwing path is accepted" {
+                validateModule("""
+                    intrinsic fn cond() -> Bool
+                    intrinsic fn makeEx() -> own Throwable
+                    class Foo {
+                        x: S32
+
+                        constructor {
+                            if cond() {
+                                set self.x = 1
+                                throw makeEx()
+                            } else {
+                                set self.x = 2
+                                throw makeEx()
+                            }
+                        }
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "missing initialization on a throwing path is accepted when no path completes normally" {
+                validateModule("""
+                    intrinsic fn cond() -> Bool
+                    intrinsic fn makeEx() -> own Throwable
+                    class Foo {
+                        x: S32
+
+                        constructor {
+                            if cond() {
+                                throw makeEx()
+                            } else {
+                                set self.x = 2
+                                throw makeEx()
+                            }
+                        }
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "a normally completing path without initialization remains diagnosed" {
+                validateModule("""
+                    intrinsic fn cond() -> Bool
+                    intrinsic fn makeEx() -> own Throwable
+                    class Foo {
+                        x: S32
+
+                        constructor {
+                            if cond() {
+                                set self.x = 1
+                                throw makeEx()
+                            } else {
+                            }
+                        }
+                    }
+                """.trimIndent())
+                    .shouldFind<ClassMemberVariableNotInitializedDuringObjectConstructionDiagnostic> {
+                        it.memberDeclaration.name.value shouldBe "x"
+                    }
+            }
+
+            "a path that may complete normally without initialization remains diagnosed" {
+                validateModule("""
+                    class Foo {
+                        cond: Bool = init
+                        other: Bool = init
+                        x: S32
+
+                        constructor {
+                            if self.cond {
+                                if self.other {
+                                    throw makeEx()
+                                }
+                            } else {
+                                set self.x = 3
+                            }
+                        }
+                    }
+                    intrinsic fn makeEx() -> own Throwable
+                """.trimIndent())
+                    .shouldFind<ClassMemberVariableNotInitializedDuringObjectConstructionDiagnostic> {
+                        it.memberDeclaration.name.value shouldBe "x"
+                    }
+            }
         }
 
         "member variable has maybe been initialized" - {
