@@ -23,6 +23,7 @@ import compiler.ast.expression.NullLiteralExpression
 import compiler.ast.expression.NumericLiteralExpression
 import compiler.ast.expression.ParenthesisedExpression
 import compiler.ast.expression.StringLiteralExpression
+import compiler.ast.expression.StringTemplateExpression as AstStringTemplateExpression
 import compiler.ast.type.AstTypeArgument
 import compiler.ast.type.TypeReference
 import compiler.lexer.IdentifierToken
@@ -37,6 +38,7 @@ import compiler.lexer.KeywordToken
 import compiler.lexer.NumericLiteralToken
 import compiler.lexer.Operator
 import compiler.lexer.OperatorToken
+import compiler.lexer.StringInterpolationDelimiterToken
 import compiler.lexer.StringLiteralContentToken
 import compiler.parser.CastExpressionPostfix
 import compiler.parser.ExpressionPostfix
@@ -129,6 +131,41 @@ val StringLiteralExpression = sequence("string literal") {
         StringLiteralExpression(startDelimiter, content, endDelimiter)
     }
 
+private val StringInterpolation: Rule<AstStringTemplateExpression.Interpolation> = sequence("string interpolation") {
+    stringInterpolationOpen()
+    ref(Expression)
+    stringInterpolationClose()
+}
+    .astTransformation { tokens ->
+        val openingDelimiter = tokens.next() as StringInterpolationDelimiterToken
+        val expression = tokens.next() as AstExpression
+        val closingDelimiter = tokens.next() as StringInterpolationDelimiterToken
+        AstStringTemplateExpression.Interpolation(openingDelimiter, expression, closingDelimiter)
+    }
+
+val StringTemplateExpression: Rule<AstStringTemplateExpression> = sequence("string template") {
+    operator(Operator.STRING_DELIMITER)
+    stringLiteralContent()
+    repeatingAtLeastOnce {
+        ref(StringInterpolation)
+        stringLiteralContent()
+    }
+    operator(Operator.STRING_DELIMITER)
+}
+    .astTransformation { tokens ->
+        val startingDelimiter = tokens.next() as OperatorToken
+        val contents = mutableListOf(tokens.next() as StringLiteralContentToken)
+        val interpolations = mutableListOf<AstStringTemplateExpression.Interpolation>()
+
+        while (tokens.peek() is AstStringTemplateExpression.Interpolation) {
+            interpolations.add(tokens.next() as AstStringTemplateExpression.Interpolation)
+            contents.add(tokens.next() as StringLiteralContentToken)
+        }
+
+        val endingDelimiter = tokens.next() as OperatorToken
+        AstStringTemplateExpression(startingDelimiter, contents, interpolations, endingDelimiter)
+    }
+
 val ArrayLiteralExpression = sequence("array literal") {
     operator(Operator.SBRACE_OPEN)
     optional {
@@ -167,12 +204,14 @@ val LiteralExpression = sequence("literal") {
     eitherOf {
         numericLiteral()
         ref(StringLiteralExpression)
+        ref(StringTemplateExpression)
     }
 }
     .astTransformation { tokens ->
         when (val valueToken = tokens.next()!!) {
             is NumericLiteralToken -> NumericLiteralExpression(valueToken)
             is StringLiteralExpression -> valueToken
+            is AstStringTemplateExpression -> valueToken
             else -> throw InternalCompilerError("Unsupported literal value $valueToken")
         }
     }

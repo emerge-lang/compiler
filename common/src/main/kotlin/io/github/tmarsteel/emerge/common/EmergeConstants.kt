@@ -117,6 +117,8 @@ data object EmergeConstants {
 
     data object StdModule {
         val NAME = CanonicalElementName.Package(listOf("emerge", "std"))
+        val PRINTABLE_TYPE_NAME = CanonicalElementName.BaseType(NAME, "Printable")
+        val IN_MEMORY_PRINT_STREAM_TYPE_NAME = CanonicalElementName.BaseType(NAME.plus("io"), "InMemoryPrintStream")
     }
 
     data object PlatformModule {

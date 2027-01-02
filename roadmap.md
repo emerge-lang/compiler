@@ -9,10 +9,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    2. define an empty `Autocopy` on top of that
    3. when a borrowed `Autocopy` is assigned to a `capture` slot, the compiler should insert `.copy()` automatically
    4. make all core primitives (and string!) implement `Autocopy`
-5. string templates
-      * interpolation like in Kotlin instead of concatenation like in Java or D
-      * make that work with the Printable interface. So e.g. a template "a ${x} b ${y} c" desugars to an
-        memory-buffered printstream, with calls to put of "a ", x.printTo(...), " b ", y.printTo(...), " c"
 6. documentation and presentation
    * from a user perspective. Github pages?
      * language syntax and semantics, maybe a good tutorial

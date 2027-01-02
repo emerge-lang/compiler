@@ -14,7 +14,7 @@ A backslash starts an escape sequence:
 | `\"`        | `"`                                                |
 | `\\`        | `\`                                                |
 | `\u{…}`     | the unicode code point with the hexadecimal number between the braces, e.g. `\u{E4}` for `ä`, `\u{1F600}` for `😀` |
-| `\{…}`      | reserved for [string interpolation](#string-interpolation); an error for now |
+| `\{…}`      | starts [string interpolation](#string-interpolation); the expression goes between the braces |
 
 Every other character after a backslash is an error. That keeps all of them free for later additions: no existing
 code can change its meaning when one is added.
@@ -51,25 +51,30 @@ The type is `U32` everywhere, as for every other `string[index]`.
 
 ## String interpolation
 
-Not implemented yet; the syntax is decided and reserved. An expression in `\{` and `}` is evaluated, and its result
-inserted into the string:
+An expression in `\{` and `}` is evaluated, and its result is inserted into the string:
 
 ```
 greeting = "Hello \{name}, you have \{inbox.size} new messages"
 ```
 
-Until it is implemented, `\{` is an error. To write a backslash followed by `{`, escape the backslash: `"\\{"`.
+Interpolated expressions are evaluated from left to right, exactly once. If an expression or its printing throws, the
+later parts of the template are not evaluated. To write a backslash followed by `{`, escape the backslash: `"\\{"`.
 
-Still open:
+The value of an interpolated expression must be non-null and have an applicable `printTo` function. Types implementing
+`Printable` provide this function through the interface; `String` also supports interpolation. There is no implicit
+`toString()` or null conversion.
 
-* How the value of the expression becomes text: `toString()`, or an interface for appending to a string builder,
-  which needs no intermediate string.
-* Whether format options get a syntax inside the braces, e.g. for padding or hexadecimal numbers, or are left to
-  functions.
+A template writes its literal chunks and interpolated values into one memory-buffered `PrintStream`, then creates a
+fresh `own String` from the buffered bytes. Values are appended directly with `printTo`, without creating an
+intermediate string for each value. Templates are potentially throwing and are not compile-time constants; plain
+string literals keep their existing constant and `nothrow` behavior.
+
+There is no formatting syntax inside the braces. Use a function call in the expression for padding, number bases, and
+other formatting.
 
 For the lexer, the expression in the braces is a sequence of ordinary tokens, followed by the rest of the literal.
 It finds the closing `}` by counting braces, as the expression can contain braces itself
-(`"\{if x { a } else { b }}"`), and has to handle string literals nested in it (`"\{greet("world")}"`).
+(`"\{if x { a; } else { b; }}"`), and has to handle string literals nested in it (`"\{greet("world")}"`).
 
 ### Decided against
 
@@ -103,10 +108,12 @@ It finds the closing `}` by counting braces, as the expression can contain brace
 |------------------------------------------|---------------------------------------------------------------------|-------------------------------------|
 | decoding source files                    | `SourceSet.load` and `SourceTextDecoder` in `frontend/…/lexer`      | `MalformedSourceEncodingDiagnostic` |
 | string literals and escape sequences     | `collectStringContent` and the functions below it in `lexer.kt`     | `IllegalEscapeSequenceDiagnostic`   |
+| string templates                         | `StringTemplateExpression`, `BoundStringTemplateExpression`         | `StringInterpolationNotPrintableDiagnostic` |
 | `"#"[0]` as a constant                   | `AstIndexAccessExpression`, `BoundStringLiteralCodepointExpression` | `StringLiteralIndexOutOfBoundsDiagnostic` |
 | encoding to UTF-8                        | `BoundStringLiteralExpression.toBackendIrExpression`                |                                     |
 | `String` constants in the binary         | `emergeStringLiteral` in `llvm-backend/…/codegen/llvm_dsl.kt`       |                                     |
 
-Tests: `LexerTest` (escape sequences, illegal ones and where they are reported), `StringLiteralIndexTests`, `LiteralErrors` in
-`frontend/src/test/kotlin/compiler/negative`, and the `strings` program in the integration tests, which checks the
-bytes that escape sequences produce at runtime.
+Tests: `LexerTest` (escape sequences, interpolation, illegal sequences and where they are reported),
+`StringTemplateParserTest`, `StringLiteralIndexTests`, `StringTemplateTests` and `LiteralErrors` in
+`frontend/src/test/kotlin/compiler/negative`, and the `strings` and `stringtemplates` programs in the integration
+tests, which check escape sequences and interpolation at runtime.

@@ -224,6 +224,73 @@ class LexerTest : FreeSpec() {init {
         tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe "\\{x}"
     }
 
+    "string interpolation" - {
+        "literal chunks and expression tokens" {
+            val tokens = lexCode("\"a\\{x} b\\{y + 1} c\"", false)
+
+            tokens.filterIsInstance<StringLiteralContentToken>().map { it.content } shouldBe
+                listOf("a", " b", " c")
+            tokens.filterIsInstance<StringInterpolationDelimiterToken>().map { it.delimiter } shouldBe
+                listOf(
+                    StringInterpolationDelimiter.OPEN,
+                    StringInterpolationDelimiter.CLOSE,
+                    StringInterpolationDelimiter.OPEN,
+                    StringInterpolationDelimiter.CLOSE,
+                )
+            tokens.filterIsInstance<IdentifierToken>().map { it.value } shouldBe listOf("x", "y")
+        }
+
+        "opening delimiter span covers backslash and brace" {
+            val tokens = lexCode("\"a\\{x}\"", false)
+            val opening = tokens.filterIsInstance<StringInterpolationDelimiterToken>().first {
+                it.delimiter == StringInterpolationDelimiter.OPEN
+            }
+
+            opening.span.fromColumnNumber shouldBe 3u
+            opening.span.toColumnNumber shouldBe 4u
+        }
+
+        "braces in the expression are balanced" {
+            val tokens = lexCode("\"\\{if x { a } else { b }}\"", false)
+
+            tokens.filterIsInstance<StringLiteralContentToken>().map { it.content } shouldBe listOf("", "")
+            tokens.filterIsInstance<StringInterpolationDelimiterToken>().map { it.delimiter } shouldBe
+                listOf(StringInterpolationDelimiter.OPEN, StringInterpolationDelimiter.CLOSE)
+        }
+
+        "braces in comments do not close the interpolation" {
+            val tokens = lexCode("\"\\{x // }\n}\"", false)
+
+            tokens.filterIsInstance<StringLiteralContentToken>().map { it.content } shouldBe listOf("", "")
+            tokens.filterIsInstance<StringInterpolationDelimiterToken>().map { it.delimiter } shouldBe
+                listOf(StringInterpolationDelimiter.OPEN, StringInterpolationDelimiter.CLOSE)
+            tokens.filterIsInstance<IdentifierToken>().map { it.value } shouldBe listOf("x")
+        }
+
+        "nested string literals do not end the outer literal" {
+            val tokens = lexCode("\"\\{greet(\"world\")}\"", false)
+
+            tokens.filterIsInstance<StringLiteralContentToken>().map { it.content } shouldBe
+                listOf("", "world", "")
+            tokens.filterIsInstance<StringInterpolationDelimiterToken>().map { it.delimiter } shouldBe
+                listOf(StringInterpolationDelimiter.OPEN, StringInterpolationDelimiter.CLOSE)
+        }
+
+        "nested templates" {
+            val tokens = lexCode("\"\\{greet(\"inner \\{x}\")}\"", false)
+
+            tokens.filterIsInstance<StringLiteralContentToken>().map { it.content } shouldBe
+                listOf("", "inner ", "", "")
+            tokens.filterIsInstance<StringInterpolationDelimiterToken>().map { it.delimiter } shouldBe
+                listOf(
+                    StringInterpolationDelimiter.OPEN,
+                    StringInterpolationDelimiter.OPEN,
+                    StringInterpolationDelimiter.CLOSE,
+                    StringInterpolationDelimiter.CLOSE,
+                )
+        }
+    }
+
     "unicode escape sequences" {
         val tokens = lexCode(""" "\u{41}\u{e9}\u{1F600}\u{0}\u{10FFFF}\u{000041}" """, false)
         tokens[1].shouldBeInstanceOf<StringLiteralContentToken>().content shouldBe
@@ -245,7 +312,6 @@ class LexerTest : FreeSpec() {init {
             """\u{D800}""" to "U+D800 is a surrogate",
             """\u{DFFF}""" to "U+DFFF is a surrogate",
             "\\u{\uFF11}" to "followed by a closing }", // fullwidth digit one
-            """\{x}""" to "string interpolation",
         ).forEach { (escape, expectedReason) ->
             escape {
                 val diagnosis = CollectingDiagnosis()
