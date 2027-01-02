@@ -228,7 +228,7 @@ class RootResolvedTypeReference private constructor(
     override fun validate(forUsage: TypeUseSite, diagnosis: Diagnosis) {
         validateMutabilityParameters(forUsage, diagnosis)
         arguments?.forEach { it.validate(forUsage.deriveIrrelevant(), diagnosis) }
-        inherentTypeBindings.diagnostics.forEach(diagnosis::add)
+        inherentTypeBindings.diagnosticsForReporting().forEach(diagnosis::add)
         baseType.validateAccessFrom(forUsage.usageLocation, diagnosis)
         if (baseType.isToken && !baseType.isConst && mutability == TypeMutability.IMMUTABLE) {
             // a token type that is declared const is reported on its declaration

@@ -1,10 +1,14 @@
 package compiler.compiler.binding.type
 
 import compiler.binding.type.RootResolvedTypeReference
+import compiler.binding.type.TypeUnification
 import compiler.compiler.negative.shouldFind
 import compiler.compiler.negative.shouldHaveNoDiagnostics
+import compiler.compiler.negative.useValidModule
 import compiler.compiler.negative.validateModule
 import compiler.diagnostic.ValueNotAssignableDiagnostic
+import compiler.lexer.Span
+import io.github.tmarsteel.emerge.common.CanonicalElementName
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -103,5 +107,33 @@ class UnificationTest : FreeSpec({
                     it.targetType.simpleName shouldBe "A"
                 }
         }
+    }
+
+    "diagnostic rendering leaves types raw while any variable is unresolved" {
+        val swCtx = useValidModule("""
+            interface Box<E> {}
+            interface Other<U> {}
+            interface Another<V> {}
+            class Num {}
+            class Ctx<^m, E, U, V> {}
+        """.trimIndent())
+        val moduleCtx = swCtx.getRegisteredModule(CanonicalElementName.Package(listOf("testmodule")))
+        val parameters = moduleCtx.sourceFiles.first().context.resolveBaseType("Ctx").first().typeParameters!!
+        val elementParameter = parameters.first { it.name == "E" }
+        val compound = swCtx.parseTypeIn("Ctx", "Box<E> & Other<U> & Another<V>")
+            .withTypeVariables(parameters)
+        val mutabilityView = swCtx.parseTypeIn("Ctx", "^m E").withTypeVariables(parameters)
+        val numArgument = swCtx.parseTypeArgument("Num", parameter = elementParameter)
+        val unification = TypeUnification.forInferenceOf(parameters)
+            .plusExactBinding(elementParameter, numArgument, Span.UNKNOWN)
+        val nestedHolder = swCtx.parseTypeIn("Ctx", "Box<Box<U> & Other<U>>")
+            .withTypeVariables(parameters) as RootResolvedTypeReference
+        val nestedUnification = TypeUnification.forInferenceOf(parameters)
+            .plusExactBinding(elementParameter, nestedHolder.arguments!!.single(), Span.UNKNOWN)
+        val nestedTarget = swCtx.parseTypeIn("Ctx", "Box<E>").withTypeVariables(parameters)
+
+        unification.renderTypeForDiagnostic(compound) shouldBe compound.toString()
+        unification.renderTypeForDiagnostic(mutabilityView) shouldBe mutabilityView.toString()
+        nestedUnification.renderTypeForDiagnostic(nestedTarget) shouldBe nestedTarget.toString()
     }
 })

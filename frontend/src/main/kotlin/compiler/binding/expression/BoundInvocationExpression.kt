@@ -634,7 +634,7 @@ class BoundInvocationExpression(
         }
 
         return legalMatches.singleOrNull()
-            ?: evaluations.single().also { it.unification.diagnostics.forEach(diagnosis::add) }
+            ?: evaluations.single().also { it.unification.diagnosticsForReporting().forEach(diagnosis::add) }
     }
 
     /**
@@ -714,7 +714,7 @@ class BoundInvocationExpression(
                 if (applicableInvalidCandidates.size == 1) {
                     val singleEval = applicableInvalidCandidates.single()
                     // if there is only a single candidate, the errors found in validating are 100% applicable to be shown to the user
-                    singleEval.unification.diagnostics
+                    singleEval.unification.diagnosticsForReporting()
                         .also { diags ->
                             check(diags.any { it.severity >= Diagnostic.Severity.ERROR }) {
                                 "Cannot choose overload to invoke, but evaluation of single overload candidate didn't yield any error -- what?"
@@ -730,7 +730,7 @@ class BoundInvocationExpression(
                     applicableInvalidCandidates.filter { it.indicesOfParametersWithMismatchingBaseType.none { it in disjointParameterIndices } }
                 if (reducedEvaluations.size == 1) {
                     val singleEval = reducedEvaluations.single()
-                    singleEval.unification.diagnostics.forEach(diagnosis::add)
+                    singleEval.unification.diagnosticsForReporting().forEach(diagnosis::add)
                     return singleEval
                 } else {
                     diagnosis.noMatchingFunctionOverload(

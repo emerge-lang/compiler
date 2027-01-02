@@ -251,7 +251,8 @@ sealed interface BoundTypeReference {
      */
     fun evaluateAssignabilityTo(targetType: BoundTypeReference, assignmentLocation: Span): Diagnostic? {
         val unification = targetType.unify(this, assignmentLocation, TypeUnification.EMPTY)
-        return unification.diagnostics.firstOrNull { it.severity >= Diagnostic.Severity.ERROR }
+        val diagnostic = unification.diagnostics.firstOrNull { it.severity >= Diagnostic.Severity.ERROR } ?: return null
+        return unification.diagnosticForReporting(diagnostic)
     }
 
     /**
