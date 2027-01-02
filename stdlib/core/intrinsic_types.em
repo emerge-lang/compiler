@@ -809,7 +809,7 @@ export class U64 : Printable & Hashable & Equatable<U64> & Comparable<U64> & Aut
             set buf[insertionIndex] = MINUS_SIGN_CODEPOINT
         }
 
-        return String.fromUtf8(buf.sliceOrPanic::<const Array<S8>>(insertionIndex, buf.size))
+        return String.fromUtf8(buf.sliceOrPanic::<const Array<S8>>(insertionIndex, buf.size).trimmed())
     }
 
     export override fn hashInto(self, borrow state: mut HashState<*>) {
@@ -1052,6 +1052,7 @@ export class Array<Element> : Iterable<Element> {
 
     export operator intrinsic fn slice<A : read Array<out Any?>>(capture self: A, fromIndex: UWord, toIndexExclusive: UWord) -> A
     export nothrow intrinsic fn sliceOrPanic<A : read Array<out Any?>>(capture self: A, fromIndex: UWord, toIndexExclusive: UWord) -> A
+    export nothrow intrinsic fn trimmed<A : read Array<out Any?>>(borrow self: A) -> A
 
     export nothrow intrinsic fn new<T>(borrow size: UWord, initialValue: T) -> own Array<T>
     export nothrow intrinsic fn empty<T>() -> own Array<T>

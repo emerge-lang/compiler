@@ -119,6 +119,9 @@ export class String : NonToken & Hashable & Equatable<String> & Iterable<U32> & 
     // `string[range]` with a range value, same as [substring]
     export operator fn getAtIndex(self, borrow range: read UWordRange) -> own String = self.substring(range.start, range.endInclusive + 1)
 
+    // @return an independent copy of this string's data, with the same stored codepoint count
+    export nothrow fn trimmed(self) -> own String = String(self.utf8Data.trimmed(), self.size)
+
     export nothrow fn startsWith(self, borrow prefix: read String) -> Bool = self.hasBytesAt(0, prefix)
 
     export nothrow fn endsWith(self, borrow suffix: read String) -> Bool {

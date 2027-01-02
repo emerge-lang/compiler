@@ -1455,6 +1455,7 @@ private val intrinsicFunctions: Map<String, KotlinLlvmFunction<*, *>> by lazy {
             arraySize,
             arraySlice,
             arraySliceOrPanic,
+            arrayTrimmed,
             weakToStrongOrNull,
             arrayAbstractFallibleGet,
             arrayAbstractFallibleSet,

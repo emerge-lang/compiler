@@ -59,6 +59,18 @@ trimmed: [ä b] start: 4 end: 4
 trimmed: [€ 😀] start: 5 end: 5
 trimmed: [​a] start: 2 end: 2
 whitespace codepoints: 25
+independent substring: [ä€😀]
+independent substring sizes: 3, 9
+independent empty: []
+independent empty sizes: 0, 0
+trim keeps its base
+trim result: [ä€😀]
+trimmed string releases its base
+trimmed result: [ä€😀]
+empty trim keeps its base
+0
+empty trimmed string releases its base
+0
 split  at ,: []
 split , at ,: [] []
 split a at ,: [a]

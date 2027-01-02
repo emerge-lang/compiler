@@ -149,9 +149,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 17. parentheses in type notation, to group: `(A & B)?`. Today a nullable intersection can only be written with every
     component nullable, `A? & U?`, from which ofComponents builds `(A & U)?`; that spelling hides that the components
     get narrowed (`U?` with `U : Any?` becomes the component `U!`)
-18. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
-    slice's size, so the rest of the base array can be freed. `U64.toString` returns a slice of its 21-byte buffer,
-    keeping the entire buffer alive for as long as the string lives
 19. various optimizations collected over time
     * static dispatch for mixed-in functions when the concrete type of the mixed-in object is known
       at compile time

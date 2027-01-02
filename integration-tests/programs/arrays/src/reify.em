@@ -4,6 +4,7 @@ import emerge.std.Printable
 import emerge.std.io.PrintStream
 import emerge.std.collections.ArrayList
 import emerge.core.reflection.typeOf
+import emerge.core.reflection.ReflectionBaseType
 
 class Tagged : Printable {
     tag: String = init
@@ -130,6 +131,17 @@ fn reifyTests(stdout: mut PrintStream) {
     strong = Tagged("w")
     w = weaken(strong)
     stdout.println("weak ok")
+    baseTypes: Array<ReflectionBaseType> = [
+        typeOf::<S32>().firstComponent().baseType,
+        typeOf::<String>().firstComponent().baseType,
+        typeOf::<Array<S8>>().firstComponent().baseType
+    ]
+    stdout.println(baseTypes.getOrPanic(1).canonicalName)
+    trimmedBaseTypes = baseTypes.slice(1, 3).trimmed()
+    stdout.println("-- trimmed base types")
+    stdout.println(trimmedBaseTypes.size.toString())
+    stdout.println(trimmedBaseTypes.getOrPanic(0).canonicalName)
+    stdout.println(trimmedBaseTypes.getOrPanic(1).canonicalName)
     stdout.println("-- typeOf")
     stdout.println(typeOf::<Array<S32>>().firstComponent().arguments.size.toString())
     if typeOf::<S32?>().firstComponent().nullable {

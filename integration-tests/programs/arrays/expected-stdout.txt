@@ -37,6 +37,30 @@ el
 2
 9
 9
+3
+90
+20
+3
+120
+30
+0
+2
+99
+77
+2
+3
+9
+0
+3
+null
+c
+d
+0
+3
+3
+null
+7
+90
 slices done
 weak thing without access is gone
 5
@@ -45,6 +69,18 @@ weak array is gone
 weak thing is gone
 18
 18
+ordinary slice keeps its base
+5
+trimmed slice releases its base
+5
+empty ordinary slice keeps its base
+0
+empty trimmed slice releases its base
+0
+trimmed thing array releases its base
+element outside trimmed range is gone
+2
+2
 weak done
 null array is null
 0
@@ -146,6 +182,11 @@ b
 42
 -- weak
 weak ok
+emerge.core.String
+-- trimmed base types
+2
+emerge.core.String
+emerge.core.Array
 -- typeOf
 1
 nullable
