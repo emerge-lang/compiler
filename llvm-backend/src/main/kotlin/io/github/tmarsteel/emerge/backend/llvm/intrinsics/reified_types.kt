@@ -626,7 +626,7 @@ private val arrayDefaultValueCtorFromBoxedType = LlvmFunctionType(EmergeArraySli
 /**
  * @return a global array of function addresses, indexed by [ArrayElementLayoutKind.code]
  */
-private fun EmergeLlvmContext.functionTableByLayoutKind(
+internal fun EmergeLlvmContext.functionTableByLayoutKind(
     name: String,
     functionFor: (ArrayElementLayoutKind) -> LlvmFunction<*>,
 ): LlvmGlobal<LlvmArrayType<LlvmFunctionAddressType>> {

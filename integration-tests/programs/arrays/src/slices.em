@@ -14,6 +14,8 @@ fn sumIterable(it: read Iterable<S32>) -> S32 {
 
 fn sliceOfGeneric<T : read Array<out Any?>>(capture a: T) -> T = a.slice(1, a.size)
 
+fn trimmedOfGeneric<T : read Array<out Any?>>(borrow a: T) -> T = a.trimmed()
+
 fn sliceTests(stdout: mut PrintStream) {
     ints: Array<S32> = [1, 2, 3, 4]
     s = ints.slice(1, 3)
@@ -79,6 +81,60 @@ fn sliceTests(stdout: mut PrintStream) {
     stdout.println(sumS32(es).toString())
 
     stdout.println(sumS32(sliceOfGeneric(ints)).toString())
+
+    offsetSource: Array<S32> = [10, 20, 30, 40, 50]
+    offsetSlice = offsetSource.slice(1, 4)
+    offsetTrimmed = offsetSlice.trimmed()
+    stdout.println(offsetTrimmed.size.toString())
+    stdout.println(sumS32(offsetTrimmed).toString())
+    stdout.println(offsetTrimmed[0].toString())
+
+    nestedView = offsetSource.slice(1, 5).slice(1, 4)
+    nestedViewTrimmed = nestedView.trimmed()
+    stdout.println(nestedViewTrimmed.size.toString())
+    stdout.println(sumS32(nestedViewTrimmed).toString())
+    stdout.println(nestedViewTrimmed[0].toString())
+
+    emptyTrimmed = offsetSource.slice(2, 2).trimmed()
+    stdout.println(emptyTrimmed.size.toString())
+
+    mutableBase: mut Array<S32> = [1, 2, 3, 4]
+    mutableSlice: mut _ = mutableBase.slice(1, 4)
+    independent: mut _ = mutableSlice.trimmed()
+    set independent[0] = 99
+    stdout.println(mutableBase[1].toString())
+    set mutableBase[1] = 77
+    stdout.println(independent[0].toString())
+    stdout.println(mutableSlice[0].toString())
+
+    nestedTrimmed = nested.slice(0, 2).trimmed()
+    stdout.println(nestedTrimmed.size.toString())
+    stdout.println(sumS32(nestedTrimmed[0]).toString())
+    stdout.println(sumS32(nestedTrimmed[1].slice(1, 3)).toString())
+    emptyNestedTrimmed = nested.slice(1, 1).trimmed()
+    stdout.println(emptyNestedTrimmed.size.toString())
+
+    refs: Array<String?> = ["a", null, "c", "d"]
+    refsTrimmed = refs.slice(1, 4).trimmed()
+    stdout.println(refsTrimmed.size.toString())
+    stdout.println(refsTrimmed[0] ?: "null")
+    stdout.println(refsTrimmed[1]!!)
+    stdout.println(refsTrimmed[2]!!)
+    emptyRefsTrimmed = refs.slice(1, 1).trimmed()
+    stdout.println(emptyRefsTrimmed.size.toString())
+
+    nullableNested: Array<Array<S32>?> = [[1, 2], null, [3, 4]]
+    nullableNestedTrimmed = nullableNested.slice(0, 3).trimmed()
+    stdout.println(nullableNestedTrimmed.size.toString())
+    stdout.println(sumS32(nullableNestedTrimmed[0]!!).toString())
+    if isNull(nullableNestedTrimmed[1]) {
+        stdout.println("null")
+    } else {
+        stdout.println("BUG: nullable nested element is not null")
+    }
+    stdout.println(sumS32(nullableNestedTrimmed[2]!!).toString())
+
+    stdout.println(sumS32(trimmedOfGeneric(offsetSlice)).toString())
 
     stdout.println("slices done")
 }

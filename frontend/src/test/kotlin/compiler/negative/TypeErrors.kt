@@ -999,6 +999,46 @@ class TypeErrors : FreeSpec({
                 }
         }
 
+        "erroneous components" - {
+            "directly erroneous" {
+                validateModule("""
+                    fn trigger(p: Missing & read Any) {}
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SimplifiableIntersectionTypeDiagnostic>()
+            }
+
+            "erroneous type argument" {
+                validateModule("""
+                    class Box<T> {}
+                    fn trigger(p: Box<Missing> & read Any) {}
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SimplifiableIntersectionTypeDiagnostic>()
+            }
+
+            "erroneous generic bound" {
+                validateModule("""
+                    fn trigger<T : Missing>(p: T & read Any) {}
+                """.trimIndent())
+                    .shouldFind<UnknownTypeDiagnostic> {
+                        it.erroneousReference.simpleName shouldBe "Missing"
+                    }
+                    .shouldNotFind<SimplifiableIntersectionTypeDiagnostic>()
+            }
+        }
+
+        "valid generic bound control" {
+            validateModule("""
+                fn trigger<T : Any>(p: T & read Any) {}
+            """.trimIndent())
+                .shouldFind<SimplifiableIntersectionTypeDiagnostic>()
+        }
+
         "conflicting components - same base type twice with different params" {
             validateModule("""
                 interface X<T> {}
@@ -1256,6 +1296,64 @@ class TypeErrors : FreeSpec({
                 .shouldHaveNoDiagnostics()
         }
 
+        "a bound mentioning another type parameter infers it without an expected result type" {
+            validateModule(ord + "\n" + """
+                intrinsic fn other<A, B : Ord<A>>(b: B) -> A
+                fn test() {
+                    x = other(Num())
+                    y: Num = x
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "a static-bound mutability diagnostic uses settled type arguments" {
+            validateModule(ord + "\n" + """
+                class Box<E> {
+                    fn boxed<T : mut Box<E>>(self, value: T) {}
+                }
+                fn test(b: Box<Num>, value: read Box<Bad>) {
+                    b.boxed(value)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    it::class shouldBe ValueNotAssignableDiagnostic::class
+                    it.severity shouldBe Diagnostic.Severity.ERROR
+                    val rendered = it.requiredLine()
+                    rendered.contains("Box<read testmodule.Num>") shouldBe true
+                    rendered.contains("Var(") shouldBe false
+                }
+        }
+
+        "a diagnostic rendering preserves the mutability view of a type variable" {
+            validateModule(ord + "\n" + """
+                fn accept<T>(value: const T) {}
+                fn test(value: mut Num) {
+                    accept::<read Num>(value)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    val rendered = it.requiredLine()
+                    rendered.contains("const testmodule.Num") shouldBe true
+                    rendered.contains("Var(") shouldBe false
+                }
+        }
+
+        "a diagnostic rendering preserves the narrowing view of a type variable" {
+            validateModule(ord + "\n" + """
+                fn accept<T>(value: T!) {}
+                fn test(value: Num?) {
+                    accept::<Num?>(value)
+                }
+            """.trimIndent())
+                .shouldFind<ValueNotAssignableDiagnostic> {
+                    val rendered = it.requiredLine()
+                    rendered.contains("testmodule.Num") shouldBe true
+                    rendered.contains("Num?") shouldBe false
+                    rendered.contains("Var(") shouldBe false
+                }
+        }
+
         "F-bounded class" {
             validateModule(ord + "\n" + """
                 class Node<T : Ord<in T>> {
@@ -1333,6 +1431,64 @@ class TypeErrors : FreeSpec({
                     }
                 """.trimIndent())
                     .shouldFind<ValueNotAssignableDiagnostic>()
+            }
+
+            "a static-bound diagnostic uses the receiver's settled type argument" {
+                validateModule(ord + "\n" + members + "\n" + """
+                    fn test(b: Box<Num>) {
+                        b.ordered(Bad())
+                    }
+                """.trimIndent())
+                    .shouldFind<ValueNotAssignableDiagnostic> {
+                        it::class shouldBe ValueNotAssignableDiagnostic::class
+                        it.severity shouldBe Diagnostic.Severity.ERROR
+                        val rendered = it.requiredLine()
+                        rendered.contains("Ord<in read testmodule.Num>") shouldBe true
+                        rendered.contains("Var(") shouldBe false
+                    }
+                    .shouldNotFind<UnsatisfiableTypeVariableConstraintsDiagnostic>()
+            }
+
+            "a static-bound diagnostic composes variant type arguments" {
+                validateModule(ord + "\n" + members + "\n" + """
+                    fn test(b: Box<out Num>) {
+                        b.ordered(Bad())
+                    }
+                """.trimIndent())
+                    .shouldFind<ValueNotAssignableDiagnostic> {
+                        val rendered = it.requiredLine()
+                        rendered.contains("Nothing") shouldBe true
+                        rendered.contains("in out") shouldBe false
+                        rendered.contains("Var(") shouldBe false
+                    }
+            }
+
+            "a static-bound diagnostic uses a type argument settled by a later argument" {
+                validateModule(ord + "\n" + members + "\n" + """
+                    fn settle<E, T : Box<E>>(first: T, second: Box<E>) {}
+                    fn test() {
+                        settle(Bad(), Box::<Num>(Num()))
+                    }
+                """.trimIndent())
+                    .shouldFind<ValueNotAssignableDiagnostic> {
+                        val rendered = it.requiredLine()
+                        rendered.contains("Num") shouldBe true
+                        rendered.contains("Var(E)") shouldBe false
+                    }
+            }
+
+            "a static-bound diagnostic uses a type argument settled before a later error" {
+                validateModule(ord + "\n" + members + "\n" + """
+                    fn settle<E, T : Box<E>>(first: Box<E>, second: T) {}
+                    fn test() {
+                        settle(Box::<Num>(Num()), Bad())
+                    }
+                """.trimIndent())
+                    .shouldFind<ValueNotAssignableDiagnostic> {
+                        val rendered = it.requiredLine()
+                        rendered.contains("Num") shouldBe true
+                        rendered.contains("Var(E)") shouldBe false
+                    }
             }
         }
 
@@ -1766,3 +1922,7 @@ class TypeErrors : FreeSpec({
         }
     }
 })
+
+private fun Diagnostic.requiredLine(): String {
+    return toString().lineSequence().first { line -> line.trimStart().startsWith("Required:") }
+}

@@ -29,8 +29,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       `String.fromCodepoints([0x61])` gives an error because it takes an `Iterable<U32>`, and the elements are `S32`
     * where there are several overloads, only numeric literals get an expected type, not the other arguments
       (`argumentsSemanticAnalysisPhase2` in `BoundInvocationExpression`)
-5. a file-private class having a default-visibility member of another file-private class, that should be fine.
-   Right now, emits an error (see e.g. LinkedList.em class Node)
 6. Function types
    1. add function types to the grammar and type system.
       * do it like Kotlin where function types are syntax sugar for `FunctionN<...>`?
@@ -68,7 +66,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
    2. go on with filter, map, fold, ...
    3. more tricky: make sure the code emitted by LLVM doesn't actually do all the allocation. A chain of maps and filters
       should be compiled down to a single loop.
-8. import aliases: `import emerge.platform.print as platformPrint`, `import emerge.std.HashMap as DefaultMutableMap`
 9. optimize reference counting; see [](refcounting optimizations.md)
    * for this, the logic to determine where reference counts are needed must move from the LLVM backend to
      the frontend; the frontend has the tools to deal with the complexity, the backend doesn't. Especially
@@ -149,18 +146,9 @@ This file describes the Items that are next on the TODO list. **This list is NOT
       other, which makes it thread-local (the LLVM backend emits globals as such), and `take` reads and sets it
       in separate steps. With threads the flag has to be one per process, and checking and setting it one atomic
       step; a constructor that throws has to release it again. See `UniqueClassCode` in the frontend.
-15. review which other predefined classes should be declared `: const Any`: `String`,
-    `StackTraceElement` and the boxes of the platform module (`S32Box`, ...) are never mutated after construction.
-    Declaring them const changes what their fields read as and lets their values fit any mutability
-16. diagnostics about the static bound of a type variable show the other type variables in it, not their values:
-    `b.ordered(Bad())` with `b: Box<Num>` and `fn ordered<T : Ord<in E>>` reports `Required: read Ord<in Var(E)>`
-    instead of `read Ord<in Num>`
 17. parentheses in type notation, to group: `(A & B)?`. Today a nullable intersection can only be written with every
     component nullable, `A? & U?`, from which ofComponents builds `(A & U)?`; that spelling hides that the components
     get narrowed (`U?` with `U : Any?` becomes the component `U!`)
-18. `Array.trimmed` (and `String.trimmed` on top of it): copies a slice into a fresh array object of exactly the
-    slice's size, so the rest of the base array can be freed. `U64.toString` returns a slice of its 21-byte buffer,
-    keeping the entire buffer alive for as long as the string lives
 19. various optimizations collected over time
     * static dispatch for mixed-in functions when the concrete type of the mixed-in object is known
       at compile time
@@ -170,28 +158,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
     structurally equal types
 21. if interfaces ever get default method implementations, their type parameters need runtime type information
     too: a per-class vtable entry mapping the interface's type parameters to the class's hidden fields
-22. the initialization of variables doesn't consider that a branch which is guaranteed to return or throw never reaches
-    the code after it:
-    ```
-    x: S32
-    if cond() {
-        return
-    } else {
-        set x = 1
-    }
-    use(x) // reported as possibly uninitialized
-    ```
-    The joins after branches can leave such branches out per `EphemeralStateClass` (`joinsOnlyBranchesThatCompleteNormally`,
-    built for the smart casts). `VariableInitialization` (and maybe other classes) could opt in, too; it changes
-    existing analyses, so it needs its own tests.
-23. Diagnostic clarity
-    1. superfluous warning: given `Class X { y: S32 = 0 }`, `x: X?`, then `z: S32 = x.y ?: 1` produces two diagnostics:
-       an error that `x` may be null: correct  
-       a warning that `.y` is never null and thus the `?: 1` would be superfluous  
-       In this case, the warning should be omitted, preferably by having `.y` report type `S32?` because the receiver is nullable
-    2. with only a getter defined for a virtual property, `set o.v` should report that `v` is readonly, not that "X does not have a member named v".
-    3. suppress "does not override anything" if the function signature contains erroneous types
-    4. suppress "intersection can be simplified" if any of the intersected types has or contains an erroneous type
 24. freezing and ownership (see [docs/freezing.md](docs/freezing.md)), left for later:
     * a constructor call doesn't infer `ref` from the type it is assigned to: `h: own Holder<ref mut Box> = Holder(b)`
       needs `Holder::<ref mut Box>(b)`

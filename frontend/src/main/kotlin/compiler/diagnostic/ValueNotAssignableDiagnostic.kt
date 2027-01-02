@@ -4,6 +4,7 @@ import compiler.InternalCompilerError
 import compiler.ast.type.TypeMutability
 import compiler.binding.type.BoundTypeReference
 import compiler.binding.type.ErroneousType
+import compiler.binding.type.TypeUnification
 import compiler.binding.type.TypeVariableNotUnderInferenceException
 import compiler.binding.type.isAssignableTo
 import compiler.diagnostic.rendering.CellBuilder
@@ -28,6 +29,15 @@ open class ValueNotAssignableDiagnostic(
     "Type mismatch: $reason",
     assignmentLocation
 ) {
+    private var typeRenderingContext: TypeUnification? = null
+
+    /** Returns a copy with the same logical diagnostic, but with settled bindings used in the rendered type summary. */
+    internal fun withTypeRenderingContext(context: TypeUnification): ValueNotAssignableDiagnostic {
+        return ValueNotAssignableDiagnostic(targetType, sourceType, reason, span).also {
+            it.typeRenderingContext = context
+        }
+    }
+
     val simplifiedMessage: String? get() {
         val mutabilityUnconflictedSourceType = sourceType.withMutability(targetType.mutability)
         try {
@@ -72,6 +82,8 @@ open class ValueNotAssignableDiagnostic(
 
     context(builder: CellBuilder)    
     override fun renderMessage() {
+        val renderedTarget = typeRenderingContext?.renderTypeForDiagnostic(targetType) ?: targetType.toString()
+        val renderedSource = typeRenderingContext?.renderTypeForDiagnostic(sourceType) ?: sourceType.toString()
         with(builder) {
             text(message)
             horizontalLayout {
@@ -80,8 +92,8 @@ open class ValueNotAssignableDiagnostic(
                     text("Found:")
                 }
                 column {
-                    text(targetType.toString())
-                    text(sourceType.toString())
+                    text(renderedTarget)
+                    text(renderedSource)
                 }
             }
         }

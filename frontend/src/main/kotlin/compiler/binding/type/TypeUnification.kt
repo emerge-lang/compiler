@@ -1,5 +1,6 @@
 package compiler.binding.type
 
+import compiler.InternalCompilerError
 import compiler.ast.type.NamedTypeReference
 import compiler.ast.type.SlotOwnership
 import compiler.ast.type.AstSpecificTypeArgument
@@ -31,6 +32,75 @@ class TypeUnification private constructor(
 
     fun plusDiagnostic(diagnostic: Diagnostic): TypeUnification {
         return TypeUnification(variableStates, this.diagnostics + diagnostic)
+    }
+
+    internal fun diagnosticForReporting(diagnostic: Diagnostic): Diagnostic {
+        if (diagnostic::class != ValueNotAssignableDiagnostic::class) {
+            return diagnostic
+        }
+        return (diagnostic as ValueNotAssignableDiagnostic).withTypeRenderingContext(this)
+    }
+
+    internal fun diagnosticsForReporting(): Set<Diagnostic> {
+        return diagnostics.map { diagnosticForReporting(it) }.toSet()
+    }
+
+    /** Renders settled type variables with their final inference views, or the raw type if any variable is unresolved. */
+    internal fun renderTypeForDiagnostic(type: BoundTypeReference): String {
+        val context = TypeUnification(
+            variableStates.mapNotNull { (parameter, state) ->
+                if (!isBoundToExactlyOneType(parameter)) {
+                    null
+                } else {
+                    parameter to state.copy(isErroneous = false)
+                }
+            }.toMap(),
+            diagnostics,
+        )
+        if (type.hasUnresolvedVariablesForRendering(context)) {
+            return type.toString()
+        }
+        return try {
+            type.instantiateFreeVariables(context).toString()
+        } catch (_: TypeVariableNotUnderInferenceException) {
+            type.toString()
+        } catch (_: InternalCompilerError) {
+            type.toString()
+        }
+    }
+
+    private fun BoundTypeReference.hasUnresolvedVariablesForRendering(
+        context: TypeUnification,
+        visiting: MutableSet<BoundTypeParameter> = mutableSetOf(),
+    ): Boolean = when (this) {
+        is TypeVariable -> hasUnresolvedBindingForRendering(parameter, context, visiting) ||
+            asGeneric.mutabilityParameter?.hasUnresolvedVariablesForRendering(context, visiting) == true
+        is RootResolvedTypeReference ->
+            mutabilityParameter?.hasUnresolvedVariablesForRendering(context, visiting) == true ||
+                arguments.orEmpty().any { it.hasUnresolvedVariablesForRendering(context, visiting) }
+        is BoundTypeArgument -> type.hasUnresolvedVariablesForRendering(context, visiting)
+        is NullableTypeReference -> nested.hasUnresolvedVariablesForRendering(context, visiting)
+        is BoundIntersectionTypeReference -> components.any { it.hasUnresolvedVariablesForRendering(context, visiting) }
+        is BoundUnionTypeReference -> components.any { it.hasUnresolvedVariablesForRendering(context, visiting) }
+        is GenericTypeReference -> mutabilityParameter?.hasUnresolvedVariablesForRendering(context, visiting) == true
+        else -> false
+    }
+
+    private fun hasUnresolvedBindingForRendering(
+        parameter: BoundTypeParameter,
+        context: TypeUnification,
+        visiting: MutableSet<BoundTypeParameter>,
+    ): Boolean {
+        val state = context.variableStates[parameter] ?: return true
+        if (!visiting.add(parameter)) {
+            return true
+        }
+        try {
+            return listOf(state.lowerBound, state.upperBound)
+                .any { it.hasUnresolvedVariablesForRendering(context, visiting) }
+        } finally {
+            visiting.remove(parameter)
+        }
     }
 
     /**

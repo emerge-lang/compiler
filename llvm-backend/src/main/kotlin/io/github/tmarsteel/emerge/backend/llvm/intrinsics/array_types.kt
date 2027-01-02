@@ -1352,6 +1352,138 @@ internal val EmergeSliceArrayType: EmergeArrayType<EmergeArraySliceType> by lazy
     arrayTypeHolder
 }
 
+private val referenceArrayTrimmedCopyFn: KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType> = KotlinLlvmFunction.define(
+    "emerge.platform.referenceArray_trimmedCopy",
+    LlvmVoidType,
+) {
+    val source by param(EmergeArraySliceType)
+    val sourceOffset by param(EmergeUWordType)
+    val dest by param(EmergeArraySliceType)
+    val destOffset by param(EmergeUWordType)
+    val length by param(EmergeUWordType)
+
+    body {
+        conditionalBranch(
+            condition = isZero(length),
+            ifTrue = {
+                retVoid()
+            },
+        )
+
+        val indexStackSlot = alloca(EmergeUWordType)
+        store(context.uWord(0u), indexStackSlot)
+        loop {
+            val index = indexStackSlot.dereference()
+            conditionalBranch(
+                condition = icmp(index, LlvmIntPredicate.EQUAL, length),
+                ifTrue = { this@loop.breakLoop() },
+            )
+
+            val element = call(
+                context.registerIntrinsic(referenceArrayElementGetterNoBoundsCheck),
+                listOf(source, add(sourceOffset, index)),
+            )
+            call(
+                context.registerIntrinsic(referenceArrayElementSetterNoBoundsCheck),
+                listOf(dest, add(destOffset, index), element),
+            )
+            element.afterReferenceDropped(isNullable = true)
+
+            store(add(index, context.uWord(1u)), indexStackSlot)
+            loopContinue()
+        }
+        retVoid()
+    }
+}
+
+private val sliceArrayTrimmedCopyFn: KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType> = KotlinLlvmFunction.define(
+    "emerge.platform.sliceArray_trimmedCopy",
+    LlvmVoidType,
+) {
+    val source by param(EmergeArraySliceType)
+    val sourceOffset by param(EmergeUWordType)
+    val dest by param(EmergeArraySliceType)
+    val destOffset by param(EmergeUWordType)
+    val length by param(EmergeUWordType)
+
+    body {
+        conditionalBranch(
+            condition = isZero(length),
+            ifTrue = {
+                retVoid()
+            },
+        )
+
+        val indexStackSlot = alloca(EmergeUWordType)
+        store(context.uWord(0u), indexStackSlot)
+        loop {
+            val index = indexStackSlot.dereference()
+            conditionalBranch(
+                condition = icmp(index, LlvmIntPredicate.EQUAL, length),
+                ifTrue = { this@loop.breakLoop() },
+            )
+
+            val element = call(
+                context.registerIntrinsic(sliceArrayElementGetterNoBoundsCheck),
+                listOf(source, add(sourceOffset, index)),
+            )
+            call(
+                context.registerIntrinsic(sliceArrayElementSetterNoBoundsCheck),
+                listOf(dest, add(destOffset, index), element),
+            )
+            element.afterSliceReferenceDropped()
+
+            store(add(index, context.uWord(1u)), indexStackSlot)
+            loopContinue()
+        }
+        retVoid()
+    }
+}
+
+private val typeInfoArrayTrimmedCopyFn: KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType> = KotlinLlvmFunction.define(
+    "emerge.platform.typeInfoArray_trimmedCopy",
+    LlvmVoidType,
+) {
+    val source by param(EmergeArraySliceType)
+    val sourceOffset by param(EmergeUWordType)
+    val dest by param(EmergeArraySliceType)
+    val destOffset by param(EmergeUWordType)
+    val length by param(EmergeUWordType)
+
+    body {
+        conditionalBranch(
+            condition = isZero(length),
+            ifTrue = {
+                retVoid()
+            },
+        )
+
+        val arrayType = PointerToEmergeArrayOfPointersToTypeInfoType.pointed
+        val indexStackSlot = alloca(EmergeUWordType)
+        store(context.uWord(0u), indexStackSlot)
+        loop {
+            val index = indexStackSlot.dereference()
+            conditionalBranch(
+                condition = icmp(index, LlvmIntPredicate.EQUAL, length),
+                ifTrue = { this@loop.breakLoop() },
+            )
+
+            val element = call(
+                context.registerIntrinsic(arrayType.rawGetterWithoutBoundsCheck),
+                listOf(source, add(sourceOffset, index)),
+            )
+            call(
+                context.registerIntrinsic(arrayType.rawSetterWithoutBoundsCheck),
+                listOf(dest, add(destOffset, index), element),
+            )
+
+            store(add(index, context.uWord(1u)), indexStackSlot)
+            loopContinue()
+        }
+        retVoid()
+    }
+}
+
 /**
  * implementation of `emerge.ffi.c.addressOfFirst`; works for slices of all element types by dispatching
  * on the base array object.
@@ -1461,6 +1593,57 @@ internal val arraySliceOrPanic = KotlinLlvmFunction.define<EmergeLlvmContext, _>
             }
         )
         ret(buildSubSlice(self, fromIndex, toIndexExclusive))
+    }
+}
+
+private val arrayTrimmedCopyFnType = LlvmFunctionType(
+    LlvmVoidType,
+    listOf(EmergeArraySliceType, EmergeUWordType, EmergeArraySliceType, EmergeUWordType, EmergeUWordType),
+)
+
+private fun arrayTrimmedCopyFnFor(layoutKind: ArrayElementLayoutKind): KotlinLlvmFunction<EmergeLlvmContext, LlvmVoidType> =
+    when (layoutKind) {
+        ArrayElementLayoutKind.REFERENCE -> referenceArrayTrimmedCopyFn
+        ArrayElementLayoutKind.S8 -> EmergeS8ArrayCopyFn
+        ArrayElementLayoutKind.U8 -> EmergeU8ArrayCopyFn
+        ArrayElementLayoutKind.S16 -> EmergeS16ArrayCopyFn
+        ArrayElementLayoutKind.U16 -> EmergeU16ArrayCopyFn
+        ArrayElementLayoutKind.S32 -> EmergeS32ArrayCopyFn
+        ArrayElementLayoutKind.U32 -> EmergeU32ArrayCopyFn
+        ArrayElementLayoutKind.S64 -> EmergeS64ArrayCopyFn
+        ArrayElementLayoutKind.U64 -> EmergeU64ArrayCopyFn
+        ArrayElementLayoutKind.SWORD -> EmergeSWordArrayCopyFn
+        ArrayElementLayoutKind.UWORD -> EmergeUWordArrayCopyFn
+        ArrayElementLayoutKind.BOOL -> EmergeBoolArrayCopyFn
+        ArrayElementLayoutKind.SLICE -> sliceArrayTrimmedCopyFn
+        ArrayElementLayoutKind.TYPEINFO_PTR -> typeInfoArrayTrimmedCopyFn
+    }
+
+/** implementation of `emerge.core.Array::trimmed` */
+internal val arrayTrimmed = KotlinLlvmFunction.define<EmergeLlvmContext, EmergeArraySliceType>(
+    "emerge.core.Array::trimmed",
+    EmergeArraySliceType,
+) {
+    val self by param(EmergeArraySliceType)
+
+    body {
+        val elementType = getelementptr(self.sliceBase)
+            .member { elementType }
+            .get()
+            .dereference()
+        val newBase = callIntrinsic(arrayNewNullDynamic, listOf(self.sliceLength, elementType))
+        val result = buildArraySliceOfEntireArray(newBase)
+        val kind = callIntrinsic(arrayElementLayoutKindOfReifiedType, listOf(elementType))
+        val table = context.functionTableByLayoutKind("array_trimmed_copy_by_layout") { layoutKind ->
+            context.registerIntrinsic(arrayTrimmedCopyFnFor(layoutKind))
+        }
+        val copyFn = getelementptr(table).index(kind).get().dereference()
+        call(
+            copyFn,
+            arrayTrimmedCopyFnType,
+            listOf(self, context.uWord(0u), result, context.uWord(0u), self.sliceLength),
+        )
+        ret(result)
     }
 }
 

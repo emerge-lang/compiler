@@ -124,4 +124,80 @@ class ArraySliceTests : FreeSpec({
         """.trimIndent())
             .shouldHaveNoDiagnostics()
     }
+
+    "trimmed preserves the source type" - {
+        "read" {
+            validateModule("""
+                fn test(p: read Array<S32>) -> read Array<S32> = p.trimmed()
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "mut" {
+            validateModule("""
+                fn test(p: mut Array<S32>) -> mut Array<S32> = p.trimmed()
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "const" {
+            validateModule("""
+                fn test(p: const Array<S32>) -> const Array<S32> = p.trimmed()
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "variant element types" {
+            validateModule("""
+                fn test(p: mut Array<out S32>) -> mut Array<out S32> = p.trimmed()
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "generic receiver" {
+            validateModule("""
+                fn test<A : read Array<out Any?>>(borrow p: A) -> A = p.trimmed()
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+    }
+
+    "trimmed cannot widen the source type" - {
+        "read to mut" {
+            validateModule("""
+                fn test(p: read Array<S32>) -> mut Array<S32> = p.trimmed()
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+
+        "element type" {
+            validateModule("""
+                fn test(p: read Array<out S32>) -> read Array<S32> = p.trimmed()
+            """.trimIndent())
+                .shouldFind<ReturnTypeMismatchDiagnostic>()
+        }
+    }
+
+    "trimming borrows the source" - {
+        "owned source remains usable" {
+            validateModule("""
+                fn test() -> UWord {
+                    a: own _ = Array.new::<S32>(5, 0)
+                    t = a.trimmed()
+                    return a.size + t.size
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+
+        "borrowed source is not captured" {
+            validateModule("""
+                fn test(borrow p: read Array<S32>) -> UWord {
+                    t = p.trimmed()
+                    return p.size + t.size
+                }
+            """.trimIndent())
+                .shouldHaveNoDiagnostics()
+        }
+    }
 })

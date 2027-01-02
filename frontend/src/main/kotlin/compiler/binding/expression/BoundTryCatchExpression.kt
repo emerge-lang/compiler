@@ -28,7 +28,8 @@ class BoundTryCatchExpression(
 ) : BoundExpression<AstTryCatchExpression> {
     override val modifiedContext = MultiBranchJoinExecutionScopedCTContext(
         context,
-        listOf(fallibleCode.modifiedContext, catchBlock.modifiedContext)
+        listOf(fallibleCode.modifiedContext, catchBlock.modifiedContext),
+        isTryCatchJoin = true,
     )
 
     override val isEvaluationResultReferenceCounted get() = isResultOfAnyReferenceCounted(type, fallibleCode, catchBlock)

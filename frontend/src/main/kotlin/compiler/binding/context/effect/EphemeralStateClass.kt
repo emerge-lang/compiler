@@ -69,6 +69,14 @@ interface EphemeralStateClass<Subject : Any, State, Effect : SideEffect<Subject>
      * Must be `false` for states about how code exits (e.g. [CallFrameExit]).
      */
     val joinsOnlyBranchesThatCompleteNormally: Boolean get() = false
+
+    /**
+     * Whether [joinsOnlyBranchesThatCompleteNormally] also applies within a `try` region and at the join after
+     * `try`/`catch`. A state whose effects on throwing paths can be observed by a catch block may override this to
+     * `false`.
+     */
+    val joinsOnlyBranchesThatCompleteNormallyInTryContext: Boolean
+        get() = joinsOnlyBranchesThatCompleteNormally
 }
 
 abstract class SingletonEphemeralStateClass<State, Effect : SingletonEphemeralStateClass.SingletonEffect> :

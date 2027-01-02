@@ -4,6 +4,9 @@ import compiler.InternalCompilerError
 import compiler.binding.BoundVariable
 
 object VariableInitialization : EphemeralStateClass<BoundVariable, VariableInitialization.State, VariableInitialization.WriteToVariableEffect> {
+    override val joinsOnlyBranchesThatCompleteNormally = true
+    override val joinsOnlyBranchesThatCompleteNormallyInTryContext = false
+
     override fun getInitialState(subject: BoundVariable) = State.NOT_INITIALIZED
 
     override fun fold(state: State, effect: WriteToVariableEffect): State {

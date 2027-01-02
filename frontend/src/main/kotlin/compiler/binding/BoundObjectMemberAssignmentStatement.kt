@@ -200,15 +200,103 @@ class BoundObjectMemberAssignmentStatement(
                 diagnosis.ambiguousMemberVariableWrite(this, physicalMembers, availableSetters)
             }
 
-            // there is a function by that name, and that it isn't a setter has been reported
             if (availableSetters.size + physicalMembers.size == 0 && !isSetterMissingAttribute) {
-                diagnosis.unresolvableMemberVariable(declaration.targetExpression, targetObjectExpression.type)
+                when (probeGetter(diagnosis)) {
+                    GetterProbeResult.ONE_CANDIDATE -> {
+                        diagnosis.illegalAssignment("Member variable $memberName is read-only", this@BoundObjectMemberAssignmentStatement)
+                    }
+                    GetterProbeResult.NO_CANDIDATE -> {
+                        diagnosis.unresolvableMemberVariable(declaration.targetExpression, targetObjectExpression.type)
+                    }
+                    GetterProbeResult.RESOLUTION_FAILURE -> Unit
+                }
             }
         }
     }
 
     override fun assignedExpressionReplaced(original: BoundExpression<*>, replacement: BoundExpression<*>) {
         setterInvocation.replaceArgument(original, replacement)
+    }
+
+    private enum class GetterProbeResult {
+        NO_CANDIDATE,
+        ONE_CANDIDATE,
+        RESOLUTION_FAILURE,
+    }
+
+    private fun probeGetter(diagnosis: Diagnosis): GetterProbeResult {
+        val getterInvocation = InvocationExpression(
+            declaration.targetExpression,
+            null,
+            emptyList(),
+            declaration.span,
+        ).bindTo(
+            contextBeforeTargetObject,
+            GetterFilter(),
+            boundReceiver = targetObjectExpression,
+            boundArguments = emptyList(),
+            operandUsagesAppliedByCaller = true,
+            dispatchOnNonNullReceiver = true,
+            receiverAlreadyAnalysed = true,
+        )
+
+        var result = GetterProbeResult.NO_CANDIDATE
+        diagnosis.doWithTransformedFindings(
+            action = { probeDiagnosis ->
+                getterInvocation.semanticAnalysisPhase1(probeDiagnosis)
+                getterInvocation.semanticAnalysisPhase2(probeDiagnosis)
+            },
+            transformer = { findings ->
+                val probeFindings = findings.toList()
+                val errors = probeFindings.filter { it.severity >= Diagnostic.Severity.ERROR }
+
+                fun isNoCandidateFinding(finding: Diagnostic): Boolean {
+                    return finding is UnresolvableFunctionOverloadDiagnostic
+                        && finding.functionNameReference.span == declaration.targetExpression.memberName.span
+                        && !finding.functionDeclaredAtAll
+                }
+
+                fun isIncompatibleCandidateFinding(finding: Diagnostic): Boolean {
+                    if (finding is ValueNotAssignableDiagnostic) {
+                        return true
+                    }
+                    return finding is UnresolvableFunctionOverloadDiagnostic
+                        && finding.functionNameReference.span == declaration.targetExpression.memberName.span
+                        && finding.functionDeclaredAtAll
+                        && finding.inapplicableCandidates.isEmpty()
+                }
+
+                val isAmbiguous = probeFindings.any {
+                    it is AmbiguousInvocationDiagnostic && it.invocation === getterInvocation.declaration
+                }
+                val chosenOverloadIsLegal = getterInvocation.chosenOverloadIsLegal
+                result = when {
+                    isAmbiguous -> GetterProbeResult.RESOLUTION_FAILURE
+                    chosenOverloadIsLegal == true && errors.isEmpty() -> GetterProbeResult.ONE_CANDIDATE
+                    chosenOverloadIsLegal == false
+                        && !getterInvocation.chosenOverloadReceiverMentionsTypeVariables
+                        && getterInvocation.chosenOverloadHasMismatchingReceiverBaseType
+                        && errors.all(::isIncompatibleCandidateFinding) -> GetterProbeResult.NO_CANDIDATE
+                    chosenOverloadIsLegal == null && errors.isEmpty() -> GetterProbeResult.NO_CANDIDATE
+                    chosenOverloadIsLegal == null && errors.all(::isNoCandidateFinding) -> GetterProbeResult.NO_CANDIDATE
+                    else -> GetterProbeResult.RESOLUTION_FAILURE
+                }
+
+                if (result == GetterProbeResult.RESOLUTION_FAILURE) {
+                    probeFindings.asSequence().filter {
+                        it.severity >= Diagnostic.Severity.ERROR
+                            && it !is SuperfluousSafeObjectTraversal
+                            && !isNoCandidateFinding(it)
+                    }
+                } else {
+                    emptySequence()
+                }
+            },
+        )
+        if (result == GetterProbeResult.ONE_CANDIDATE) {
+            getterInvocation.functionToInvoke!!.validateAccessFrom(declaration.targetExpression.memberName.span, diagnosis)
+        }
+        return result
     }
 
     override fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis) {
@@ -302,6 +390,21 @@ class BoundObjectMemberAssignmentStatement(
         if (targetReadsBeyondBoundary) {
             // TODO: does this need more detail? information from the reading impurity is dropped
             visitor.visit(ReassignmentBeyondBoundary.MemberVariable(memberName, targetObjectExpression.declaration.span .. declaration.valueExpression.span))
+        }
+    }
+
+    private inner class GetterFilter : BoundInvocationExpression.CandidateFilter {
+        override fun inspect(candidate: BoundFunction): BoundInvocationExpression.CandidateFilter.Result {
+            return if (candidate.attributes.firstAccessorAttribute?.kind == AccessorKind.Read) {
+                BoundInvocationExpression.CandidateFilter.Result.Applicable
+            } else {
+                BoundInvocationExpression.CandidateFilter.Result.Inapplicable(FunctionMissingAttributeDiagnostic(
+                    candidate,
+                    this@BoundObjectMemberAssignmentStatement.declaration.span,
+                    AstFunctionAttribute.Accessor(AccessorKind.Read, KeywordToken(Keyword.GET)),
+                    reason = null,
+                ))
+            }
         }
     }
 

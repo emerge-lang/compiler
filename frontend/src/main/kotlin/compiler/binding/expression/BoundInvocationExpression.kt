@@ -50,6 +50,8 @@ class BoundInvocationExpression(
      */
     private val operandUsagesAppliedByCaller: Boolean = false,
     private val preferredFunction: PreferredFunction? = null,
+    private val dispatchOnNonNullReceiver: Boolean = false,
+    private val receiverAlreadyAnalysed: Boolean = false,
 ) : BoundExpression<InvocationExpression>, BoundExecutable<InvocationExpression> {
 
     var receiverExpression = receiverExpression
@@ -65,6 +67,17 @@ class BoundInvocationExpression(
      */
     val functionToInvoke: BoundFunction? get() = chosenOverload?.candidate
     private var chosenOverload: OverloadCandidateEvaluation? = null
+
+    /** null if no overload was selected, false if an invalid one was selected only to report its diagnostics */
+    internal val chosenOverloadIsLegal: Boolean? get() = chosenOverload?.isLegalCandidate
+    internal val chosenOverloadHasMismatchingReceiverBaseType: Boolean
+        get() = chosenOverload?.indicesOfParametersWithMismatchingBaseType?.contains(0) == true
+    internal val chosenOverloadReceiverMentionsTypeVariables: Boolean
+        get() {
+            val candidate = chosenOverload?.candidate ?: return false
+            val receiverType = candidate.parameterTypes.firstOrNull() ?: return false
+            return receiverType.withTypeVariables(candidate.allTypeParameters).mentionsTypeVariables
+        }
 
     /** whether [functionToInvoke] has the name given by the [PreferredFunction] */
     var isPreferredFunctionChosen: Boolean by seanHelper.resultOfPhase2() // reassigned if phase 2 is re-entered by cyclic type inference
@@ -97,7 +110,11 @@ class BoundInvocationExpression(
      */
     private val receiverTypeForDispatch: BoundTypeReference? get() {
         val receiverType = receiverExpression?.type ?: return null
-        return if (nullSafeAccess != null) receiverType.withCombinedNullability(TypeReference.Nullability.NOT_NULLABLE) else receiverType
+        return if (nullSafeAccess != null || dispatchOnNonNullReceiver) {
+            receiverType.withCombinedNullability(TypeReference.Nullability.NOT_NULLABLE)
+        } else {
+            receiverType
+        }
     }
 
     override val implications: List<BoundExpression.ResultImplication> get() {
@@ -167,9 +184,11 @@ class BoundInvocationExpression(
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) =
         seanHelper.phase1(diagnosis) {
-            receiverExpression?.semanticAnalysisPhase1(diagnosis)
-            (receiverExpression as? BoundIdentifierExpression)?.allowTypeReferral()
-            receiverExpression?.markEvaluationResultUsed()
+            if (!receiverAlreadyAnalysed) {
+                receiverExpression?.semanticAnalysisPhase1(diagnosis)
+                (receiverExpression as? BoundIdentifierExpression)?.allowTypeReferral()
+                receiverExpression?.markEvaluationResultUsed()
+            }
             valueArguments.forEach { it.semanticAnalysisPhase1(diagnosis) }
             typeArguments = declaration.typeArguments?.map { context.resolveTypeArgument(it) }
             typeArguments?.forEach {
@@ -197,14 +216,16 @@ class BoundInvocationExpression(
             }
 
             val receiver = receiverExpression
-            receiver?.semanticAnalysisPhase2(diagnosis)
-            if (nullSafeAccess != null) {
-                if (receiver!!.type?.isNullable == false) {
-                    diagnosis.superfluousSafeObjectTraversal(receiver, nullSafeAccess.accessOperatorToken)
+            if (!receiverAlreadyAnalysed) {
+                receiver?.semanticAnalysisPhase2(diagnosis)
+                if (nullSafeAccess != null) {
+                    if (receiver!!.type?.isNullable == false) {
+                        diagnosis.superfluousSafeObjectTraversal(receiver, nullSafeAccess.accessOperatorToken)
+                    }
+                    val receiverImplications = receiver.implications
+                    VariableTypeRefinement.trackImplications(receiverImplications, ImplyingResult.NON_NULL_VALUE, nullSafeAccess.contextWhenReceiverNotNull)
+                    VariableTypeRefinement.trackImplications(receiverImplications, ImplyingResult.NULL_VALUE, contextWhenReceiverNull!!)
                 }
-                val receiverImplications = receiver.implications
-                VariableTypeRefinement.trackImplications(receiverImplications, ImplyingResult.NON_NULL_VALUE, nullSafeAccess.contextWhenReceiverNotNull)
-                VariableTypeRefinement.trackImplications(receiverImplications, ImplyingResult.NULL_VALUE, contextWhenReceiverNull!!)
             }
 
             val availableOverloads: AvailableOverloads? = if (receiver == null || (receiver.type != null && receiver.type !is ErroneousType)) {
@@ -634,7 +655,7 @@ class BoundInvocationExpression(
         }
 
         return legalMatches.singleOrNull()
-            ?: evaluations.single().also { it.unification.diagnostics.forEach(diagnosis::add) }
+            ?: evaluations.single().also { it.unification.diagnosticsForReporting().forEach(diagnosis::add) }
     }
 
     /**
@@ -714,7 +735,7 @@ class BoundInvocationExpression(
                 if (applicableInvalidCandidates.size == 1) {
                     val singleEval = applicableInvalidCandidates.single()
                     // if there is only a single candidate, the errors found in validating are 100% applicable to be shown to the user
-                    singleEval.unification.diagnostics
+                    singleEval.unification.diagnosticsForReporting()
                         .also { diags ->
                             check(diags.any { it.severity >= Diagnostic.Severity.ERROR }) {
                                 "Cannot choose overload to invoke, but evaluation of single overload candidate didn't yield any error -- what?"
@@ -730,7 +751,7 @@ class BoundInvocationExpression(
                     applicableInvalidCandidates.filter { it.indicesOfParametersWithMismatchingBaseType.none { it in disjointParameterIndices } }
                 if (reducedEvaluations.size == 1) {
                     val singleEval = reducedEvaluations.single()
-                    singleEval.unification.diagnostics.forEach(diagnosis::add)
+                    singleEval.unification.diagnosticsForReporting().forEach(diagnosis::add)
                     return singleEval
                 } else {
                     diagnosis.noMatchingFunctionOverload(

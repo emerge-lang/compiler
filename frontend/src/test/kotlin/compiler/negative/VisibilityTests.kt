@@ -145,6 +145,91 @@ class VisibilityTests : FreeSpec({
                     it.element.shouldBeInstanceOf<BoundBaseTypeMemberVariable>().name shouldBe "bla"
                 }
         }
+
+        "member visibility is limited by the owner" - {
+            "default-visible members of private types" {
+                validateModule("""
+                    private class Node {
+                        var next: Node? = null
+                    }
+
+                    private class Holder {
+                        var head: Node? = null
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "constructor-initialized member type" {
+                validateModule("""
+                    private class Node {}
+                    private class Holder {
+                        var head: Node = init
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "nested member type" {
+                validateModule("""
+                    private class Node {}
+                    private class Box<T> {}
+                    private class Holder {
+                        var head: Box<Node>? = null
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "inferred member type" {
+                validateModule("""
+                    private class Node {}
+                    private class Holder {
+                        var head = Node()
+                    }
+                """.trimIndent())
+                    .shouldHaveNoDiagnostics()
+            }
+
+            "exported owner exposing a private type" {
+                validateModule("""
+                    private class Node {}
+                    export class Holder {
+                        var head: Node? = null
+                    }
+                """.trimIndent())
+                    .shouldFind<HiddenTypeExposedDiagnostic> {
+                        it.type.simpleName shouldBe "Node"
+                        it.exposedBy.shouldBeInstanceOf<BoundBaseTypeMemberVariable>().name shouldBe "head"
+                    }
+            }
+
+            "module-visible owner exposing a private type" {
+                validateModule("""
+                    private class Node {}
+                    class Holder {
+                        var head: Node? = null
+                    }
+                """.trimIndent())
+                    .shouldFind<HiddenTypeExposedDiagnostic> {
+                        it.type.simpleName shouldBe "Node"
+                        it.exposedBy.shouldBeInstanceOf<BoundBaseTypeMemberVariable>().name shouldBe "head"
+                    }
+            }
+
+            "explicitly exported member of a private owner" {
+                validateModule("""
+                    private class Node {}
+                    private class Holder {
+                        export var head: Node? = null
+                    }
+                """.trimIndent())
+                    .shouldFind<ShadowedVisibilityDiagnostic> {
+                        it.element.shouldBeInstanceOf<BoundBaseTypeMemberVariable>().name shouldBe "head"
+                    }
+                    .shouldNotFind<HiddenTypeExposedDiagnostic>()
+            }
+        }
     }
 
     "member functions" - {

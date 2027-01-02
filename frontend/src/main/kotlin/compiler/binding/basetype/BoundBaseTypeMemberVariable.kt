@@ -32,12 +32,15 @@ class BoundBaseTypeMemberVariable(
     private val typeRootContext: CTContext,
     private val boundLocalVariableInConstructorCode: BoundVariable?,
     val annotations: BoundAnnotationSet,
-    override val visibility: BoundVisibility,
+    private val declaredVisibility: BoundVisibility,
     val attributes: BoundBaseTypeMemberVariableAttributes,
     private val getTypeDef: () -> BoundBaseType,
     override val entryDeclaration: BaseTypeMemberVariableDeclaration,
 ) : BoundBaseTypeEntry<BaseTypeMemberDeclaration>, DefinitionWithVisibility, AnnotationSubject {
     override val annotationTarget = EmergeConstants.CoreModule.Annotations.MEMBER_VARIABLE_TARGET
+    override val visibility by lazy {
+        declaredVisibility.coerceAtMost(getTypeDef().visibility)
+    }
 
     /** a member variable that is not initialized by an expression has to say its type; reported by [semanticAnalysisPhase1] */
     private val missesDeclaredType = boundLocalVariableInConstructorCode == null && entryDeclaration.variableDeclaration.type == null
@@ -66,7 +69,7 @@ class BoundBaseTypeMemberVariable(
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
         seanHelper.phase1(diagnosis) {
             annotations.semanticAnalysisPhase1(diagnosis)
-            visibility.validateOnElement(this, diagnosis)
+            declaredVisibility.validateOnElement(this, diagnosis)
             attributes.validate(diagnosis)
             if (isDecorated && !entryDeclaration.isConstructorParameterInitialized) {
                 diagnosis.decoratingMemberVariableWithoutConstructorInitialization(this)
@@ -121,7 +124,7 @@ class BoundBaseTypeMemberVariable(
             if (entryDeclaration.variableDeclaration.type == null && !missesDeclaredType) {
                 val suppression = DiagnosticSuppression()
                 suppression.setSuppressedTypesAndDrain(annotations.suppressedDiagnosticTypes)
-                warnIfInferredTypeIsExported(visibility, getTypeDef(), this, type, declaredAt, suppression.wrap(diagnosis))
+                warnIfInferredTypeIsExported(declaredVisibility, getTypeDef(), this, type, declaredAt, suppression.wrap(diagnosis))
             }
         }
     }

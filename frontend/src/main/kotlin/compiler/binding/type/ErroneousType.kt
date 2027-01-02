@@ -32,11 +32,8 @@ class ErroneousType(
         check(candidates.size != 1) {
             "not applicable if there is exactly one candidate; either 0 for 'unknown type' or 2+ for 'ambiguous type'"
         }
-        assert(candidates.isEmpty() xor (candidates.map { it.simpleName }.distinct().size == 1)) {
-            "all candidates must have the same name (signifies amiguous type)"
-        }
     }
-    override val simpleName = candidates.firstOrNull()?.simpleName ?: "<ERROR>"
+    override val simpleName: String get() = astNode.simpleName
     override val isNullable get() = false
     override val mutability = astNode.mutability ?: TypeMutability.READONLY
     override val baseTypeOfLowerBound get() = context.swCtx.nothing

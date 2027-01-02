@@ -34,7 +34,9 @@ class SourceFile(
 
         context.imports
             .flatMap { import ->
-                import.declaration.symbols.map { Pair(it.value, import) }
+                import.declaration.symbols.map { symbol ->
+                    Pair(import.declaration.localName(symbol), import)
+                }
             }
             .filter { (simpleName, _) -> simpleName != Operator.TIMES.text }
             .groupBy(

@@ -1,0 +1,6 @@
+write false: released
+write true: released
+previous drop: true
+previous cleanup: released
+caught write drop: true
+constructor: 42

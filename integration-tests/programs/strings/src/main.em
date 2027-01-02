@@ -8,6 +8,59 @@ import emerge.core.utf8.InvalidCodepointException
 import emerge.core.unicode.isWhitespace
 import emerge.platform.World
 
+class StringBaseLifetime {
+    weakBase: Weak<const Array<S8>> = init
+    strongString: String = init
+}
+
+fn ordinaryStringBaseLifetime(makeEmpty: Bool) -> mut StringBaseLifetime {
+    text: String = if (makeEmpty) " " + "\t" else "  " + "ä€😀" + "  "
+    weakBase = Weak::<const Array<S8>>(text.utf8Data)
+    strongString = text.trim()
+    return StringBaseLifetime(weakBase, strongString)
+}
+
+fn trimmedStringBaseLifetime(makeEmpty: Bool) -> mut StringBaseLifetime {
+    text: String = if (makeEmpty) " " + "\t" else "  " + "ä€😀" + "  "
+    weakBase = Weak::<const Array<S8>>(text.utf8Data)
+    strongString = text.trim().trimmed()
+    return StringBaseLifetime(weakBase, strongString)
+}
+
+fn trimmedLifetimeTests(stdout: mut PrintStream) {
+    ordinary = ordinaryStringBaseLifetime(false)
+    if isNull(ordinary.weakBase.toStrongOrNull()) {
+        stdout.println("BUG: trim lost its base")
+    } else {
+        stdout.println("trim keeps its base")
+    }
+    stdout.println("trim result: " + describe(ordinary.strongString))
+
+    trimmed = trimmedStringBaseLifetime(false)
+    if isNull(trimmed.weakBase.toStrongOrNull()) {
+        stdout.println("trimmed string releases its base")
+    } else {
+        stdout.println("BUG: trimmed string keeps its base")
+    }
+    stdout.println("trimmed result: " + describe(trimmed.strongString))
+
+    ordinaryEmpty = ordinaryStringBaseLifetime(true)
+    if isNull(ordinaryEmpty.weakBase.toStrongOrNull()) {
+        stdout.println("BUG: empty trim lost its base")
+    } else {
+        stdout.println("empty trim keeps its base")
+    }
+    stdout.println(ordinaryEmpty.strongString.size.toString())
+
+    trimmedEmpty = trimmedStringBaseLifetime(true)
+    if isNull(trimmedEmpty.weakBase.toStrongOrNull()) {
+        stdout.println("empty trimmed string releases its base")
+    } else {
+        stdout.println("BUG: empty trimmed string keeps its base")
+    }
+    stdout.println(trimmedEmpty.strongString.size.toString())
+}
+
 fn show(index: UWord?) -> String = index?.toString() ?: "null"
 
 fn main(world: mut World) {
@@ -66,6 +119,7 @@ fn main(world: mut World) {
     codepointAccess(stdout)
     fromCodepoints(stdout)
     trimming(stdout)
+    trimmedLifetimeTests(stdout)
     splitting(stdout)
     replacing(stdout)
 }
@@ -131,6 +185,14 @@ fn trimming(borrow stdout: mut PrintStream) {
         }
     }
     stdout.println("whitespace codepoints: " + nWhitespace.toString())
+
+    multibyte = "aä€😀b"
+    copied = multibyte[1..<4].trimmed()
+    stdout.println("independent substring: " + describe(copied))
+    stdout.println("independent substring sizes: " + copied.size.toString() + ", " + copied.utf8Data.size.toString())
+    emptyCopy = multibyte[2..<2].trimmed()
+    stdout.println("independent empty: " + describe(emptyCopy))
+    stdout.println("independent empty sizes: " + emptyCopy.size.toString() + ", " + emptyCopy.utf8Data.size.toString())
 }
 
 fn splitting(borrow stdout: mut PrintStream) {

@@ -12,6 +12,9 @@ import compiler.binding.context.effect.PartialObjectInitialization.State
  * before [SemanticallyAnalyzable.semanticAnalysisPhase3]!**
  */
 object PartialObjectInitialization : EphemeralStateClass<BoundVariable, State, PartialObjectInitialization.Effect> {
+    override val joinsOnlyBranchesThatCompleteNormally = true
+    override val joinsOnlyBranchesThatCompleteNormallyInTryContext = false
+
     override fun getInitialState(subject: BoundVariable) = State.INITIAL
     override fun fold(state: State, effect: Effect) = state.fold(effect)
     override fun combineMaybe(state: State, advancedMaybe: State) = state.combineMaybe(advancedMaybe)

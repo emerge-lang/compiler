@@ -66,7 +66,7 @@ class BoundSingleSymbolImportDeclaration(
     declaration: AstImportDeclaration,
     private val simpleNameRaw: IdentifierToken,
 ) : BoundImportDeclaration(context, declaration) {
-    val simpleName: String = simpleNameRaw.value
+    val simpleName: String = declaration.localName(simpleNameRaw)
     private val resolutionResult: ResolutionResult? by lazy {
         packageContext?.let { localPkgCtx ->
             resolveSingleSymbolInPackage(localPkgCtx, simpleNameRaw)
@@ -86,7 +86,7 @@ class BoundSingleSymbolImportDeclaration(
     }
 
     override fun getOverloadSetsBySimpleName(simpleName: String): Collection<BoundOverloadSet<*>> = when(val result = resolutionResult) {
-        is ResolutionResult.OverloadSets -> if (result.simpleNameToken.value == simpleName) result.sets else emptySet()
+        is ResolutionResult.OverloadSets -> if (this.simpleName == simpleName) result.sets else emptySet()
         is ResolutionResult.BaseType,
         is ResolutionResult.Variable,
         is ResolutionResult.TypeAlias,
@@ -95,7 +95,7 @@ class BoundSingleSymbolImportDeclaration(
     }
 
     override fun getBaseTypeOfName(simpleName: String): BoundBaseType? = when(val result = resolutionResult) {
-        is ResolutionResult.BaseType -> result.baseType.takeIf { it.simpleName == simpleName }
+        is ResolutionResult.BaseType -> result.baseType.takeIf { this.simpleName == simpleName }
         is ResolutionResult.OverloadSets,
         is ResolutionResult.Variable,
         is ResolutionResult.TypeAlias,
@@ -104,7 +104,7 @@ class BoundSingleSymbolImportDeclaration(
     }
 
     override fun getVariableOfName(simpleName: String): BoundVariable? = when(val result = resolutionResult) {
-        is ResolutionResult.Variable -> result.variable.takeIf { it.name == simpleName }
+        is ResolutionResult.Variable -> result.variable.takeIf { this.simpleName == simpleName }
         is ResolutionResult.BaseType,
         is ResolutionResult.OverloadSets,
         is ResolutionResult.TypeAlias,
@@ -114,7 +114,7 @@ class BoundSingleSymbolImportDeclaration(
 
     override fun getTypeAliasOfName(simpleName: String): BoundTypeAlias? = (resolutionResult as? ResolutionResult.TypeAlias)
         ?.alias
-        ?.takeIf { it.simpleName == simpleName }
+        ?.takeIf { this.simpleName == simpleName }
 
     override fun isUnresolvedAndAppliesToSimpleName(simpleName: String): Boolean {
         return this.simpleName == simpleName && (resolutionResult == null || resolutionResult?.isErroneous == true)

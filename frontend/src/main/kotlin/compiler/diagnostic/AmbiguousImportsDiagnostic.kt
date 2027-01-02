@@ -16,8 +16,8 @@ data class AmbiguousImportsDiagnostic(
         with(builder) {
             sourceHints(*imports.flatMap { import ->
                 import.symbols
-                    .filter { it.value == commonSimpleName }
-                    .map { SourceHint(it.span, null, severity = severity) }
+                    .filter { import.localName(it) == commonSimpleName }
+                    .map { SourceHint(import.localNameToken(it).span, null, severity = severity) }
             }.toTypedArray())
         }
     }
