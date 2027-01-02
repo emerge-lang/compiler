@@ -3,10 +3,6 @@ This file describes the Items that are next on the TODO list. **This list is NOT
 0. findings from alpha testing, to be implemented
 1. ALPHA TESTABLE MILESTONE; At this point, the language should be powerful enough to tackle advent of code challenges.
     Todo: actually try and solve some!
-5. string templates
-      * interpolation like in Kotlin instead of concatenation like in Java or D
-      * make that work with the Printable interface. So e.g. a template "a ${x} b ${y} c" desugars to an
-        memory-buffered printstream, with calls to put of "a ", x.printTo(...), " b ", y.printTo(...), " c"
 6. documentation and presentation
    * from a user perspective. Github pages?
      * language syntax and semantics, maybe a good tutorial

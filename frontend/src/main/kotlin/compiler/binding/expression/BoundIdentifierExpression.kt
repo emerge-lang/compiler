@@ -68,14 +68,18 @@ class BoundIdentifierExpression(
     override val modifiedContext: ExecutionScopedCTContext get() = autocopyHandler.modifiedContext
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
-        // attempt variable
-        val variable = context.resolveVariable(identifier)
+        // attempt variable, unless this is a compiler-generated absolute type receiver
+        val variable = if (declaration.absoluteTypeReference == null) {
+            context.resolveVariable(identifier)
+        } else {
+            null
+        }
 
         if (variable != null) {
             referral = ReferringVariable(variable)
         } else {
             val type: BoundTypeReference? = context.resolveType(
-                NamedTypeReference(declaration.identifier)
+                declaration.absoluteTypeReference ?: NamedTypeReference(declaration.identifier)
             ).takeUnless { it is ErroneousType }
 
             if (type == null) {

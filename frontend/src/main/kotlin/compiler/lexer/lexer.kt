@@ -12,68 +12,7 @@ import compiler.diagnostic.IllegalEscapeSequenceDiagnostic
 fun lex(sourceFile: LexerSourceFile, diagnosis: Diagnosis, addTrailingNewline: Boolean = true): Array<Token> {
     val iterator = PositionTrackingCodePointTransactionalSequence(sourceFile.content.codePoints().toArray())
     val tokens = ArrayList<Token>()
-
-    tokenLoop@ while (iterator.hasNext) {
-        iterator.skipWhitespace()
-        if (!iterator.hasNext) {
-            break@tokenLoop
-        }
-
-        val numericLiteralToken = iterator.tryMatchNumericLiteral(sourceFile)
-        if (numericLiteralToken != null) {
-            tokens.add(numericLiteralToken)
-            continue@tokenLoop
-        }
-
-        val operatorToken = iterator.tryMatchOperator(sourceFile)
-        if (operatorToken != null) {
-            if (operatorToken.operator == Operator.COMMENT) {
-                iterator.skipRestOfLine()
-                continue@tokenLoop
-            }
-
-            tokens.add(operatorToken)
-
-            when (operatorToken.operator) {
-                Operator.STRING_DELIMITER -> {
-                    val (content, contentLocation) = iterator.collectStringContent(sourceFile, diagnosis)
-                    tokens.add(StringLiteralContentToken(contentLocation, content))
-                    if (!iterator.hasNext) {
-                        break@tokenLoop
-                    }
-                    val endDelimiter = iterator.tryMatchOperator(sourceFile)
-                    check(endDelimiter != null && endDelimiter.operator == Operator.STRING_DELIMITER)
-                    tokens.add(endDelimiter)
-                }
-                Operator.IDENTIFIER_DELIMITER -> {
-                    val (content, contentLocation) = iterator.collectDelimitedIdentifierContent(sourceFile)
-                    tokens.add(DelimitedIdentifierContentToken(contentLocation, content))
-                    if (!iterator.hasNext) {
-                        break@tokenLoop
-                    }
-                    val endDelimiter = iterator.tryMatchOperator(sourceFile)
-                    check(endDelimiter != null && endDelimiter.operator == Operator.IDENTIFIER_DELIMITER)
-                    tokens.add(endDelimiter)
-                }
-                else -> {}
-            }
-
-            continue@tokenLoop
-        }
-
-        // IDENTIFIER or KEYWORD
-        val text = iterator.collectUntilOperatorOrWhitespace(sourceFile)
-
-        // check against keywords
-        val keyword = Keyword.entries.firstOrNull { it.text == text.first }
-
-        if (keyword != null) {
-            tokens.add(KeywordToken(keyword, text.first, text.second))
-            continue@tokenLoop
-        }
-
-        tokens.add(IdentifierToken(text.first, text.second))
-    }
+    lexCode(sourceFile, iterator, tokens, diagnosis, false)
 
     if (addTrailingNewline) {
         // this is not needed for lexing or parsing in general; but the grammar for the emerge language wants
@@ -99,6 +38,117 @@ fun lex(sourceFile: LexerSourceFile, diagnosis: Diagnosis, addTrailingNewline: B
     tokens.add(EndOfInputToken(tokens.last().span))
 
     return tokens.toTypedArray()
+}
+
+/**
+ * Lexes ordinary code, or the expression inside a string interpolation when [stopAtInterpolationClose] is true.
+ * Returns true after consuming the closing delimiter of an interpolation, and false at end of input.
+ */
+private fun lexCode(
+    sourceFile: LexerSourceFile,
+    iterator: PositionTrackingCodePointTransactionalSequence,
+    tokens: MutableList<Token>,
+    diagnosis: Diagnosis,
+    stopAtInterpolationClose: Boolean,
+): Boolean {
+    var braceDepth = 0
+
+    while (iterator.hasNext) {
+        iterator.skipWhitespace()
+        if (!iterator.hasNext) {
+            break
+        }
+
+        val numericLiteralToken = iterator.tryMatchNumericLiteral(sourceFile)
+        if (numericLiteralToken != null) {
+            tokens.add(numericLiteralToken)
+            continue
+        }
+
+        val operatorToken = iterator.tryMatchOperator(sourceFile)
+        if (operatorToken != null) {
+            if (operatorToken.operator == Operator.COMMENT) {
+                iterator.skipRestOfLine()
+                continue
+            }
+
+            if (stopAtInterpolationClose && operatorToken.operator == Operator.CBRACE_CLOSE && braceDepth == 0) {
+                tokens.add(StringInterpolationDelimiterToken(StringInterpolationDelimiter.CLOSE, operatorToken.span))
+                return true
+            }
+
+            tokens.add(operatorToken)
+
+            when (operatorToken.operator) {
+                Operator.STRING_DELIMITER -> {
+                    lexStringLiteral(sourceFile, iterator, tokens, diagnosis)
+                }
+                Operator.IDENTIFIER_DELIMITER -> {
+                    val (content, contentLocation) = iterator.collectDelimitedIdentifierContent(sourceFile)
+                    tokens.add(DelimitedIdentifierContentToken(contentLocation, content))
+                    if (!iterator.hasNext) {
+                        return false
+                    }
+                    val endDelimiter = iterator.tryMatchOperator(sourceFile)
+                    check(endDelimiter != null && endDelimiter.operator == Operator.IDENTIFIER_DELIMITER)
+                    tokens.add(endDelimiter)
+                }
+                Operator.CBRACE_OPEN -> if (stopAtInterpolationClose) {
+                    braceDepth++
+                }
+                Operator.CBRACE_CLOSE -> if (stopAtInterpolationClose) {
+                    braceDepth--
+                }
+                else -> {}
+            }
+
+            continue
+        }
+
+        // IDENTIFIER or KEYWORD
+        val text = iterator.collectUntilOperatorOrWhitespace(sourceFile)
+
+        // check against keywords
+        val keyword = Keyword.entries.firstOrNull { it.text == text.first }
+
+        if (keyword != null) {
+            tokens.add(KeywordToken(keyword, text.first, text.second))
+            continue
+        }
+
+        tokens.add(IdentifierToken(text.first, text.second))
+    }
+
+    return false
+}
+
+/** Lexes the content after an opening string delimiter, including the closing delimiter. */
+private fun lexStringLiteral(
+    sourceFile: LexerSourceFile,
+    iterator: PositionTrackingCodePointTransactionalSequence,
+    tokens: MutableList<Token>,
+    diagnosis: Diagnosis,
+) {
+    while (true) {
+        val result = iterator.collectStringContent(sourceFile, diagnosis)
+        tokens.add(StringLiteralContentToken(result.span, result.content))
+
+        when (result.end) {
+            StringContentEnd.DELIMITER -> {
+                val endDelimiter = iterator.tryMatchOperator(sourceFile)
+                check(endDelimiter != null && endDelimiter.operator == Operator.STRING_DELIMITER)
+                tokens.add(endDelimiter)
+                return
+            }
+            StringContentEnd.INTERPOLATION -> {
+                tokens.add(StringInterpolationDelimiterToken(StringInterpolationDelimiter.OPEN, result.interpolationSpan!!))
+                if (!lexCode(sourceFile, iterator, tokens, diagnosis, true)) {
+                    return
+                }
+            }
+            StringContentEnd.END_OF_INPUT -> return
+        }
+    }
 }
 
 private fun PositionTrackingCodePointTransactionalSequence.skipWhitespace() {
@@ -215,27 +265,64 @@ private fun PositionTrackingCodePointTransactionalSequence.tryMatchNumericLitera
     )
 }
 
-private fun PositionTrackingCodePointTransactionalSequence.collectStringContent(sourceFile: LexerSourceFile, diagnosis: Diagnosis): Pair<String, Span> {
+private enum class StringContentEnd {
+    DELIMITER,
+    INTERPOLATION,
+    END_OF_INPUT,
+}
+
+private data class CollectedStringContent(
+    val content: String,
+    val span: Span,
+    val end: StringContentEnd,
+    val interpolationSpan: Span? = null,
+)
+
+private fun PositionTrackingCodePointTransactionalSequence.collectStringContent(
+    sourceFile: LexerSourceFile,
+    diagnosis: Diagnosis,
+): CollectedStringContent {
     val data = StringBuilder()
     var start: SourceSpot? = null
+    var contentEnd = currentPosition
+
+    fun result(end: StringContentEnd, interpolationSpan: Span? = null) = CollectedStringContent(
+        data.toString(),
+        Span(sourceFile, start ?: contentEnd, contentEnd),
+        end,
+        interpolationSpan,
+    )
+
     while (true) {
-        val peeked = peek() ?: break
+        val peeked = peek() ?: return result(StringContentEnd.END_OF_INPUT)
 
         if (peeked == STRING_DELIMITER) {
             // ending delimiter will be processed by the caller
-            break
+            return result(StringContentEnd.DELIMITER)
         }
 
-        nextOrThrow() // consume
-        start = start ?: currentPosition
         if (peeked == STRING_ESCAPE_CHAR) {
+            nextOrThrow() // consume the backslash
+            val escapeStart = currentPosition
+
+            if (peek() == STRING_INTERPOLATION_OPEN) {
+                nextOrThrow() // consume the opening brace
+                return result(
+                    StringContentEnd.INTERPOLATION,
+                    Span(sourceFile, escapeStart, currentPosition),
+                )
+            }
+
+            start = start ?: escapeStart
             collectEscapeSequence(sourceFile, diagnosis)?.let { data.appendCodePoint(it.value) }
+            contentEnd = currentPosition
         } else {
+            nextOrThrow() // consume
+            start = start ?: currentPosition
             data.appendCodePoint(peeked.value)
+            contentEnd = currentPosition
         }
     }
-
-    return Pair(data.toString(), Span(sourceFile, start ?: currentPosition, currentPosition))
 }
 
 /**
@@ -256,10 +343,6 @@ private fun PositionTrackingCodePointTransactionalSequence.collectEscapeSequence
     val kind = nextOrThrow()
     if (kind == UNICODE_ESCAPE_CHAR) {
         return collectUnicodeEscapeSequence(::illegal)
-    }
-    if (kind == STRING_INTERPOLATION_OPEN) {
-        // reserved, see docs/string-literals.md
-        return illegal("string interpolation \\{…} is not supported yet; to write a backslash followed by {, use \\\\{")
     }
 
     return ESCAPE_SEQUENCES[kind]
