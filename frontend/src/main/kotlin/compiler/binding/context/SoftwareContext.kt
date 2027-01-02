@@ -242,6 +242,7 @@ class SoftwareContext(
     val reflectionTypeArgument: BoundBaseType by lazyBaseTypeFromSource(EmergeConstants.ReflectionModule.TYPE_ARGUMENT_TYPE_NAME)
 
     val iterable by lazyBaseTypeFromSource(EmergeConstants.IterableContract.ITERABLE_TYPE_NAME)
+    val autocopy by lazyBaseTypeFromSource(EmergeConstants.CoreModule.AUTOCOPY_TYPE_NAME)
 
     /**
      * @return the absolute bottom type, `Nothing`: it is const, so of any mutability it is a subtype of every type

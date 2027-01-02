@@ -37,11 +37,11 @@ class BoundInvocationExpression(
     private val contextBeforeInvocation: ExecutionScopedCTContext,
     override val declaration: InvocationExpression,
     /** The receiver expression; is null if not specified in the source */
-    val receiverExpression: BoundExpression<*>?,
+    receiverExpression: BoundExpression<*>?,
     /** non-null iff the function is invoked with the null-safe operator `?.`; implies [receiverExpression] != null */
     val nullSafeAccess: NullSafeAccess?,
     val functionNameToken: IdentifierToken,
-    val valueArguments: List<BoundExpression<*>>,
+    valueArguments: List<BoundExpression<*>>,
     val candidateFilter: CandidateFilter?,
     val disambiguationBehavior: DisambiguationBehavior,
     /**
@@ -51,6 +51,11 @@ class BoundInvocationExpression(
     private val operandUsagesAppliedByCaller: Boolean = false,
     private val preferredFunction: PreferredFunction? = null,
 ) : BoundExpression<InvocationExpression>, BoundExecutable<InvocationExpression> {
+
+    var receiverExpression = receiverExpression
+        private set
+    var valueArguments = valueArguments
+        private set
 
     private val seanHelper = SeanHelper()
 
@@ -191,17 +196,18 @@ class BoundInvocationExpression(
                 valueArguments.forEach { it.markEvaluationResultUsed() }
             }
 
-            receiverExpression?.semanticAnalysisPhase2(diagnosis)
+            val receiver = receiverExpression
+            receiver?.semanticAnalysisPhase2(diagnosis)
             if (nullSafeAccess != null) {
-                if (receiverExpression!!.type?.isNullable == false) {
-                    diagnosis.superfluousSafeObjectTraversal(receiverExpression, nullSafeAccess.accessOperatorToken)
+                if (receiver!!.type?.isNullable == false) {
+                    diagnosis.superfluousSafeObjectTraversal(receiver, nullSafeAccess.accessOperatorToken)
                 }
-                val receiverImplications = receiverExpression.implications
+                val receiverImplications = receiver.implications
                 VariableTypeRefinement.trackImplications(receiverImplications, ImplyingResult.NON_NULL_VALUE, nullSafeAccess.contextWhenReceiverNotNull)
                 VariableTypeRefinement.trackImplications(receiverImplications, ImplyingResult.NULL_VALUE, contextWhenReceiverNull!!)
             }
 
-            val availableOverloads: AvailableOverloads? = if (receiverExpression == null || (receiverExpression.type != null && receiverExpression.type !is ErroneousType)) {
+            val availableOverloads: AvailableOverloads? = if (receiver == null || (receiver.type != null && receiver.type !is ErroneousType)) {
                 collectOverloadCandidates(functionNameToken.value)
             } else {
                 // receiver is present but type is not known -> cannot determine overload
@@ -275,23 +281,38 @@ class BoundInvocationExpression(
                         modifiesOnlyThroughResultOf = this.takeIf { parameter.typeAtDeclarationTime?.mutability?.isMutable == false },
                     )
                 }
-            notIsolatedArgument = plainUsages.firstOrNull { (argument, usage) -> usage.capturesIntoIsolatedGraph && !isIsolatedValue(argument, usage) }?.first
+            notIsolatedArgument = plainUsages.firstOrNull { (argument, usage) ->
+                usage.capturesIntoIsolatedGraph && !isIsolatedValue(argument, usage) && !argument.isAutocopyNeeded(usage)
+            }?.first
             val usages = checkArgumentsAlongsideMutableOwnObjects(plainUsages, diagnosis)
             argumentsBorrowFrom = usages
-                .filter { (_, usage) ->
-                    usage.usageOwnership == VariableOwnership.BORROWED || (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph)
+                .filter { (argument, usage) ->
+                    !argument.isAutocopyNeeded(usage) && (usage.usageOwnership == VariableOwnership.BORROWED || (usage.isHarmlessReadReference && !usage.capturesIntoIsolatedGraph))
                 }
                 .flatMap { (argument, _) -> argument.borrowsFrom }
                 .toSet()
             if (operandUsagesAppliedByCaller) {
                 operandUsages = usages.toMap()
             } else {
-                usages.forEach { (argument, usage) -> argument.setEvaluationResultUsage(usage) }
+                usages.forEach { (argument, usage) ->
+                    val effectiveArgument = argument.applyEvaluationResultUsage(usage, diagnosis)
+                    if (effectiveArgument !== argument) {
+                        replaceArgument(argument, effectiveArgument)
+                    }
+                }
             }
         }
     }
 
     private var operandUsages: Map<BoundExpression<*>, ValueUsage> = emptyMap()
+
+    internal fun replaceArgument(original: BoundExpression<*>, replacement: BoundExpression<*>) {
+        if (receiverExpression === original) {
+            receiverExpression = replacement
+        }
+        valueArguments = valueArguments.map { if (it === original) replacement else it }
+        operandUsages = operandUsages.mapKeys { (argument, _) -> if (argument === original) replacement else argument }
+    }
 
     /**
      * Phase 2 of the [valueArguments], each with the expected type that can be told from the parameters of the
@@ -508,7 +529,7 @@ class BoundInvocationExpression(
             }
             val isolatingUsage = usage.copy(capturesIntoIsolatedGraph = true)
             val isSameObject = argument.borrowsFrom.any { it in ownVariables }
-            if (!isSameObject && !isIsolatedValue(argument, isolatingUsage)) {
+            if (!isSameObject && !isIsolatedValue(argument, isolatingUsage) && !argument.isAutocopyNeeded(isolatingUsage)) {
                 diagnosis.add(ValueNotIsolatedDiagnostic(
                     ValueNotIsolatedDiagnostic.Reason.PassedAlongsideOwnObject(ownObjectDescription),
                     argument.declaration.span,
@@ -631,7 +652,8 @@ class BoundInvocationExpression(
             return null
         }
 
-        if (receiverExpression != null && receiverExpression.type == null) {
+        val receiver = receiverExpression
+        if (receiver != null && receiver.type == null) {
             // same goes for the receiver
             return null
         }
@@ -891,7 +913,17 @@ class BoundInvocationExpression(
         valueArguments.forEach { it.setNothrow(boundary) }
     }
 
+    private var resultBorrowsFromArguments = true
+
+    /** Marks a compiler-inserted copy result as independent of the receiver for capture analysis. */
+    internal fun markResultAsNotBorrowing() {
+        resultBorrowsFromArguments = false
+    }
+
     override val borrowsFrom: Set<BoundVariable> get() {
+        if (!resultBorrowsFromArguments) {
+            return emptySet()
+        }
         val type = type ?: return emptySet()
         if (type.mutability == TypeMutability.OWN || !type.canChangeThrough) {
             return emptySet()

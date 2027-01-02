@@ -24,6 +24,7 @@ import compiler.binding.context.MutableExecutionScopedCTContext
 import compiler.binding.context.effect.VariableInitialization
 import compiler.binding.expression.BoundExpression
 import compiler.binding.expression.CreateReferenceValueUsage
+import compiler.binding.expression.applyEvaluationResultUsage
 import compiler.binding.impurity.ImpurityVisitor
 import compiler.binding.misc_ir.IrCreateStrongReferenceStatementImpl
 import compiler.binding.misc_ir.IrCreateTemporaryValueImpl
@@ -61,12 +62,15 @@ class BoundVariable(
     val annotations: BoundAnnotationSet,
     override val declaration: VariableDeclaration,
     override val visibility: BoundVisibility,
-    val initializerExpression: BoundExpression<*>?,
+    initializerExpression: BoundExpression<*>?,
     private val typeInferenceStrategy: TypeInferenceStrategy,
     val kind: Kind,
     /** applied to the type of this variable as declared or inferred; see [BoundBaseType.narrowMemberVariableType] */
     private val typeTransform: (BoundTypeReference) -> BoundTypeReference = { it },
 ) : BoundStatement<VariableDeclaration>, DefinitionWithVisibility, AnnotationSubject {
+    var initializerExpression = initializerExpression
+        private set
+
     override val annotationTarget get() = kind.annotationTarget
 
     private val seanHelper = SeanHelper()
@@ -172,11 +176,12 @@ class BoundVariable(
                 declaration.span,
             ).doSean1(declaration.type, initializerExpression != null, diagnosis)
 
-            if (initializerExpression != null) {
+            val initializer = initializerExpression
+            if (initializer != null) {
                 handleCyclicInvocation(
                     context = this,
                     action = {
-                        initializerExpression.semanticAnalysisPhase1(diagnosis)
+                        initializer.semanticAnalysisPhase1(diagnosis)
                         hasCircularInitialization = false
                     },
                     onCycle = {
@@ -185,9 +190,9 @@ class BoundVariable(
                     },
                 )
                 typeInferenceStage2.expectedInitializerEvaluationType?.let {
-                    initializerExpression.setExpectedEvaluationResultType(it, diagnosis)
+                    initializer.setExpectedEvaluationResultType(it, diagnosis)
                 }
-                initializerExpression.markEvaluationResultUsed()
+                initializer.markEvaluationResultUsed()
             } else {
                 hasCircularInitialization = false
             }
@@ -207,21 +212,23 @@ class BoundVariable(
             annotations.semanticAnalysisPhase2(diagnosis)
             visibility.semanticAnalysisPhase2(diagnosis)
 
-            if (initializerExpression != null) {
+            val initializer = initializerExpression
+            if (initializer != null) {
                 if (!hasCircularInitialization) {
-                    initializerExpression.semanticAnalysisPhase2(diagnosis)
+                    initializer.semanticAnalysisPhase2(diagnosis)
                 }
-                typeInferenceStage3 = typeInferenceStage2.doSean2WithInitializer(initializerExpression, diagnosis)
+                typeInferenceStage3 = typeInferenceStage2.doSean2WithInitializer(initializer, diagnosis)
 
-                initializerExpression.setEvaluationResultUsage(CreateReferenceValueUsage(
+                val effectiveInitializer = initializer.applyEvaluationResultUsage(CreateReferenceValueUsage(
                     typeInferenceStage3.typeAfterSean2,
                     declaration.declaredAt,
                     ownershipAtDeclarationTime,
-                ))
+                ), diagnosis)
+                initializerExpression = effectiveInitializer
 
                 if (kind == Kind.LOCAL_VARIABLE && declaration.type != null) {
                     // without a declared type, the variable is of the type of the initializer already
-                    VariableTypeRefinement.trackAssignedValue(this, initializerExpression.type, _modifiedContext)
+                    VariableTypeRefinement.trackAssignedValue(this, effectiveInitializer.type, _modifiedContext)
                 }
             } else {
                 typeInferenceStage3 = typeInferenceStage2.doSean2WithoutInitializer(diagnosis)
@@ -356,12 +363,13 @@ class BoundVariable(
     }
 
     override fun toBackendIrStatement(): IrExecutable {
-        if (initializerExpression == null) {
+        val initializer = initializerExpression
+        if (initializer == null) {
             return backendIrDeclaration
         }
 
-        val initialTemporary = IrCreateTemporaryValueImpl(initializerExpression.toBackendIrExpression())
-        val initialTemporaryRefIncrement = IrCreateStrongReferenceStatementImpl(initialTemporary).takeUnless { initializerExpression.isEvaluationResultReferenceCounted }
+        val initialTemporary = IrCreateTemporaryValueImpl(initializer.toBackendIrExpression())
+        val initialTemporaryRefIncrement = IrCreateStrongReferenceStatementImpl(initialTemporary).takeUnless { initializer.isEvaluationResultReferenceCounted }
         return IrCodeChunkImpl(listOfNotNull(
             backendIrDeclaration,
             initialTemporary,

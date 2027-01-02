@@ -101,8 +101,8 @@ class BoundModifyingAssignmentStatement(
             assignment.semanticAnalysisPhase2(diagnosis)
         }
 
-        holder?.applyUsages()
-        sharedIndices.forEach { it.applyUsages() }
+        holder?.applyUsages(diagnosis)
+        sharedIndices.forEach { it.applyUsages(diagnosis) }
     }
 
     private fun operatorNotDeclared(finding: UnresolvableFunctionOverloadDiagnostic): OperatorNotDeclaredDiagnostic {

@@ -1,0 +1,1 @@
+Check primitive box and String copy reference counts with valgrind, including shared index receivers.

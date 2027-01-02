@@ -63,8 +63,9 @@ class BoundIdentifierExpression(
     var referral: Referral? = null
         private set
 
-    private val _modifiedContext = MutableExecutionScopedCTContext.deriveFrom(context)
-    override val modifiedContext: ExecutionScopedCTContext = _modifiedContext
+    private val sourceModifiedContext = MutableExecutionScopedCTContext.deriveFrom(context)
+    private val autocopyHandler = AutocopyHandler(this, sourceModifiedContext)
+    override val modifiedContext: ExecutionScopedCTContext get() = autocopyHandler.modifiedContext
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
         // attempt variable
@@ -85,6 +86,7 @@ class BoundIdentifierExpression(
         }
 
         referral?.semanticAnalysisPhase1(diagnosis)
+        autocopyHandler.semanticAnalysisPhase1(diagnosis)
     }
 
     override fun markEvaluationResultUsed() {
@@ -94,6 +96,12 @@ class BoundIdentifierExpression(
     override fun setEvaluationResultUsage(valueUsage: ValueUsage) {
         referral?.setUsageContext(valueUsage)
     }
+
+    internal fun applyAutocopyEvaluationResultUsage(valueUsage: ValueUsage, diagnosis: Diagnosis): BoundExpression<*> {
+        return autocopyHandler.applyEvaluationResultUsage(valueUsage, diagnosis, ::setEvaluationResultUsage)
+    }
+
+    internal fun isAutocopyNeededForCapture(valueUsage: ValueUsage): Boolean = autocopyHandler.isAutocopyNeeded(valueUsage)
 
     fun allowPartiallyUninitializedValue() {
         (referral as? ReferringVariable)?.allowPartiallyUninitializedValue()
@@ -144,12 +152,11 @@ class BoundIdentifierExpression(
     }
 
     override fun setExpectedEvaluationResultType(type: BoundTypeReference, diagnosis: Diagnosis) {
-        // nothing to do. identifiers must always be unambiguous so there is no use for this information
+        // identifiers must always be unambiguous so there is no use for this information in the identifier itself
+        autocopyHandler.setExpectedEvaluationResultType(type, diagnosis)
     }
 
-    override fun setNothrow(boundary: NothrowViolationDiagnostic.SideEffectBoundary) {
-        // nothing to do
-    }
+    override fun setNothrow(boundary: NothrowViolationDiagnostic.SideEffectBoundary) = Unit
 
     sealed interface Referral : SemanticallyAnalyzable {
         val span: Span
@@ -204,7 +211,7 @@ class BoundIdentifierExpression(
             this.usage = valueUsage
             if (valueUsage.freezes && variable.typeAtDeclarationTime?.mutability == TypeMutability.OWN && VariableTypeRefinement.canBeRefined(variable)) {
                 // the code after this sees the value as const; see VariableLifetime for the usages within the same expression
-                _modifiedContext.trackSideEffect(VariableTypeRefinement.Effect.Freeze(variable))
+                sourceModifiedContext.trackSideEffect(VariableTypeRefinement.Effect.Freeze(variable))
             }
         }
 
@@ -244,7 +251,7 @@ class BoundIdentifierExpression(
                 val lifeStateBeforeUsage = context.getEphemeralState(VariableLifetime, variable)
                 val repetitionRelativeToVariable = context.getRepetitionBehaviorRelativeTo(variable.modifiedContext)
                 val effect = VariableLifetime.handleUsage(lifeStateBeforeUsage, this, usage!!, repetitionRelativeToVariable, diagnosis)
-                effect?.let(_modifiedContext::trackSideEffect)
+                effect?.let(sourceModifiedContext::trackSideEffect)
             }
 
             if (variable.kind.allowsVisibility) {

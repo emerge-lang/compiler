@@ -130,13 +130,16 @@ class BoundMemberVariableReadExpression(
         return holderBorrowsFrom
     }
 
-    override val modifiedContext = getterInvocation.modifiedContext
+    private val sourceModifiedContext = getterInvocation.modifiedContext
+    private val autocopyHandler = AutocopyHandler(this, sourceModifiedContext)
+    override val modifiedContext: ExecutionScopedCTContext get() = autocopyHandler.modifiedContext
 
     override fun semanticAnalysisPhase1(diagnosis: Diagnosis) {
         seanHelper.phase1(diagnosis) {
             valueExpression.semanticAnalysisPhase1(diagnosis)
             valueExpression.markEvaluationResultUsed()
             getterInvocation.semanticAnalysisPhase1(diagnosis)
+            autocopyHandler.semanticAnalysisPhase1(diagnosis)
         }
     }
 
@@ -255,6 +258,12 @@ class BoundMemberVariableReadExpression(
         ))
     }
 
+    internal fun applyAutocopyEvaluationResultUsage(valueUsage: ValueUsage, diagnosis: Diagnosis): BoundExpression<*> {
+        return autocopyHandler.applyEvaluationResultUsage(valueUsage, diagnosis, ::setEvaluationResultUsage)
+    }
+
+    internal fun isAutocopyNeededForCapture(valueUsage: ValueUsage): Boolean = autocopyHandler.isAutocopyNeeded(valueUsage)
+
     override fun semanticAnalysisPhase3(diagnosis: Diagnosis) {
         seanHelper.phase3(diagnosis, runIfErrorsPreviously = false) {
             // the getter invocation checks this by itself
@@ -300,8 +309,8 @@ class BoundMemberVariableReadExpression(
     }
 
     override fun setExpectedEvaluationResultType(type: BoundTypeReference, diagnosis: Diagnosis) {
-        // nothing to do, the type of any object member is predetermined;
-        // the evaluation result type also must not influence accessor selection
+        // the type of any object member is predetermined; the expected type must not influence accessor selection
+        autocopyHandler.setExpectedEvaluationResultType(type, diagnosis)
     }
 
     /** whether the object is not needed after the member was read, so it has to be released. Then, only the reference to the member keeps that alive */

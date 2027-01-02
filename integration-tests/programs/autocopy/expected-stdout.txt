@@ -1,0 +1,24 @@
+S8=-8
+U8=8
+S16=-16
+U16=16
+S32=-32
+U32=32
+S64=-64
+U64=64
+SWord=-11
+UWord=12
+Bool=true
+F32=101
+F64=102
+String=direct
+generic S32=201
+generic F32=202
+generic F64=203
+generic Bool=false
+generic String=generic
+receiver direct=5
+receiver member=6
+receiver nested=7
+index
+receiver sideEffect=8

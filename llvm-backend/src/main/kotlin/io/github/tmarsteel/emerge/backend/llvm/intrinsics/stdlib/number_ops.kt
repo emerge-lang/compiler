@@ -201,6 +201,8 @@ internal val intrinsicNumberOperations: List<KotlinLlvmFunction<EmergeLlvmContex
         copy_sWord,
         copy_uWord,
         copy_bool,
+        copy_f32,
+        copy_f64,
         uword_max,
         sword_max,
         sword_min,
@@ -1256,7 +1258,7 @@ private val binary_and_bool = buildBitwiseAndFunction("Bool", LlvmBooleanType)
 private val binary_or_bool = buildBitwiseOrFunction("Bool", LlvmBooleanType)
 private val binary_xor_bool = buildBitwiseXorFunction("Bool", LlvmBooleanType)
 
-private fun <T : LlvmIntegerType> buildCopyFunction(typeSimpleName: String, llvmType: T) = KotlinLlvmFunction.define<EmergeLlvmContext, T>(
+private fun <T : LlvmType> buildCopyFunction(typeSimpleName: String, llvmType: T) = KotlinLlvmFunction.define<EmergeLlvmContext, T>(
     "emerge.core.$typeSimpleName::copy",
     llvmType,
 ) {
@@ -1280,6 +1282,8 @@ private val copy_u64 = buildCopyFunction("U64", LlvmU64Type)
 private val copy_sWord = buildCopyFunction("SWord", EmergeSWordType)
 private val copy_uWord = buildCopyFunction("UWord", EmergeUWordType)
 private val copy_bool = buildCopyFunction("Bool", LlvmBooleanType)
+private val copy_f32 = buildCopyFunction("F32", LlvmF32Type)
+private val copy_f64 = buildCopyFunction("F64", LlvmF64Type)
 
 private val uword_max = KotlinLlvmFunction.define<EmergeLlvmContext, EmergeUWordType>(
     "emerge.core.UWord::max",

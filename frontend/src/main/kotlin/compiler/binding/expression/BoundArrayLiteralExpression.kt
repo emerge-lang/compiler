@@ -34,8 +34,11 @@ import java.math.BigInteger
 class BoundArrayLiteralExpression(
     override val context: ExecutionScopedCTContext,
     override val declaration: ArrayLiteralExpression,
-    val elements: List<BoundExpression<*>>,
+    elements: List<BoundExpression<*>>,
 ) : BoundLiteralExpression<ArrayLiteralExpression> {
+    var elements = elements
+        private set
+
     override val modifiedContext: ExecutionScopedCTContext = elements.lastOrNull()?.modifiedContext ?: context
 
     private var expectedEvaluationResultType: BoundTypeReference? = null
@@ -92,7 +95,9 @@ class BoundArrayLiteralExpression(
         expectedEvaluationResultType?.let {
             // the new array is own if its elements are isolated; it fits any expected mutability then
             val isolatingUsage = CreateReferenceValueUsage(elementType, elementUsageSpan, VariableOwnership.CAPTURED, capturesIntoIsolatedGraph = true)
-            val notIsolated = elements.takeUnless { expectedElementsReferred }?.firstOrNull { element -> !isIsolatedValue(element, isolatingUsage) }
+            val notIsolated = elements.takeUnless { expectedElementsReferred }?.firstOrNull { element ->
+                !isIsolatedValue(element, isolatingUsage) && !element.isAutocopyNeeded(isolatingUsage)
+            }
             notIsolatedElement = notIsolated
             val mutability = when {
                 notIsolated == null -> TypeMutability.OWN
@@ -115,8 +120,8 @@ class BoundArrayLiteralExpression(
             VariableOwnership.CAPTURED,
             capturesIntoIsolatedGraph = !expectedElementsReferred && type?.mutability.let { it == TypeMutability.OWN || it == TypeMutability.IMMUTABLE },
         )
-        elements.forEach {
-            it.setEvaluationResultUsage(valueUsage)
+        elements = elements.map {
+            it.applyEvaluationResultUsage(valueUsage, diagnosis)
         }
     }
 

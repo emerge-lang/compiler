@@ -207,8 +207,12 @@ class BoundObjectMemberAssignmentStatement(
         }
     }
 
+    override fun assignedExpressionReplaced(original: BoundExpression<*>, replacement: BoundExpression<*>) {
+        setterInvocation.replaceArgument(original, replacement)
+    }
+
     override fun additionalSemanticAnalysisPhase2(diagnosis: Diagnosis) {
-        if (storesIntoOwnObject && !isIsolatedValue(toAssignExpression, assignedValueUsage)) {
+        if (storesIntoOwnObject && !isIsolatedValue(toAssignExpression, assignedValueUsage) && !toAssignExpression.isAutocopyNeeded(assignedValueUsage)) {
             diagnosis.add(ValueNotIsolatedDiagnostic(
                 ValueNotIsolatedDiagnostic.Reason.StoredInOwnObject,
                 toAssignExpression.declaration.span,

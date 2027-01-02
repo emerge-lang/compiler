@@ -5,7 +5,7 @@ import emerge.std.Printable
 import emerge.std.io.PrintStream
 import emerge.core.hash.{Hashable, HashState}
 
-class S8Box : Hashable & Equatable<S8> & Comparable<S8> & Printable & Copyable {
+class S8Box : Hashable & Equatable<S8> & Comparable<S8> & Printable & Autocopy {
     value: S8 = init
 
     export override nothrow operator fn equals(self, borrow other: S8) -> Bool = self.value.equals(other)
@@ -29,7 +29,7 @@ token class ArrayBox {
     ref value: Array<out Any?> = init
 }
 
-class U8Box : Hashable & Equatable<U8> & Comparable<U8> & Printable & Copyable {
+class U8Box : Hashable & Equatable<U8> & Comparable<U8> & Printable & Autocopy {
     value: U8 = init
 
     export override nothrow operator fn equals(self, borrow other: U8) -> Bool = self.value.equals(other)
@@ -47,7 +47,7 @@ class U8Box : Hashable & Equatable<U8> & Comparable<U8> & Printable & Copyable {
     export override fn copy(self) -> U8Box = identityCopy(self)
 }
 
-class S16Box : Hashable & Equatable<S16> & Comparable<S16> & Printable & Copyable {
+class S16Box : Hashable & Equatable<S16> & Comparable<S16> & Printable & Autocopy {
     value: S16 = init
 
     export override nothrow operator fn equals(self, borrow other: S16) -> Bool = self.value.equals(other)
@@ -65,7 +65,7 @@ class S16Box : Hashable & Equatable<S16> & Comparable<S16> & Printable & Copyabl
     export override fn copy(self) -> S16Box = identityCopy(self)
 }
 
-class U16Box : Hashable & Equatable<U16> & Comparable<U16> & Printable & Copyable {
+class U16Box : Hashable & Equatable<U16> & Comparable<U16> & Printable & Autocopy {
     value: U16 = init
 
     export override nothrow operator fn equals(self, borrow other: U16) -> Bool = self.value.equals(other)
@@ -83,7 +83,7 @@ class U16Box : Hashable & Equatable<U16> & Comparable<U16> & Printable & Copyabl
     export override fn copy(self) -> U16Box = identityCopy(self)
 }
 
-class S32Box : Hashable & Equatable<S32> & Comparable<S32> & Printable & Copyable {
+class S32Box : Hashable & Equatable<S32> & Comparable<S32> & Printable & Autocopy {
     value: S32 = init
 
     export override nothrow operator fn equals(self, borrow other: S32) -> Bool = self.value.equals(other)
@@ -101,7 +101,7 @@ class S32Box : Hashable & Equatable<S32> & Comparable<S32> & Printable & Copyabl
     export override fn copy(self) -> S32Box = identityCopy(self)
 }
 
-class U32Box : Hashable & Equatable<U32> & Comparable<U32> & Printable & Copyable {
+class U32Box : Hashable & Equatable<U32> & Comparable<U32> & Printable & Autocopy {
     value: U32 = init
 
     export override nothrow operator fn equals(self, borrow other: U32) -> Bool = self.value.equals(other)
@@ -119,7 +119,7 @@ class U32Box : Hashable & Equatable<U32> & Comparable<U32> & Printable & Copyabl
     export override fn copy(self) -> U32Box = identityCopy(self)
 }
 
-class S64Box : Hashable & Equatable<S64> & Comparable<S64> & Printable & Copyable {
+class S64Box : Hashable & Equatable<S64> & Comparable<S64> & Printable & Autocopy {
     value: S64 = init
 
     export override nothrow operator fn equals(self, borrow other: S64) -> Bool = self.value.equals(other)
@@ -137,7 +137,7 @@ class S64Box : Hashable & Equatable<S64> & Comparable<S64> & Printable & Copyabl
     export override fn copy(self) -> S64Box = identityCopy(self)
 }
 
-class U64Box : Hashable & Equatable<U64> & Comparable<U64> & Printable & Copyable {
+class U64Box : Hashable & Equatable<U64> & Comparable<U64> & Printable & Autocopy {
     value: U64 = init
 
     export override nothrow operator fn equals(self, borrow other: U64) -> Bool = self.value.equals(other)
@@ -155,15 +155,19 @@ class U64Box : Hashable & Equatable<U64> & Comparable<U64> & Printable & Copyabl
     export override fn copy(self) -> U64Box = identityCopy(self)
 }
 
-class F32Box {
+class F32Box : Autocopy {
     value: F32 = init
+
+    export override fn copy(self) -> F32Box = identityCopy(self)
 }
 
-class F64Box {
+class F64Box : Autocopy {
     value: F64 = init
+
+    export override fn copy(self) -> F64Box = identityCopy(self)
 }
 
-class SWordBox : Hashable & Equatable<SWord> & Comparable<SWord> & Printable & Copyable {
+class SWordBox : Hashable & Equatable<SWord> & Comparable<SWord> & Printable & Autocopy {
     value: SWord = init
 
     export override nothrow operator fn equals(self, borrow other: SWord) -> Bool = self.value.equals(other)
@@ -181,7 +185,7 @@ class SWordBox : Hashable & Equatable<SWord> & Comparable<SWord> & Printable & C
     export override fn copy(self) -> SWordBox = identityCopy(self)
 }
 
-class UWordBox : Hashable & Equatable<UWord> & Comparable<UWord> & Printable & Copyable {
+class UWordBox : Hashable & Equatable<UWord> & Comparable<UWord> & Printable & Autocopy {
     value: UWord = init
 
     export override nothrow operator fn equals(self, borrow other: UWord) -> Bool = self.value.equals(other)
@@ -199,7 +203,7 @@ class UWordBox : Hashable & Equatable<UWord> & Comparable<UWord> & Printable & C
     export override fn copy(self) -> UWordBox = identityCopy(self)
 }
 
-class BoolBox : Hashable & Equatable<Bool> & Printable & Copyable {
+class BoolBox : Hashable & Equatable<Bool> & Printable & Autocopy {
     value: Bool = init
 
     export override nothrow operator fn equals(self, borrow other: Bool) -> Bool = self.value.equals(other)

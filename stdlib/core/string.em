@@ -17,7 +17,7 @@ import emerge.core.range.{UWordRange, Iterable, FiniteRange, EmptyRangeException
 // doesn't equal the precomposed "ê" (U+00EA). Callers that care about these cases have to handle them.
 //
 // String is for text only. To handle bytes, read [utf8Data] or keep an Array<S8>.
-export class String : const NonToken & Hashable & Equatable<String> & Iterable<U32> {
+export class String : NonToken & Hashable & Equatable<String> & Iterable<U32> & Autocopy {
     // the UTF-8 encoding of this string; always valid UTF-8
     export utf8Data: const Array<S8> = init
 
@@ -25,6 +25,8 @@ export class String : const NonToken & Hashable & Equatable<String> & Iterable<U
     export size: UWord = init
 
     private nothrow constructor {}
+
+    export override nothrow intrinsic fn copy(self) -> String
 
     // @return a String of the given bytes
     // @throws InvalidUtf8Exception if the bytes are not valid UTF-8
