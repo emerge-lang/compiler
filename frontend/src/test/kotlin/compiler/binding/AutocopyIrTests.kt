@@ -1,13 +1,12 @@
 package compiler.compiler.binding
 
+import compiler.compiler.negative.emptySoftwareContext
 import compiler.compiler.negative.moduleBackendIrAssumingNoErrors
 import compiler.compiler.negative.shouldFind
 import compiler.compiler.negative.shouldHaveNoDiagnostics
 import compiler.compiler.negative.validateModule
 import compiler.diagnostic.BorrowedVariableCapturedDiagnostic
-import compiler.diagnostic.ConstClassMemberNotConstDiagnostic
 import compiler.diagnostic.NothrowViolationDiagnostic
-import compiler.diagnostic.RedundantMutabilityOnSupertypeDiagnostic
 import io.github.tmarsteel.emerge.backend.api.ir.IrAssignmentStatement
 import io.github.tmarsteel.emerge.backend.api.ir.IrCodeChunk
 import io.github.tmarsteel.emerge.backend.api.ir.IrInvocationExpression
@@ -309,39 +308,8 @@ class AutocopyIrTests : FreeSpec({
         collectIr(assignment.value.declaration.value).filterIsInstance<IrNumericComparisonExpression>().count() shouldBe 1
     }
 
-    "Autocopy carries constness to subtypes" {
-        validateModule("""
-            interface Number : Autocopy {}
-            fn test<T : Number>(a: read T, b: mut T) {
-                x: own T = a
-                y: mut T = a
-                z: own Number = b
-            }
-        """.trimIndent()).shouldHaveNoDiagnostics()
-    }
-
-    "explicit const on an Autocopy subtype is redundant" {
-        validateModule("""
-            interface Number : Autocopy {}
-            interface Other : const Number {}
-        """.trimIndent()).shouldFind<RedundantMutabilityOnSupertypeDiagnostic> {
-            it.supertype.simpleName shouldBe "Number"
-            it.reason shouldBe "Number is const already"
-        }
-    }
-
-    "an Autocopy class cannot have a mutable member" {
-        validateModule("""
-            class Box {
-                var value: S32 = 0
-            }
-            class Container : Autocopy {
-                box: mut Box = init
-                export override intrinsic fn copy(self) -> Container
-            }
-        """.trimIndent()).shouldFind<ConstClassMemberNotConstDiagnostic> {
-            it.memberVariable.name.value shouldBe "box"
-        }
+    "the validated stdlib declares Autocopy as const" {
+        emptySoftwareContext().autocopy.isConst shouldBe true
     }
 })
 

@@ -63,6 +63,12 @@ internal class AutocopyHandler(
         copyInvocation.setExpectedEvaluationResultType(type, diagnosis)
     }
 
+    /**
+     * Applies [valueUsage], inserting a copy if the direct capture would otherwise be rejected. [applyOriginalUsage]
+     * applies the original usage when no copy is inserted, or the generated copy invocation's receiver usage otherwise.
+     *
+     * @return the effective expression that the parent must use for phase 3 and IR generation.
+     */
     fun applyEvaluationResultUsage(
         valueUsage: ValueUsage,
         diagnosis: Diagnosis,
